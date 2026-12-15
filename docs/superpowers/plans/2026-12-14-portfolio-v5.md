@@ -418,6 +418,8 @@ export function getResume(
 } | null>;
 ```
 
+Phase 6 adds sitemap reads to `public.ts`: `listPublicLocales`, `listPublicDocuments`, `listResumeLocales`, `getSitemapData` (signatures in Phase 6 Task 6.1). `SeoHead.astro` (Phase 6) takes its own `alternates` for `hreflang` (only locales with public content), separate from the switcher, which may get `"all"`. Phase 6 Task 6.9 supersedes Phase 4's preview rendering; Phase 6 Task 6.10 renames the preview test ids to `article-title`/`article-body`.
+
 `export function likePattern(q: string | undefined): string | null;` builds the search pattern (null for blank).
 
 Search (`q`): trimmed, max 100 chars, `LIKE` with `%`, `_`, `\` escaped (`ESCAPE '\'`), over title, summary/excerpt and bodyMd, within the locale. Tag (`tag`): a localized tag slug in the same locale; unknown tag → empty list.
