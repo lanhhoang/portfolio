@@ -2031,10 +2031,10 @@ admin_location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' "http:/
   || fail "/admin redirected to '$admin_location', expected the login page"
 ```
 
-and extend the final line's list (Phase 2's version ends `…, /zz 404, migrations $applied/$expected)`) by inserting `, /admin/login 200, /admin -> login` before the closing parenthesis. The smoke container sets no `ADMIN_*` variables on purpose: the login page must render and a guarded page must redirect even when login is unconfigured.
+and extend the final line's list (Phase 2's version ends `…, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143)`) by inserting `, /admin/login 200, /admin -> login` before the closing parenthesis. The smoke container sets no `ADMIN_*` variables on purpose: the login page must render and a guarded page must redirect even when login is unconfigured.
 
 - [ ] **Step 5: Run the e2e suite.** On the macOS host: `pnpm e2e:docker; echo EXIT=$?`. On Linux or CI: `pnpm e2e; echo EXIT=$?`.
-      Expected: Phase 1's 6 smoke tests plus the 10 below pass: `anonymous admin action is rejected on a public path`, `anonymous admin pages redirect to login and remember where you were going`, `signing in with the right password opens the dashboard and next is honoured`, `login ignores a next that leaves the admin area`, `wrong credentials show one generic error and keep the email`, `five failures block even the right password`, `an expired session sends you back to login`, `a session last seen over an hour ago slides its expiry`, `signing out deletes the session and logout by GET is refused`, `a cross-site admin action is rejected before it reaches the guard`; `EXIT=0`.
+      Expected: Phase 1's 8 smoke tests plus the 10 below pass: `anonymous admin action is rejected on a public path`, `anonymous admin pages redirect to login and remember where you were going`, `signing in with the right password opens the dashboard and next is honoured`, `login ignores a next that leaves the admin area`, `wrong credentials show one generic error and keep the email`, `five failures block even the right password`, `an expired session sends you back to login`, `a session last seen over an hour ago slides its expiry`, `signing out deletes the session and logout by GET is refused`, `a cross-site admin action is rejected before it reaches the guard`; `EXIT=0`.
 
 - [ ] **Step 6: Run the unit gate and the image smoke, then commit.**
 
@@ -2106,7 +2106,7 @@ bash scripts/image-smoke.sh; echo SMOKE=$?
 git status --short                    # only README.md modified
 ```
 
-Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0` with every spec passing (Phase 1's 6 smoke tests plus the 10 here; any e2e Phase 2 added counts too), `SMOKE=0`, and `git status` shows no `data/`, `tmp/`, `dist/`, `test-results/` paths.
+Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0` with every spec passing (Phase 1's 8 smoke tests plus the 10 here; any e2e Phase 2 added counts too), `SMOKE=0`, and `git status` shows no `data/`, `tmp/`, `dist/`, `test-results/` paths.
 
 - [ ] **Step 3: Owner checks (record as pending in the PR body; do not claim them).**
   - On the home box: `pnpm admin:hash`, put `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` in `.env`, `docker compose up -d --build`, open `http://<box>:4321/admin` from a phone on the LAN: it redirects to the login page, the right password opens the dashboard, Sign out returns to the login page.

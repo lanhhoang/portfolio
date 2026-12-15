@@ -412,7 +412,7 @@ export function listExperience(
     role: string;
     summaryHtml: string;
   }[]
->; // only translated rows; current first, then startedOn desc
+>; // only translated rows; position asc, then id asc (owner's manual order)
 export function listSkillGroups(
   db: Db,
   locale: Locale,
