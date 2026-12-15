@@ -64,7 +64,7 @@ Deployment readiness was decided as **Option A: Node first, Workers-safe code**.
 - `astro` 7.x, `output: "server"`; `@astrojs/node` (standalone) now, `@astrojs/cloudflare` later
 - `@astrojs/svelte` + `svelte` 5 for admin islands (and, rarely, public interactive bits)
 - `tailwindcss` 4 via `@tailwindcss/vite`; design tokens as CSS custom properties in `@theme`
-- `drizzle-orm` + `drizzle-kit` (SQLite dialect); `better-sqlite3` driver on Node, D1 later; SQL migrations committed and shared by both
+- `drizzle-orm` + `drizzle-kit` (SQLite dialect); `@libsql/client` driver on Node (async API with `batch`, like D1), D1 later; SQL migrations committed and shared by both
 - Markdown: a pure-JS renderer (e.g. `marked`) + HTML sanitizer; syntax highlighting at save time only
 - Tests: `vitest`, `@playwright/test`; lint/format: `@biomejs/biome` (Biome's `.astro`/`.svelte` support is partial; formatter may need to skip those files, builder's call)
 - Package manager: `pnpm`
@@ -73,7 +73,7 @@ Deployment readiness was decided as **Option A: Node first, Workers-safe code**.
 
 Each has a Node implementation now and a Cloudflare implementation in the Workers phase. Selected at startup from environment.
 
-- **Database:** Drizzle instance. Node: `better-sqlite3` file under `DATA_DIR`. Workers: D1 binding. Use only query features D1 supports (no long interactive transactions; use `batch` where atomicity matters).
+- **Database:** Drizzle instance. Node: `@libsql/client` with a `file:` SQLite database under `DATA_DIR` (spike showed `better-sqlite3` is sync-only in Drizzle, with no `batch` and no async transactions). Workers: D1 binding. Use only query features D1 supports (no long interactive transactions; use `batch` where atomicity matters).
 - **Storage:** `put(key, bytes, contentType)`, `get(key)`, `delete(key)`. Node: files under `DATA_DIR/uploads`. Workers: R2. Served through an app route (`/media/:key`) with long cache headers and immutable content-addressed keys. Uploaded files are treated as public-by-unguessable-URL: an image attached to a draft is reachable only if its random key is known, and unpublishing does not revoke it. Résumé PDFs for a locale are only linked once that locale's résumé translation exists. *(Builder's call; acceptable for a personal portfolio.)*
 - **Mailer:** `send({to, subject, text})`. Implemented with Resend's HTTP API via `fetch` on both targets (no SMTP). A no-op/console mailer in dev and test.
 
