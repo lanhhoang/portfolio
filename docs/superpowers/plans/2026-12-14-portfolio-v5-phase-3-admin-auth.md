@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts this phase implements (Environment rows `ADMIN_EMAIL` / `ADMIN_PASSWORD_HASH`, **Auth**, **Forms**, `App.Locals`, the `server` actions tree). The parent wins on conflict; edit both in one commit. Differences are listed under "Parent plan changes needed".
 
-**Branch:** `YYYYMMDD-v5-admin-auth` (`date +%Y%m%d` at creation), from `master` after Phase 2 (`-v5-data-layer`) merges. One phase, one PR.
+**Branch:** `20261215-portfolio-v5-phase-3-admin-auth`, already created from `master` at `1762841` (Phase 2 merge, PR #98). One phase, one PR.
 
 **Depends on (earlier phases, by contract name):**
 
@@ -36,7 +36,7 @@
 - Admin UI is English only; public UI strings come from typed dictionaries (`en` is the source; missing `fr`/`vi` keys fail `astro check`).
 - `pnpm check` passes after every task (read the real exit code). Before handing a phase back: `pnpm e2e` on Linux/CI or `pnpm e2e:docker` on the macOS host. Never run Playwright against installed Chrome on the macOS host.
 - One commit per task, `type(scope): summary`; plan/docs changes in their own commit. No push, PR or merge without the owner. PR title `YYYY.MM.DD - Short Description`, body Summary / Evidence / Merge Danger.
-- Plan files are checked with `npx --yes prettier@3 --check <file>`.
+- Plan files are checked with `pnpm dlx prettier@3 --check <file>` (`npx --yes prettier@3` exits 127 under npx 12 on this host).
 
 Phase 3 additions:
 
@@ -114,6 +114,15 @@ The code blocks below are the files from that spike, after dropping the earlier 
 - The URL-based `safeNext` rejects `/\evil.test`, `/<TAB>/evil.test`, `/admin/../en`, `javascript:alert(1)` (all in the unit test).
 - **Not run in the spike:** `bash scripts/image-smoke.sh` (the spike has no Dockerfile). Task 3.8 runs it for real on the executing machine; the same two probes were checked with `curl` against the built server (above).
 
+## Reverified against master (2026-12-15, `1762841`)
+
+Tasks 3.1–3.7 and 3.8 Step 1 were replayed in a throwaway worktree of `master` after Phase 2 merged, pasting every block as written:
+
+- Phase 2 contracts match: `crypto.ts` exports, `adminSessions`/`loginAttempts` (`timestamp_ms` columns), `createTestDb`/`T0`, `getDb()`, the e2e `webServer.command` and `DATA_DIR`, the image-smoke `/zz` line and OK line.
+- Every RED step failed as stated; every GREEN count matched. `pnpm format` changed nothing after any task; `pnpm check` exited 0 after each (baseline 15 files / 64 tests, end 23 files / 95 tests).
+- `pnpm e2e:docker`: 18 passed (8 smoke + 10 admin-auth). `bash scripts/image-smoke.sh`: OK line ending `stop 143, /admin/login 200, /admin -> login)`.
+- Fixed in this plan after the replay: the carried-over middleware test keeps Phase 1's exact name (`…without a cookie`); the README table rows are now Prettier-clean (the Configuration table is replaced whole); Prettier runs through `pnpm dlx`; Step 1 uses the existing branch.
+
 ---
 
 ## Phase 3: Admin auth
@@ -145,11 +154,11 @@ export function verifyPassword(
 
 - Produces: `App.Locals.adminSessionId: number | null`; script `pnpm admin:hash`.
 
-- [ ] **Step 1: Create the branch.**
+- [ ] **Step 1: Confirm the branch.** It already exists and has no commits beyond `master`.
 
 ```bash
-git switch master && git pull --ff-only
-git switch -c "$(date +%Y%m%d)-v5-admin-auth"
+git switch 20261215-portfolio-v5-phase-3-admin-auth
+git log --oneline master..HEAD   # empty, or only plan/docs commits
 ```
 
 - [ ] **Step 2: Write the failing test** `test/auth/password.test.ts`.
@@ -1278,7 +1287,7 @@ test("middleware saves a valid locale in a year-long cookie", async () => {
   );
 });
 
-test("middleware leaves non-locale routes and failed responses without a locale cookie", async () => {
+test("middleware leaves non-locale routes and failed responses without a cookie", async () => {
   const plain = context({ path: "/healthz", routePattern: "/healthz" });
   const response = (await onRequest(plain, ok)) as Response;
   expect(plain.locals.locale).toBeNull();
@@ -2065,19 +2074,23 @@ git commit -m "test(auth): admin auth e2e, login fixture and image-smoke probe"
 - Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy`; `/admin` responses are `Cache-Control: no-store`.
 ```
 
-In "Scripts", add the row:
+In "Scripts", add this row before the `bash scripts/image-smoke.sh` row:
 
 <!-- prettier-ignore -->
 ```markdown
-| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value |
+| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                |
 ```
 
-In "Configuration", add the rows:
+In "Configuration", replace the whole table (the new names widen every column):
 
 <!-- prettier-ignore -->
 ```markdown
-| `ADMIN_EMAIL`         | unset | Owner login email. Login is refused while unset or empty                          |
-| `ADMIN_PASSWORD_HASH` | unset | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset     |
+| Name                  | Default                 | Meaning                                                                       |
+| --------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| `DATA_DIR`            | `./data`                | Holds `portfolio.db` and `uploads/` (`/data` in Docker)                       |
+| `SITE_URL`            | `http://localhost:4321` | Absolute public URL of the site                                               |
+| `ADMIN_EMAIL`         | unset                   | Owner login email. Login is refused while unset or empty                      |
+| `ADMIN_PASSWORD_HASH` | unset                   | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset |
 ```
 
 And add a section before "Portability rule":
@@ -2099,7 +2112,7 @@ Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alo
 - [ ] **Step 2: Gates.** Read each exit code directly (no pipe to `tail`).
 
 ```bash
-npx --yes prettier@3 --check README.md; echo PRETTIER=$?
+pnpm dlx prettier@3 --check README.md; echo PRETTIER=$?
 pnpm check; echo CHECK=$?
 pnpm e2e:docker; echo E2E=$?          # macOS host; on Linux/CI: pnpm e2e
 bash scripts/image-smoke.sh; echo SMOKE=$?
@@ -2126,7 +2139,7 @@ No push, PR or merge without the owner. PR title `YYYY.MM.DD - Portfolio v5 Admi
 
 - **Spec coverage (this phase).** §10 auth: env credentials and `pnpm admin:hash` (3.1), PBKDF2-SHA256 at 100 000 iterations with a `$`-free format (3.1), random token stored as SHA-256 with `HttpOnly`/`SameSite=Lax`/`Secure`-on-HTTPS, 14-day sliding expiry, logout deletes the row (3.2, 3.6, e2e), `login_attempts` throttling 5 per 15 minutes (3.2, 3.4), CSRF through `checkOrigin` and no custom origin code (cross-site e2e in 3.7), security headers (3.5), admin pages and actions guarded twice (3.3 guard + `requireAdmin` in `admin.ping`, 3.4/3.5). §8 admin shell and `/admin` dashboard placeholder, English only (3.6). §11 `/admin/login` in the image smoke (3.7). §13 "auth: password verify, session create/expire/logout, login throttling, admin routes reject anonymous requests" (3.1, 3.2, 3.4, e2e). Deferred by design: TOTP (spec §11 later), the real admin pages (Phase 4), per-IP behaviour behind a reverse proxy (launch).
 - **Required tests present verbatim.** `admin guard covers admin pages and admin actions on any path` (3.3); `anonymous admin action is rejected on a public path` (3.7, covers `/en?_action=admin.ping` and `/_actions/admin.ping`); login success, failure, throttle (3.4 unit, 3.7 e2e); session expiry and sliding (3.2 unit, 3.7 e2e); logout deletes the session (3.7 e2e).
-- **Placeholder scan.** Every code block is a file from the spike run; every command has its expected result. No "TBD". The one conditional step (making the headline e2e test fail first) names exactly what to change and how to restore it.
+- **Placeholder scan.** Every code block is a file from the spike run; every command has its expected result. No "TBD".
 - **Contract names.** `hashPassword`, `verifyPassword`, `PASSWORD_ITERATIONS`, `SESSION_COOKIE`, `SESSION_TTL_MS`, `createSession`, `validateSession`, `deleteSession`, `sessionCookieOptions`, `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MS`, `isLoginBlocked`, `recordLoginFailure`, `clearLoginFailures`, `GuardDecision`, `adminGuardDecision`, `requireAdmin`, `FormResult`, `parseForm`, `App.Locals { adminSessionId, locale }`, `actions.auth.login`, `server = { auth: { login }, admin: … }` match the parent; the two deviations are listed below.
 
 ## Parent plan changes needed
