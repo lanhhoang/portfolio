@@ -24,7 +24,7 @@
 
 Every code block in Tasks 2.1–2.7 was run in a throwaway copy of the spike app (`/tmp/v5spike/p2`, same dependency versions as the parent's toolchain facts) and passed: 46 Vitest tests, `biome check` on every new file, `astro check` with no errors in these files, `astro build`. Specifically verified:
 
-1. `drizzle-kit generate --name init` turns the schema into one migration `drizzle/0000_init.sql` with 21 tables, every unique index and FK `ON DELETE cascade`; rerunning prints "No schema changes, nothing to migrate".
+1. `drizzle-kit generate --name init` turns the schema into one migration `drizzle/<timestamp>_init.sql` with 21 tables, every unique index and FK `ON DELETE cascade`; rerunning prints "No schema changes, nothing to migrate".
 2. `migrate()` from `drizzle-orm/libsql/migrator` applies it to `:memory:` (in Vitest) and to a `file:` database (via `scripts/migrate.mjs`, twice, idempotent). `foreign_keys` is on (cascade delete test passes).
 3. `publicWhere(postTranslations, now).toSQL()` compiles to `("post_translations"."state" = ? or ("post_translations"."state" = ? and "post_translations"."scheduled_at" <= ?))` with params `["published", "scheduled", now.getTime()]`.
 4. `LIKE … ESCAPE '\'` with `%`, `_`, `\` escaped: `100%` does not match `1000`, `snake_case` does not match `snakeXcase`, a literal backslash matches; SQLite `LIKE` is ASCII case-insensitive.
@@ -88,7 +88,7 @@ Phase-specific:
 | `drizzle.config.ts` (new)                                              | drizzle-kit: `sqlite`, schema path, `out: ./drizzle`, `casing: snake_case`                                        |
 | `src/lib/server/db/schema.ts` (new)                                    | Every table in the parent's schema contract                                                                       |
 | `src/lib/server/db/client.ts` (new)                                    | `type Db`, `createDb(url)`, `databaseReady(db)`                                                                   |
-| `drizzle/0000_init.sql`, `drizzle/meta/**`                             | Generated first migration (committed, never hand-edited)                                                          |
+| `drizzle/20261215223230_init.sql`, `drizzle/meta/**`                   | Generated first migration (committed, never hand-edited)                                                          |
 | `test/helpers/db.ts` (new)                                             | `createTestDb()`, `T0`, `days()`, fixture builders                                                                |
 | `scripts/migrate.mjs` (new)                                            | Creates `DATA_DIR` and `DATA_DIR/uploads`, applies `drizzle/` to `DATA_DIR/portfolio.db`                          |
 | `src/lib/server/context.ts` (new)                                      | `getDb()`, `getStorage()`, `siteUrl()` from `astro:env/server` (Phase 7 adds `getMailer()`)                       |
@@ -115,7 +115,7 @@ Phase-specific:
 - **Singletons** (`profile`, `resume`) use a plain `integer().primaryKey()` (no autoincrement); writers always use id 1. `getProfile` on an empty database returns `{ email: null, links: [], portraitKey: null, translation: null, locales: [] }`.
 - **`READ_STATES` and `DELIVERY_STATES`** constants are exported from `schema.ts` next to `STATES`, for Phase 7.
 - **`databaseReady(db)`** in `client.ts` (not in the parent): a `select id from profile limit 1` that returns `false` on any error. `/healthz` uses it, so a missing or unmigrated database gives 503, not 200.
-- **Migration file name:** `pnpm db:generate --name init` → `drizzle/0000_init.sql`. Later migrations use a descriptive `--name`.
+- **Migration file name:** `migrations: { prefix: "timestamp" }` in `drizzle.config.ts`, so files are `<UTC YYYYMMDDHHmmss>_<name>.sql`. `pnpm db:generate --name init` → `drizzle/20261215223230_init.sql` (owner decision 2026-12-15; the first migration was regenerated from the same schema, byte-identical SQL). Later migrations use a descriptive `--name`.
 - **`scripts/migrate.mjs`** resolves `DATA_DIR` from `process.env.DATA_DIR || "./data"` (same default as the env schema), resolves `drizzle/` relative to the script (so the working directory does not matter), and logs one line.
 - **e2e data:** `playwright.config.ts` deletes and re-migrates `tmp/e2e-data` on every run, so e2e always starts from an empty database.
 - **`fsStorage`** takes `basename(key)` so a key can never leave the uploads folder; `get` on a missing file returns `null`; `delete` on a missing file is a no-op (same for `memoryStorage`). `memoryStorage` copies bytes in and out.
@@ -138,7 +138,7 @@ Phase-specific:
 **Files:**
 
 - Modify: `package.json`, `pnpm-lock.yaml` (dependencies, `db:generate` script). `vitest.config.ts` and `biome.json` already have what this phase needs (Checked 9; `"!drizzle"` is in `files.includes`).
-- Create: `drizzle.config.ts`, `src/lib/server/db/schema.ts`, `src/lib/server/db/client.ts`, `drizzle/0000_init.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0000_snapshot.json` (generated), `test/helpers/db.ts`
+- Create: `drizzle.config.ts`, `src/lib/server/db/schema.ts`, `src/lib/server/db/client.ts`, `drizzle/<timestamp>_init.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/<timestamp>_snapshot.json` (generated), `test/helpers/db.ts`
 - Test: `test/db/schema.test.ts`
 
 **Interfaces:**
@@ -713,6 +713,7 @@ export default defineConfig({
   schema: "./src/lib/server/db/schema.ts",
   out: "./drizzle",
   casing: "snake_case",
+  migrations: { prefix: "timestamp" },
 });
 ```
 
@@ -741,7 +742,7 @@ export async function databaseReady(db: Db): Promise<boolean> {
 - [ ] **Step 6: Generate the first migration.**
 
 Run: `pnpm db:generate --name init`
-Expected: `21 tables` listed, then `[✓] Your SQL migration file ➜ drizzle/0000_init.sql 🚀`. `drizzle/` now holds `0000_init.sql`, `meta/_journal.json`, `meta/0000_snapshot.json`. Spot-check: `grep -c "ON DELETE cascade" drizzle/0000_init.sql` → `13`; `grep "post_translations_locale_slug" drizzle/0000_init.sql` shows `CREATE UNIQUE INDEX … (\`locale\`,\`slug\`)`. Run `pnpm db:generate`again →`No schema changes, nothing to migrate 😴`.
+Expected: `21 tables` listed, then `[✓] Your SQL migration file ➜ drizzle/<timestamp>_init.sql 🚀` (UTC `YYYYMMDDHHmmss`; the committed one is `20261215223230_init.sql`). `drizzle/` now holds `<timestamp>_init.sql`, `meta/_journal.json`, `meta/<timestamp>_snapshot.json`. Spot-check: `grep -c "ON DELETE cascade" drizzle/*_init.sql` → `13`; `grep "post_translations_locale_slug" drizzle/*_init.sql` shows `CREATE UNIQUE INDEX … (\`locale\`,\`slug\`)`. Run `pnpm db:generate`again →`No schema changes, nothing to migrate 😴`.
 
 - [ ] **Step 7: Write the test database helper** `test/helpers/db.ts`:
 
