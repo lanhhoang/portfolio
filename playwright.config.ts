@@ -1,0 +1,26 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const PORT = 4399;
+
+export default defineConfig({
+  testDir: "e2e",
+  forbidOnly: !!process.env.CI,
+  // Phone viewport and touch on Chromium: Playwright has no WebKit build for every host OS.
+  use: {
+    ...devices["iPhone 13"],
+    defaultBrowserType: "chromium",
+    baseURL: `http://127.0.0.1:${PORT}`,
+  },
+  webServer: {
+    command: "pnpm start",
+    url: `http://127.0.0.1:${PORT}/healthz`,
+    timeout: 120_000,
+    reuseExistingServer: false,
+    env: {
+      PORT: String(PORT),
+      HOST: "127.0.0.1",
+      DATA_DIR: "tmp/e2e-data",
+      SITE_URL: `http://127.0.0.1:${PORT}`,
+    },
+  },
+});

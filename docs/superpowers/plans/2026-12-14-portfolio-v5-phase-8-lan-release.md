@@ -610,7 +610,7 @@ git commit -m "feat(ops): backups volume and backup script in the image"
 
 **Interfaces:**
 
-- Consumes: the image from Task 8.2 (`pnpm start`, `/healthz`, `scripts/backup.mjs`), the `tags` table (Phase 2; only `created_at` is required).
+- Consumes: the image from Task 8.2 (`node scripts/migrate.mjs && exec node dist/server/entry.mjs` as its CMD under tini, `/healthz`, `scripts/backup.mjs`), the `tags` table (Phase 2; only `created_at` is required).
 - Produces: `bash scripts/restore-drill.sh [image]` → last line `restore-drill: OK (…)`, exit 0; throwaway volumes and container removed on exit.
 
 - [ ] **Step 1: Write `scripts/restore-drill.sh`.** It never publishes a port (it asks the container itself with `fetch`), and touches no real volume.

@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts (Environment, Scripts, Locales). The parent wins on conflict; edit both in one commit.
 
-**Branch:** `YYYYMMDD-v5-scaffold` (`date +%Y%m%d` at creation), from `master` after the planning branch `20261214-portfolio-v5-planning` merges. One phase, one PR.
+**Branch:** `20261215-portfolio-v5-phase-1-scaffold`, already created from `master` at `1379f9c` (planning PR #96 merged). One phase, one PR.
 
 **Depends on:** nothing from earlier phases. The repo holds only `.gitignore`, `.ruby-lsp/` (ignored by its own `.gitignore`), `tmp/` (ignored) and `docs/`.
 
@@ -33,7 +33,7 @@
 - Admin UI is English only; public UI strings come from typed dictionaries (`en` is the source; missing `fr`/`vi` keys fail `astro check`).
 - `pnpm check` passes after every task (read the real exit code). Before handing a phase back: `pnpm e2e` on Linux/CI or `pnpm e2e:docker` on the macOS host. Never run Playwright against installed Chrome on the macOS host.
 - One commit per task, `type(scope): summary`; plan/docs changes in their own commit. No push, PR or merge without the owner. PR title `YYYY.MM.DD - Short Description`, body Summary / Evidence / Merge Danger.
-- Plan files are checked with `npx --yes prettier@3 --check <file>`.
+- Plan files are checked with `pnpm dlx prettier@3 --check <file>`.
 
 Phase 1 additions:
 
@@ -47,8 +47,8 @@ Phase 1 additions:
 None of the parent's Review Focus items (1–5) are exercised in this phase: there is no content, no admin, no markdown and no contact yet. Phase-local items, each pinned to a test in this plan:
 
 6. **An unknown first path segment must never render a page as if it were a locale** (`/zz`, `/de/anything`, `/EN`). Task 1.2 unit test `"middleware 404s unknown locales without rendering the page"` and Task 1.3 e2e `"an unknown locale is a 404 page"`.
-7. **Locale detection order for `/`**: a valid saved cookie beats `Accept-Language`; an invalid cookie is ignored; `q=0`, malformed and out-of-range `q` values are skipped; nothing supported → `en`. Task 1.1 tests `"a valid locale cookie wins over Accept-Language"`, `"an invalid cookie is ignored"`, `"q=0 and malformed entries are skipped"`, `"falls back to en without a supported language"`.
-8. **Cross-origin form posts are rejected** (spec §10 CSRF, parent fact 5), so later admin forms inherit the protection from config, not from per-form code. Task 1.3 e2e `"a cross-origin form post is rejected"`.
+7. **Locale detection order for `/`**: a valid saved cookie beats `Accept-Language`; an invalid cookie is ignored; `q=0`, malformed and out-of-range `q` values are skipped; the parameter name `q` is case-insensitive and may have spaces (`fr;Q=0.5`, `fr;q = 0.5`); nothing supported → `en`. Task 1.1 tests `"a valid locale cookie wins over Accept-Language"`, `"an invalid cookie is ignored"`, `"q=0 and malformed entries are skipped"`, `"the q parameter name is case-insensitive and may have spaces"`, `"falls back to en without a supported language"`.
+8. **Cross-origin form posts are rejected** (spec §10 CSRF, parent fact 5), so later admin forms inherit the protection from config, not from per-form code. Task 1.3 e2e `"a cross-origin form post is rejected"`, and the same-origin control `"a same-origin form post from the page is accepted"` (a real form still gets through the check).
 
 ---
 
@@ -82,10 +82,14 @@ None of the parent's Review Focus items (1–5) are exercised in this phase: the
 - **`/` answers `302`** with `Vary: Accept-Language, Cookie` and `Cache-Control: no-store`, so no cache ever serves one visitor's redirect to another.
 - **Malformed or out-of-range `q`** (`q=abc`, `q=2`) counts as `q=0` (skipped), per RFC 9110's qvalue grammar. Equal `q` keeps header order.
 - **Placeholder and 404 pages are English, minimal and `noindex`.** Phase 5 replaces both with the localized design; the placeholder's only content is the locale label and links to the three locales.
+- **`security.actionBodySizeLimit` is left to Phase 4** (parent fact 3 lists it; Phase 4 adds it with the upload e2e that proves it). Phase 1 sets only `checkOrigin` and `csp`.
+- **`db:generate` and `admin:hash` scripts are left to Phases 2 and 3**, which add the tools they run.
 - **`App.Locals` in Phase 1 has only `locale: Locale | null`.** Phase 3 adds `adminSessionId` (parent contract); declaring it now would leave an unset field typed as always present.
 - **`@types/node` is a devDependency** for `process.env` in `playwright.config.ts` (config files may use Node, per the portability rule).
 - **`e2e-docker.sh` keeps Linux `node_modules`, `dist/` and `.astro/` in named volumes**, so the container's Linux build never overwrites the host's and leaves no root-owned files in the working tree. Single package, so there is one `node_modules` volume (alf has one per workspace package).
 - **Middleware and endpoint unit tests call the handlers directly** with a minimal fake context; the container render covers the two `.astro` pages. e2e covers the same behaviour once more end to end through the built server.
+- **`CMD` runs node directly under tini.** `ENTRYPOINT ["tini", "--"]` with `CMD ["node", "dist/server/entry.mjs"]`, not `pnpm start`: pnpm 12 wraps scripts in a watchdog that SIGKILLs the process group, so `docker stop` ended node with exit 137, and node as PID 1 ignores SIGTERM. `docker stop` now exits 143 and `image-smoke.sh` asserts it. `pnpm_config_verify_deps_before_run=false` stays.
+- **One URL per page.** `trailingSlash: "never"` in `astro.config.mjs`: `/en/` and `/healthz/` answer `301` to the bare path, and the e2e suite checks it.
 
 ## Checked (spike, 2026-12-14, `/tmp/v5spike/p1`, a fresh copy built from this plan's files)
 
@@ -93,7 +97,7 @@ Every file in this plan was written there, installed with pnpm 12.9.1 on Node 24
 
 - `pnpm install` resolved exactly: astro 7.5.1, @astrojs/node 11.2.0, @astrojs/svelte 9.1.7, svelte 5.61.0, tailwindcss + @tailwindcss/vite 4.3.5, @astrojs/check 0.9.12, @biomejs/biome 2.6.11, @playwright/test 1.66.0, @types/node 26.6.12, typescript 6.0.3, vitest 5.1.2. Only `esbuild` needed `allowBuilds`; no `minimumReleaseAgeExclude` entry was needed.
 - `pnpm check` → `EXIT=0` (Biome format + lint on 24 files including `.astro`, `astro check` 0 errors, Vitest 4 files / 15 tests).
-- **`astro check` fails on the parent's `vitest.config.ts`** (`ts(2353): 'test' does not exist in type 'UserConfig'`) until the file starts with `/// <reference types="vitest/config" />`. This plan includes the reference; see "Parent plan changes needed".
+- **`astro check` fails on a `vitest.config.ts` without `/// <reference types="vitest/config" />`** (`ts(2353): 'test' does not exist in type 'UserConfig'`). This plan includes the reference (parent fact 15).
 - Biome's override flags `process.env` in `src/lib/bad.ts` (`lint/correctness/noProcessGlobal`) and accepts `node:fs/promises` in `src/lib/server/node/ok.ts` (both throwaway files, deleted after).
 - RED runs: with the source files absent, the test files fail with `Cannot find module '../../src/lib/i18n/locales'`, `'../src/middleware'`, `'../../src/pages/healthz'`, `'../../src/pages/[locale]/index.astro'`.
 - `experimental_AstroContainer.renderToString(Page, { params: { locale: "vi" } })` renders the dynamic page; importing `src/middleware.ts` (which imports `astro:middleware`) works under `getViteConfig`.
@@ -103,6 +107,17 @@ Every file in this plan was written there, installed with pnpm 12.9.1 on Node 24
 - `docker compose config -q` passes. `rhysd/actionlint:1.7.7` on the workflow and `shellcheck` 0.12 on both scripts: no findings.
 - `pnpm audit --prod --audit-level high` exits 0 (3 moderate advisories at the time: GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff).
 - In a separate fresh copy holding only Task 1.1's files (no pages, no middleware), `pnpm install --frozen-lockfile`, `pnpm check` (`EXIT=0`, 8 tests) and `pnpm build` all pass, so Task 1.1 is green on its own.
+
+## Post-review fixes (2026-12-15)
+
+A review of the committed phase (`64288f1`, `96115d0`, `6dd1196`) found four issues. The plan text below now matches the fixed files:
+
+1. **Case-insensitive `q`.** The `q` parameter name is matched case-insensitively and trimmed (`fr;Q=0.5`, `fr;q = 0.5`) in `src/lib/i18n/locales.ts`; unit test `"the q parameter name is case-insensitive and may have spaces"` (Task 1.1).
+2. **One URL per page.** `trailingSlash: "never"` in `astro.config.mjs`; `/en/` and `/healthz/` answer `301` to the bare path (Tasks 1.1 and 1.3).
+3. **Same-origin form post accepted.** e2e `"a same-origin form post from the page is accepted"` proves the origin check lets a real form through (Task 1.3).
+4. **`docker stop` ends with SIGTERM.** tini is PID 1 (`ENTRYPOINT ["tini", "--"]`) and runs `node dist/server/entry.mjs` directly, because pnpm 12's watchdog had SIGKILLed the process group (exit 137). `scripts/image-smoke.sh` asserts exit 143 (Task 1.4).
+
+The counts in "Checked" above are from the spike before these fixes (6 e2e tests, 15 unit tests, a smoke OK line without `stop 143`). The Expected lines carry the current counts: 8 e2e tests, 16 unit tests.
 
 ---
 
@@ -134,12 +149,14 @@ export function pickLocale(
 
 - Produces: `App.Locals.locale: Locale | null` in `src/env.d.ts`.
 
-- [ ] **Step 1: Create the branch.**
+- [ ] **Step 1: Confirm the branch.**
 
 ```bash
-git switch master && git pull --ff-only
-git switch -c "$(date +%Y%m%d)-v5-scaffold"
+git fetch origin && git status -sb   # on 20261215-portfolio-v5-phase-1-scaffold, clean
+git merge-base --is-ancestor origin/master HEAD && echo up-to-date
 ```
+
+Expected: the branch line names `20261215-portfolio-v5-phase-1-scaffold` and `up-to-date` prints. If `origin/master` moved, `git rebase origin/master` first.
 
 - [ ] **Step 2: Write `package.json`.**
 
@@ -269,6 +286,7 @@ import { defineConfig, envField } from "astro/config";
 
 export default defineConfig({
   output: "server",
+  trailingSlash: "never",
   adapter: node({ mode: "standalone" }),
   integrations: [svelte()],
   security: { checkOrigin: true, csp: true },
@@ -451,6 +469,11 @@ describe("pickLocale", () => {
     expect(pickLocale(undefined, ";;, ,vi")).toBe("vi");
   });
 
+  test("the q parameter name is case-insensitive and may have spaces", () => {
+    expect(pickLocale(undefined, "fr;Q=0.5, vi;q=0.6")).toBe("vi");
+    expect(pickLocale(undefined, "fr;q = 0.5, vi;q=0.6")).toBe("vi");
+  });
+
   test("falls back to en without a supported language", () => {
     expect(pickLocale(undefined, null)).toBe("en");
     expect(pickLocale(undefined, "")).toBe("en");
@@ -496,8 +519,9 @@ export function pickLocale(cookie: string | undefined, acceptLanguage: string | 
     if (!isLocale(primary)) continue;
     let q = 1;
     for (const param of params) {
-      const [key, value = ""] = param.trim().split("=");
-      if (key === "q") q = Q_VALUE.test(value) ? Number(value) : 0;
+      const [key = "", raw = ""] = param.split("=");
+      const value = raw.trim();
+      if (key.trim().toLowerCase() === "q") q = Q_VALUE.test(value) ? Number(value) : 0;
     }
     if (q > 0) ranked.push({ locale: primary, q, index });
   }
@@ -509,12 +533,12 @@ export function pickLocale(cookie: string | undefined, acceptLanguage: string | 
 - [ ] **Step 10: Run to verify GREEN.**
 
 Run: `pnpm vitest run test/i18n/locales.test.ts`
-Expected: PASS, `Tests  8 passed (8)`.
+Expected: PASS, `Tests  9 passed (9)`.
 
 - [ ] **Step 11: Format and run the full gate.**
 
 Run: `pnpm format && pnpm check; echo EXIT=$?`
-Expected: Biome `No fixes applied` on the check pass, `astro check` `0 errors`, Vitest `8 passed`, `EXIT=0`.
+Expected: Biome `No fixes applied` on the check pass, `astro check` `0 errors`, Vitest `9 passed`, `EXIT=0`.
 
 - [ ] **Step 12: Check the portability override bites.** Create two throwaway files, lint, then delete them:
 
@@ -569,13 +593,15 @@ function context(locale: string | undefined): APIContext {
 const ok: MiddlewareNext = async () => new Response("page");
 
 test("middleware 404s unknown locales without rendering the page", async () => {
-  let rendered = false;
-  const response = await onRequest(context("zz"), async () => {
-    rendered = true;
-    return new Response("page");
-  });
-  expect((response as Response).status).toBe(404);
-  expect(rendered).toBe(false);
+  for (const locale of ["zz", "de", "EN"]) {
+    let rendered = false;
+    const response = await onRequest(context(locale), async () => {
+      rendered = true;
+      return new Response("page");
+    });
+    expect((response as Response).status).toBe(404);
+    expect(rendered).toBe(false);
+  }
 });
 
 test("middleware saves a valid locale in a year-long cookie", async () => {
@@ -790,7 +816,7 @@ import "../styles/global.css";
 - [ ] **Step 6: Run to verify GREEN.**
 
 Run: `pnpm format && pnpm check; echo EXIT=$?`
-Expected: `astro check` `0 errors`, Vitest `Test Files  4 passed (4)`, `Tests  15 passed (15)`, `EXIT=0`.
+Expected: `astro check` `0 errors`, Vitest `Test Files  4 passed (4)`, `Tests  16 passed (16)`, `EXIT=0`.
 
 - [ ] **Step 7: Probe the built server by hand.**
 
@@ -901,8 +927,10 @@ test("an unknown locale is a 404 page", async ({ page }) => {
   const response = await page.goto("/zz");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  const nested = await page.request.get("/zz/anything");
-  expect(nested.status()).toBe(404);
+  for (const path of ["/zz/anything", "/de/anything", "/EN"]) {
+    const other = await page.request.get(path);
+    expect(other.status(), path).toBe(404);
+  }
 });
 
 test("healthz answers ok", async ({ request }) => {
@@ -922,6 +950,29 @@ test("a cross-origin form post is rejected", async ({ request }) => {
     form: { x: "1" },
   });
   expect(response.status()).toBe(403);
+});
+
+test("a same-origin form post from the page is accepted", async ({ page }) => {
+  await page.goto("/en");
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST"),
+    page.evaluate(() => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/en";
+      document.body.append(form);
+      form.submit();
+    }),
+  ]);
+  expect(response.status()).toBe(200);
+});
+
+test("each page has one URL: a trailing slash redirects to the bare path", async ({ request }) => {
+  for (const path of ["/en/", "/healthz/"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(301);
+    expect(response.headers().location, path).toBe(path.slice(0, -1));
+  }
 });
 ```
 
@@ -1025,7 +1076,7 @@ Then `chmod +x scripts/e2e-docker.sh`.
 - [ ] **Step 4: Run the e2e suite.** On the macOS host (Docker Desktop running):
 
 Run: `pnpm e2e:docker; echo EXIT=$?`
-Expected: the first run pulls `mcr.microsoft.com/playwright:v1.66.0-noble` (about 2 GB), installs, builds, then `6 passed` and `EXIT=0`. On Linux or CI run `pnpm e2e; echo EXIT=$?` instead, same expectation. To see the suite fail first, temporarily change the `healthz answers ok` expectation to `"nope"` and run `pnpm e2e:docker healthz`: 1 failed, `Expected: "nope" Received: "ok"`; then revert.
+Expected: the first run pulls `mcr.microsoft.com/playwright:v1.66.0-noble` (about 2 GB), installs, builds, then `8 passed` and `EXIT=0`. On Linux or CI run `pnpm e2e; echo EXIT=$?` instead, same expectation. To see the suite fail first, temporarily change the `healthz answers ok` expectation to `"nope"` and run `pnpm e2e:docker -g healthz`: 1 failed, `Expected: "nope" Received: "ok"`; then revert.
 
 - [ ] **Step 5: Run the gate.**
 
@@ -1048,7 +1099,7 @@ git commit -m "test(e2e): playwright smoke suite and docker runner"
 **Interfaces:**
 
 - Consumes: `pnpm build`, `pnpm start`, `/healthz`, `/`, `/:locale` from Tasks 1.1–1.2.
-- Produces: image running `pnpm start` as uid/gid 65532 with `DATA_DIR=/data PORT=4321 HOST=0.0.0.0 NODE_ENV=production`, `pnpm_config_verify_deps_before_run=false`; runtime holds prod `node_modules`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `dist/` only. Phase 2 adds `COPY drizzle drizzle` and `COPY scripts/migrate.mjs scripts/` to the runtime stage (migrations run from `pnpm start`), and extends `scripts/image-smoke.sh` with "migrations applied"; Phase 3 adds the `/admin/login` probe.
+- Produces: image running `node dist/server/entry.mjs` under tini as uid/gid 65532 with `DATA_DIR=/data PORT=4321 HOST=0.0.0.0 NODE_ENV=production`, `pnpm_config_verify_deps_before_run=false`; runtime holds prod `node_modules`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `dist/` only. Phase 2 adds `COPY drizzle drizzle` and `COPY scripts/migrate.mjs scripts/` to the runtime stage (migrations run from `pnpm start`), and extends `scripts/image-smoke.sh` with "migrations applied"; Phase 3 adds the `/admin/login` probe.
 - Produces: `compose.yaml` service `app`, image `portfolio:latest`, container `portfolio`, volume `portfolio-data` (fixed name) or `HOST_DATA_DIR`, healthcheck on `/healthz`. Later phases add their env rows to `environment:` and `.env.example`.
 
 - [ ] **Step 1: Write `Dockerfile`.** Same three stages as alf. The `--chmod=644` on the manifest copy is required: pnpm 12 writes a fresh `pnpm-lock.yaml` as `0600`, and `pnpm start` running as uid 65532 then exits with `ERR_PNPM_LOCKFILE_READ_FILE … Permission denied`.
@@ -1077,8 +1128,13 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-# What `pnpm start` needs, and nothing else.
+# Prod deps plus the built server, and nothing else.
 FROM base AS runtime
+# tini as PID 1 forwards `docker stop`'s SIGTERM to node; node as PID 1 would
+# ignore it (no handler) and get SIGKILLed after the stop timeout.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tini \
+ && rm -rf /var/lib/apt/lists/*
 RUN pnpm install --frozen-lockfile --prod && rm -rf /root/.cache /root/.local/share/pnpm
 COPY --from=build /app/dist dist
 # uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
@@ -1092,7 +1148,10 @@ USER app
 ENV pnpm_config_verify_deps_before_run=false
 ENV NODE_ENV=production DATA_DIR=/data PORT=4321 HOST=0.0.0.0
 EXPOSE 4321
-CMD ["pnpm", "start"]
+# Same command as `pnpm start`, run directly: pnpm 12 wraps scripts in a
+# watchdog that SIGKILLs the process group, so node never shuts down cleanly.
+ENTRYPOINT ["tini", "--"]
+CMD ["node", "dist/server/entry.mjs"]
 ```
 
 - [ ] **Step 2: Write `.dockerignore`.**
@@ -1137,9 +1196,10 @@ playwright-report
 # second container, against the same data folder while this one is up.
 #
 # The image runs as uid/gid 65532. Docker Desktop on macOS maps bind-mount
-# ownership, so the default works. On a Linux host, set APP_UID and APP_GID
-# (`id -u`, `id -g`) in .env so the container can write a host-owned data
-# folder.
+# ownership, so the default works. On a Linux host with HOST_DATA_DIR set,
+# also set APP_UID and APP_GID (`id -u`, `id -g`) in .env so the container can
+# write the host-owned folder. Leave them unset with the named volume: it is
+# created owned by 65532.
 services:
   app:
     build: .
@@ -1211,7 +1271,8 @@ Expected: `EXIT=0`, no output.
 # Build the image, boot it on a random port with a throwaway /data volume, and
 # check /healthz answers 200, /data is writable, the container runs as uid
 # 65532, pnpm did not try to install anything at start, / redirects to a
-# locale, a locale page renders and an unknown locale is a 404. Then clean up.
+# locale, a locale page renders, an unknown locale is a 404 and `docker stop`
+# ends the server with SIGTERM. Then clean up.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -1277,11 +1338,17 @@ location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' \
 [ "$(status /en)" = 200 ] || fail "/en did not return 200"
 [ "$(status /zz)" = 404 ] || fail "/zz did not return 404"
 
+# `docker stop` sends SIGTERM; the server must end on it (143), not be
+# SIGKILLed after the timeout or by a wrapper (137).
+docker stop -t 10 "$name" >/dev/null
+exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
+[ "$exit_code" = 143 ] || fail "docker stop ended the server with $exit_code, expected 143 (SIGTERM)"
+
 # `image ls` reports the unpacked size; `image inspect` reports the compressed
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404, stop 143)"
 ```
 
 Then `chmod +x scripts/image-smoke.sh`.
@@ -1289,7 +1356,7 @@ Then `chmod +x scripts/image-smoke.sh`.
 - [ ] **Step 5: Run the smoke test.**
 
 Run: `bash scripts/image-smoke.sh; echo EXIT=$?`
-Expected: last line `image-smoke: OK (portfolio:smoke, <size>, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404)` (about 670 MB on the spike) and `EXIT=0`. If it fails with `container exited before /healthz answered` and the log shows `ERR_PNPM_LOCKFILE_READ_FILE`, the `--chmod=644` from Step 1 is missing.
+Expected: last line `image-smoke: OK (portfolio:smoke, <size>, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404, stop 143)` (about 670 MB on the spike) and `EXIT=0`. If it fails with `container exited before /healthz answered` and the log shows `ERR_PNPM_LOCKFILE_READ_FILE`, the `--chmod=644` from Step 1 is missing.
 
 - [ ] **Step 6: Run the gate.** Biome 2.6 formats YAML too, so `compose.yaml` is checked here (and `.github/**` in Task 1.5).
 
@@ -1503,6 +1570,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/en`, `/fr`, `/vi` show a placeholder page and save the locale in a `locale` cookie (one year, `SameSite=Lax`).
 - Any other first path segment (`/zz`, `/zz/anything`) and any unknown path render the not-found page with status 404.
 - `/healthz` answers `200 ok`.
+- Every page has one URL: a trailing slash (`/en/`) answers `301` to the bare path (`trailingSlash: "never"`).
 - Every HTML page carries a `Content-Security-Policy` header with hashes for Astro's own scripts and styles; cross-origin form posts are rejected with 403.
 
 ## Requirements
@@ -1551,7 +1619,7 @@ Code under `src/` uses only Web-standard APIs so it can move to Cloudflare Worke
 ## Deploy on the home box (LAN)
 
 ```sh
-cp .env.example .env    # set SITE_URL, PORT_BIND, APP_UID/APP_GID
+cp .env.example .env    # set SITE_URL, PORT_BIND; APP_UID/APP_GID only with HOST_DATA_DIR
 docker compose up -d --build
 docker compose ps       # STATUS shows healthy
 ```
@@ -1566,18 +1634,18 @@ Update: `git pull && docker compose up -d --build`. The container runs as uid/gi
 - [ ] **Step 2: Gates.** Read each exit code directly (no pipe to `tail`).
 
 ```bash
-npx --yes prettier@3 --check README.md; echo PRETTIER=$?
+pnpm dlx prettier@3 --check README.md; echo PRETTIER=$?
 pnpm check; echo CHECK=$?
 pnpm e2e:docker; echo E2E=$?          # macOS host; on Linux/CI: pnpm e2e
 bash scripts/image-smoke.sh; echo SMOKE=$?
 git status --short                    # clean apart from README.md
 ```
 
-Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0` with `6 passed`, `SMOKE=0` with `image-smoke: OK (…)`, and `git status` shows only `?? README.md` (no `dist/`, `.astro/`, `tmp/`, `test-results/` or `node_modules/`).
+Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0` with `8 passed`, `SMOKE=0` with `image-smoke: OK (…)`, and `git status` shows only `?? README.md` (no `dist/`, `.astro/`, `tmp/`, `test-results/` or `node_modules/`).
 
 - [ ] **Step 3: Owner checks (record as pending in the PR body; do not claim them).**
   - The `Quality` workflow runs green on the PR (needs a push, which the owner does).
-  - On the home box: `cp .env.example .env`, set `PORT_BIND` to the box's LAN address and `APP_UID`/`APP_GID`, `docker compose up -d --build`, `docker compose ps` shows `healthy`, and `http://<box>:4321/` opens `/en` (or the phone's language) from a phone on the LAN.
+  - On the home box: `cp .env.example .env`, set `PORT_BIND` to the box's LAN address (and `APP_UID`/`APP_GID` only if `HOST_DATA_DIR` is set), `docker compose up -d --build`, `docker compose ps` shows `healthy`, and `http://<box>:4321/` opens `/en` (or the phone's language) from a phone on the LAN.
 
 - [ ] **Step 4: Commit.**
 
@@ -1590,12 +1658,10 @@ No push, PR or merge without the owner. PR title `YYYY.MM.DD - Portfolio v5 Scaf
 
 ## Self-review
 
-- **Spec coverage (this phase).** §3 tooling (pnpm, Vitest, Biome, Tailwind) and the portability rule: Task 1.1 (Step 12 proves the Biome override). §5 stack pins: Task 1.1. §6 `/` redirect order, locale-prefixed routes and 404 for other locales, `/healthz`: Tasks 1.1–1.2, e2e in 1.3. §10 CSRF origin check and CSP: `astro.config.mjs` in 1.1, e2e in 1.3. §11 Dockerfile (three stages, corepack pnpm, `node:24-*-slim`, uid 65532, `pnpm_config_verify_deps_before_run=false`, `CMD ["pnpm","start"]`), compose (single `app`, `portfolio:latest`, `APP_UID`/`APP_GID`, `portfolio-data` or `HOST_DATA_DIR`, node healthcheck, `unless-stopped`, header comment for setup, health and backup), `image-smoke.sh`, `e2e-docker.sh`, `quality.yml` (triggers, permissions, concurrency, 20-minute timeouts, SHA pins, Playwright browser cache, failure artifact, audit and image jobs), Dependabot, root scripts: Tasks 1.3–1.5. Deferred by the parent: migrations on start and the DB query in `/healthz` (Phase 2); "migrations applied" and `/admin/login` in the image smoke (Phases 2 and 3).
+- **Spec coverage (this phase).** §3 tooling (pnpm, Vitest, Biome, Tailwind) and the portability rule: Task 1.1 (Step 12 proves the Biome override). §5 stack pins: Task 1.1. §6 `/` redirect order, locale-prefixed routes and 404 for other locales, `/healthz`, one URL per page (trailing slash `301`): Tasks 1.1–1.2, e2e in 1.3. §10 CSRF origin check and CSP: `astro.config.mjs` in 1.1, e2e in 1.3. §11 Dockerfile (three stages, corepack pnpm, `node:24-*-slim`, uid 65532, `pnpm_config_verify_deps_before_run=false`, `ENTRYPOINT ["tini", "--"]` and `CMD ["node", "dist/server/entry.mjs"]`), compose (single `app`, `portfolio:latest`, `APP_UID`/`APP_GID`, `portfolio-data` or `HOST_DATA_DIR`, node healthcheck, `unless-stopped`, header comment for setup, health and backup), `image-smoke.sh`, `e2e-docker.sh`, `quality.yml` (triggers, permissions, concurrency, 20-minute timeouts, SHA pins, Playwright browser cache, failure artifact, audit and image jobs), Dependabot, root scripts: Tasks 1.3–1.5. Deferred by the parent: migrations on start and the DB query in `/healthz` (Phase 2); "migrations applied" and `/admin/login` in the image smoke (Phases 2 and 3).
 - **Placeholder scan.** Every file is given in full; every command has its expected output. No "TBD" or "as appropriate".
-- **Contract names.** `LOCALES`, `Locale`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `LOCALE_LABELS`, `isLocale`, `pickLocale(cookie, acceptLanguage)` match the parent exactly; cookie string `locale=<l>; Path=/; Max-Age=31536000; SameSite=Lax` matches; env names `DATA_DIR` (`./data`) and `SITE_URL` (`http://localhost:4321`) match; script names and commands match the parent's Scripts contract with Phase 1's `start`.
+- **Contract names.** `LOCALES`, `Locale`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `LOCALE_LABELS`, `isLocale`, `pickLocale(cookie, acceptLanguage)` match the parent exactly; cookie string `locale=<l>; Path=/; Max-Age=31536000; SameSite=Lax` matches; env names `DATA_DIR` (`./data`) and `SITE_URL` (`http://localhost:4321`) match; script names and commands match the parent's Scripts contract with Phase 1's `start`, minus `db:generate` (Phase 2) and `admin:hash` (Phase 3).
 
 ## Parent plan changes needed
 
-1. **Verified toolchain fact 15** should say `vitest.config.ts` starts with `/// <reference types="vitest/config" />`; without it `astro check` fails with `ts(2353): 'test' does not exist in type 'UserConfig'` (reproduced in `/tmp/v5spike/app` too).
-2. **New verified fact (Docker):** pnpm 12 writes `pnpm-lock.yaml` with mode `0600`; an image built from a working tree (not a fresh git checkout) then fails at `pnpm start` as uid 65532 with `ERR_PNPM_LOCKFILE_READ_FILE`. The Dockerfile copies manifests with `COPY --chmod=644`.
-3. **Optional, for the directory table:** Phase 1 also creates `.env.example` (documents `SITE_URL`, `PORT_BIND`, `HOST_DATA_DIR`, `APP_UID`, `APP_GID`) and `src/env.d.ts` (Phase 1 declares only `App.Locals.locale`; Phase 3 adds `adminSessionId`). Later phases append their env rows to `.env.example` and `compose.yaml`.
+None outstanding. Applied on 2026-12-15 in the readiness review: facts 15 and 18, the `.env.example`/`src/env.d.ts` directory rows, the Phase 4 tag on fact 3's `actionBodySizeLimit`, phase tags on the `db:generate`/`admin:hash` scripts, and the middleware-test exception to the `astro:*` rule.

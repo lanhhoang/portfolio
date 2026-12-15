@@ -1,0 +1,13 @@
+**/node_modules
+.git
+.astro
+dist
+data
+tmp
+.env
+.env.*
+test-results
+playwright-report
+.claude
+.superpowers
+.ruby-lsp

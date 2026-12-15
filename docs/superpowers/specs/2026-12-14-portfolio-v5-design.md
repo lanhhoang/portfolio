@@ -102,6 +102,7 @@ All public pages are a single set of route files under `src/pages/[locale]/`; mi
 - `/:locale/contact`
 - `/sitemap.xml`, `/robots.txt`, `/media/:key`, `/healthz`
 - `/` redirects: saved locale cookie → `Accept-Language` → `/en`
+- One URL per page: `trailingSlash: "never"`, so `/en/` answers `301` to `/en`.
 
 **Missing authored content (owner's decision).** Singleton/aggregate pages (home, about, résumé) whose authored content is not translated in the active locale render the localized page chrome plus a short localized notice ("Not yet available in French") linking to the `/en` equivalent, with `noindex` and no `hreflang` entry for that locale. Missing experience/skill translations are omitted from that locale's lists. Projects and blog indexes list only that locale's published translations, with a localized empty state. Missing detail pages (`/:locale/blog/:slug`) return 404. English text is never rendered as if it were the active locale.
 
@@ -205,7 +206,7 @@ Public UI strings live in typed per-locale dictionaries (`en` is the source of t
 
 Follows the owner's existing pattern (`~/Developer/french/alf`, `~/Developer/video-downloaders/yourtube`):
 
-- `Dockerfile`: three stages (`base` pins pnpm via corepack from `packageManager`, `build` runs `pnpm build`, `runtime` has prod deps + built output only), `node:24-*-slim`, runs as uid/gid 65532, `pnpm_config_verify_deps_before_run=false`, `CMD ["pnpm", "start"]`.
+- `Dockerfile`: three stages (`base` pins pnpm via corepack from `packageManager`, `build` runs `pnpm build`, `runtime` has prod deps + built output only), `node:24-*-slim`, runs as uid/gid 65532, `pnpm_config_verify_deps_before_run=false`, `ENTRYPOINT ["tini", "--"]` with `CMD ["node", "dist/server/entry.mjs"]` (the same command as `pnpm start`, run directly: pnpm 12's watchdog SIGKILLs the process group, and node as PID 1 ignores SIGTERM; tini forwards it so `docker stop` exits 143).
 - `compose.yaml`: single `app` service, `build: .` + `image: portfolio:latest`, `user: "${APP_UID:-65532}:${APP_GID:-65532}"`, `/data` from a fixed-name volume `portfolio-data` or `HOST_DATA_DIR` bind, healthcheck via `node -e fetch(.../healthz)`, `restart: unless-stopped`, header comment documenting setup, health, backup.
 - Dev runs on the host (`pnpm dev`); there is no dev compose profile.
 - `scripts/image-smoke.sh`: builds the image, boots it on a random port with a throwaway `/data` volume, checks `/healthz` 200, `/data` writable, uid 65532, migrations applied, a public page and `/admin/login` respond, then cleans up.
@@ -225,7 +226,7 @@ One workflow, `.github/workflows/quality.yml`, mirroring `alf`:
 
 - Triggers: push and PR to `master`, `workflow_dispatch`; `permissions: contents: read`; `concurrency` cancels superseded runs; `timeout-minutes: 20`; every action pinned by commit SHA with a version comment.
 - Job `quality`: checkout, `pnpm/action-setup`, `setup-node` with `node-version-file: .nvmrc` and pnpm cache, `pnpm install --frozen-lockfile`, `pnpm check`, then Playwright Chromium (browser cache keyed on runner image + Playwright version from the lockfile), `pnpm e2e`, upload `test-results` on failure.
-- Job `audit`: `pnpm audit --prod --audit-level high` (fix via `overrides` in `pnpm-workspace.yaml`, or a dated `audit.ignore` entry).
+- Job `audit`: `pnpm audit --prod --audit-level high` (fix via `overrides` in `pnpm-workspace.yaml`, or a dated `auditConfig.ignoreGhsas` entry).
 - Job `image`: `bash scripts/image-smoke.sh`.
 - `.github/dependabot.yml`: weekly, grouped updates for `github-actions` and `npm`.
 - Root scripts: `format`, `format:check`, `lint`, `typecheck` (`astro check`), `test`, `check` (= format:check → lint → typecheck → test), `e2e`, `e2e:docker`, `build`, `start`.
