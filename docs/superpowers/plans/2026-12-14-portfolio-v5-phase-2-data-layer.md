@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts this phase implements (database schema, `Db`/`createDb`, composition root, storage, uploads, crypto, publishing, slug and markdown, public queries). The parent wins on conflict; edit both in one commit.
 
-**Branch:** `YYYYMMDD-v5-data-layer` (`date +%Y%m%d` at creation), from `master` after Phase 1 (`-v5-scaffold`) merges. One phase, one PR.
+**Branch:** `20261215-portfolio-v5-phase-2-data-layer` (already created from `master` at `bfa168a`, after Phase 1's PR #97 merged). One phase, one PR.
 
 **Depends on (Phase 1, by contract name):** `src/lib/i18n/locales.ts` (`LOCALES`, `Locale`); `astro.config.mjs` `env.schema` with `DATA_DIR` (default `"./data"`) and `SITE_URL` (default `"http://localhost:4321"`); `biome.json` with the `noNodejsModules`/`noProcessGlobal` override on `src/**` minus `src/lib/server/node/**` and `drizzle` in its ignore list; `vitest.config.ts` (`getViteConfig`, `test/**/*.test.ts`); `src/pages/healthz.ts` (static 200); `playwright.config.ts` with a `webServer` that runs the built server; `Dockerfile` (`base`/`build`/`runtime`, uid 65532, `ENTRYPOINT ["tini", "--"]`, `CMD ["node", "dist/server/entry.mjs"]`); `scripts/image-smoke.sh`; `package.json` scripts from the parent's Scripts contract with `start` = `node dist/server/entry.mjs`.
 
@@ -24,7 +24,7 @@
 
 Every code block in Tasks 2.1–2.7 was run in a throwaway copy of the spike app (`/tmp/v5spike/p2`, same dependency versions as the parent's toolchain facts) and passed: 46 Vitest tests, `biome check` on every new file, `astro check` with no errors in these files, `astro build`. Specifically verified:
 
-1. `drizzle-kit generate --name init` turns the schema into one migration `drizzle/0000_init.sql` with 21 tables, every unique index and FK `ON DELETE cascade`; rerunning prints "No schema changes, nothing to migrate".
+1. `drizzle-kit generate --name init` turns the schema into one migration `drizzle/<timestamp>_init.sql` with 21 tables, every unique index and FK `ON DELETE cascade`; rerunning prints "No schema changes, nothing to migrate".
 2. `migrate()` from `drizzle-orm/libsql/migrator` applies it to `:memory:` (in Vitest) and to a `file:` database (via `scripts/migrate.mjs`, twice, idempotent). `foreign_keys` is on (cascade delete test passes).
 3. `publicWhere(postTranslations, now).toSQL()` compiles to `("post_translations"."state" = ? or ("post_translations"."state" = ? and "post_translations"."scheduled_at" <= ?))` with params `["published", "scheduled", now.getTime()]`.
 4. `LIKE … ESCAPE '\'` with `%`, `_`, `\` escaped: `100%` does not match `1000`, `snake_case` does not match `snakeXcase`, a literal backslash matches; SQLite `LIKE` is ASCII case-insensitive.
@@ -32,10 +32,18 @@ Every code block in Tasks 2.1–2.7 was run in a throwaway copy of the spike app
 6. Markdown: raw block and inline HTML are dropped (`renderer.html → ""`), `javascript:`, `JaVaScRiPt:`, entity-encoded `&#106;avascript:`, `data:` and `vbscript:` hrefs are stripped to `<a>text</a>`, `img` keeps only `http(s)` or `/media/` sources, highlight.js classes survive sanitizing. Inline `<script>alert(1)</script>` leaves the inert text `alert(1)`; the test asserts that exact output.
 7. Magic bytes: JPEG `FF D8 FF`, PNG 8-byte signature, WebP `RIFF….WEBP`, AVIF `….ftypavif|avis`, PDF `%PDF-`; client MIME and filename ignored; an SVG named `x.png` is rejected.
 8. **Gotcha:** drizzle's `exists(sql\`select …\`)`renders`exists select …`without parentheses (SQLite syntax error). The tag filter writes`sql\`exists (select …)\`` directly.
-9. `astro check` reports `'test' does not exist in type 'UserConfig'` on `vitest.config.ts` unless the file starts with `/// <reference types="vitest/config" />`. Phase 1 must already pass `pnpm check`; if its config lacks the reference, add it in Task 2.1.
+9. `astro check` reports `'test' does not exist in type 'UserConfig'` on `vitest.config.ts` unless the file starts with `/// <reference types="vitest/config" />`. Phase 1's `vitest.config.ts` already has it; nothing to do.
 10. `pnpm install` of these dependencies under pnpm 12 needs no new `allowBuilds` entry (libsql ships prebuilt binaries as optional dependencies).
 11. Docker: the `runtime` stage with prod dependencies plus `drizzle/` and `scripts/migrate.mjs` boots as uid 65532 on an empty volume, the container's command logs `migrate: /data/portfolio.db is up to date`, creates `/data/uploads`, `/healthz` returns 200, `__drizzle_migrations` holds 1 row.
-12. Without migrations (`createDb(":memory:")`, or an unwritable `DATA_DIR`) `databaseReady` is false and `/healthz` returns 503.
+12. Without migrations (`createDb(":memory:")`) `databaseReady` is false and `/healthz` returns 503. With an unopenable `DATA_DIR`, `@libsql/client` 0.18 throws `ConnectionFailed` from `createClient` itself (it runs `SELECT 1` while connecting), so `getDb()` throws before `databaseReady` runs; the handler catches that too (corrected 2026-12-15, see below).
+
+## Reverified against master (2026-12-15)
+
+Tasks 2.1–2.7 were executed literally in a worktree of `master` at `bfa168a` (Phase 1 merged). Every RED and GREEN step matched, `pnpm check` exited 0 (61 tests: Phase 1's 16 minus the deleted healthz case, plus this phase's 46; 64 with the fixes below), `astro build` passed, `bash scripts/image-smoke.sh` printed `… /data writable, migrations 1/1, … stop 143` and `pnpm e2e:docker` passed 8/8. Three changes came out of it and are already written into the tasks below:
+
+1. **`/healthz` gave 500, not 503, on an unopenable data folder** (fact 12). Task 2.2's handler now catches errors from `getDb()`, and the new `test/pages/healthz.test.ts` covers 200, unmigrated 503 and unopenable 503 (it fails against the old handler). Don't call `getDb.mockReset()` in a `beforeEach` there: under Vitest 5 it made the throwing implementation escape the handler's `try`.
+2. **Experience order is the owner's manual order** (owner decision 2026-12-15). `listExperience` sorts by `position` asc, then `id` asc, so Phase 4's up/down buttons decide what visitors see. Spec §7 already calls `position` the sort order.
+3. **Stale Phase 1 assumptions removed:** `vitest.config.ts` already has the vitest reference, `biome.json` already ignores `drizzle`, `.gitignore` already ignores `data/`, and `playwright.config.ts` already sets `DATA_DIR`. The image-smoke OK line, the Dockerfile comment, the spec's container command and the README sections that would go stale are now pinned explicitly.
 
 ## Global Constraints
 
@@ -45,7 +53,7 @@ Every code block in Tasks 2.1–2.7 was run in a throwaway copy of the spike app
 - **No silent English fallback** under `/fr` or `/vi` (spec §6). Every public query takes an explicit `locale`.
 - **One public predicate.** Every public read of projects and posts goes through `publicWhere(table, now)` from `src/lib/server/content/publishing.ts`. No hand-written `state = 'published'` anywhere else.
 - **Markdown rendered at save time only.** Public requests never import `src/lib/content/markdown.ts`.
-- **Dependency injection over globals.** Domain modules export functions taking `db: Db` (and `now: Date` where time matters). Only `src/lib/server/context.ts` constructs the db, storage and mailer from `astro:env/server`. Tests never import `astro:*` modules except through `experimental_AstroContainer` component renders.
+- **Dependency injection over globals.** Domain modules export functions taking `db: Db` (and `now: Date` where time matters). Only `src/lib/server/context.ts` constructs the db, storage and mailer from `astro:env/server`. Tests never import `astro:*` modules except through `experimental_AstroContainer` component renders, and `test/middleware.test.ts`, which imports `src/middleware.ts` (resolved by `getViteConfig`).
 - **Admin actions are guarded twice**: middleware rejects any action whose name starts with `admin.` without a valid session (Astro runs form actions on any page path, `/en?_action=admin.x`, and exposes `/_actions/<name>` RPC), and every admin handler calls `requireAdmin(context)` first.
 - Admin UI is English only; public UI strings come from typed dictionaries (`en` is the source; missing `fr`/`vi` keys fail `astro check`).
 - `pnpm check` passes after every task (read the real exit code). Before handing a phase back: `pnpm e2e` on Linux/CI or `pnpm e2e:docker` on the macOS host. Never run Playwright against installed Chrome on the macOS host.
@@ -80,24 +88,25 @@ Phase-specific:
 | `drizzle.config.ts` (new)                                              | drizzle-kit: `sqlite`, schema path, `out: ./drizzle`, `casing: snake_case`                                        |
 | `src/lib/server/db/schema.ts` (new)                                    | Every table in the parent's schema contract                                                                       |
 | `src/lib/server/db/client.ts` (new)                                    | `type Db`, `createDb(url)`, `databaseReady(db)`                                                                   |
-| `drizzle/0000_init.sql`, `drizzle/meta/**`                             | Generated first migration (committed, never hand-edited)                                                          |
+| `drizzle/20261215223230_init.sql`, `drizzle/meta/**`                   | Generated first migration (committed, never hand-edited)                                                          |
 | `test/helpers/db.ts` (new)                                             | `createTestDb()`, `T0`, `days()`, fixture builders                                                                |
 | `scripts/migrate.mjs` (new)                                            | Creates `DATA_DIR` and `DATA_DIR/uploads`, applies `drizzle/` to `DATA_DIR/portfolio.db`                          |
 | `src/lib/server/context.ts` (new)                                      | `getDb()`, `getStorage()`, `siteUrl()` from `astro:env/server` (Phase 7 adds `getMailer()`)                       |
 | `src/pages/healthz.ts`                                                 | 200 after `databaseReady(getDb())`, else 503                                                                      |
 | `playwright.config.ts`                                                 | `webServer` migrates a fresh `tmp/e2e-data` before starting                                                       |
 | `Dockerfile`, `scripts/image-smoke.sh`                                 | Runtime image ships `drizzle/` + `scripts/migrate.mjs`; smoke checks migrations and `/data/uploads`               |
-| `.gitignore`                                                           | Ignores `/data/`                                                                                                  |
 | `src/lib/server/crypto.ts` (new)                                       | `sha256Hex`, `randomToken`, `timingSafeEqual`, `toBase64Url`, `fromBase64Url`, `hashIp`                           |
 | `src/lib/server/storage.ts` (new)                                      | `StoredFile`, `Storage`, `memoryStorage()`                                                                        |
 | `src/lib/server/node/fs-storage.ts` (new)                              | `fsStorage(dir)` (Node only)                                                                                      |
 | `src/lib/content/slug.ts` (new)                                        | `slugify`, `uniqueSlug`                                                                                           |
 | `src/lib/content/uploads.ts` (new)                                     | `UploadKind`, `MEDIA_KEY`, `UploadCheck`, `validateUpload`, `contentKey`                                          |
 | `src/lib/content/markdown.ts` (new)                                    | `renderMarkdown` (admin save path only)                                                                           |
-| `src/lib/server/content/publishing.ts`                                 | `publicWhere`, `effectiveDate`, `displayState`, `TranslationTiming`, `checkPublishOrder`, `Intent`, `applyIntent` |
+| `src/lib/server/content/publishing.ts` (new)                           | `publicWhere`, `effectiveDate`, `displayState`, `TranslationTiming`, `checkPublishOrder`, `Intent`, `applyIntent` |
 | `src/lib/server/content/public.ts` (new)                               | Public types and queries; `likePattern`                                                                           |
 | `test/db/*.test.ts`, `test/content/*.test.ts`, `test/server/*.test.ts` | Vitest for all of the above                                                                                       |
-| `README.md`                                                            | Data folder, migrations, `pnpm db:generate`                                                                       |
+| `test/pages/healthz.test.ts` (new)                                     | `/healthz` 200 / 503 with `getDb` mocked                                                                          |
+| `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`             | §11 container command now migrates first                                                                          |
+| `README.md`                                                            | Data folder, migrations, `pnpm db:generate`; stale health/start/`DATA_DIR` lines                                  |
 
 ## Builder calls made in this plan
 
@@ -106,17 +115,17 @@ Phase-specific:
 - **Singletons** (`profile`, `resume`) use a plain `integer().primaryKey()` (no autoincrement); writers always use id 1. `getProfile` on an empty database returns `{ email: null, links: [], portraitKey: null, translation: null, locales: [] }`.
 - **`READ_STATES` and `DELIVERY_STATES`** constants are exported from `schema.ts` next to `STATES`, for Phase 7.
 - **`databaseReady(db)`** in `client.ts` (not in the parent): a `select id from profile limit 1` that returns `false` on any error. `/healthz` uses it, so a missing or unmigrated database gives 503, not 200.
-- **Migration file name:** `pnpm db:generate --name init` → `drizzle/0000_init.sql`. Later migrations use a descriptive `--name`.
+- **Migration file name:** `migrations: { prefix: "timestamp" }` in `drizzle.config.ts`, so files are `<UTC YYYYMMDDHHmmss>_<name>.sql`. `pnpm db:generate --name init` → `drizzle/20261215223230_init.sql` (owner decision 2026-12-15; the first migration was regenerated from the same schema, byte-identical SQL). Later migrations use a descriptive `--name`.
 - **`scripts/migrate.mjs`** resolves `DATA_DIR` from `process.env.DATA_DIR || "./data"` (same default as the env schema), resolves `drizzle/` relative to the script (so the working directory does not matter), and logs one line.
 - **e2e data:** `playwright.config.ts` deletes and re-migrates `tmp/e2e-data` on every run, so e2e always starts from an empty database.
 - **`fsStorage`** takes `basename(key)` so a key can never leave the uploads folder; `get` on a missing file returns `null`; `delete` on a missing file is a no-op (same for `memoryStorage`). `memoryStorage` copies bytes in and out.
 - **`timingSafeEqual`** returns `false` immediately for different lengths (lengths are not secret for hashes of fixed size); equal lengths are compared without early exit.
 - **Upload errors** (admin, English): `"Choose a file to upload."`, `"File is larger than 5 MB."` / `"File is larger than 10 MB."`, `"File must be JPEG, PNG, WebP or AVIF."` / `"File must be PDF."`. Size is checked before reading bytes; 5 MB = 5 × 1024 × 1024 bytes (exactly 5 MB passes).
 - **Slug:** `œ`/`Œ` → `oe`, `æ`/`Æ` → `ae`, `đ`/`Đ` → `d` before NFD; non-Latin scripts become `untitled`; after the 80-character cut, a trailing `-` is trimmed.
-- **Markdown:** GFM on (tables, strikethrough, task-list checkboxes kept as disabled checkbox inputs); `h1`–`h6`, `img`, `del`, `span` added to sanitize-html's default tags; only `hljs`/`language-*` classes on `code` and `hljs-*` on `span` survive; `img` without an `http(s)` or `/media/` source is removed entirely.
+- **Markdown:** GFM on (tables, strikethrough, task-list checkboxes kept as disabled checkbox inputs); `h1`, `h2`, `img`, `del`, `span` added to sanitize-html's default tags (which already include `h3`–`h6`); only `hljs`/`language-*` classes on `code` and `hljs-*` on `span` survive; `img` without an `http(s)` or `/media/` source is removed entirely.
 - **`applyIntent`:** `publish` on a due schedule keeps `scheduledAt` as `publishedAt` (the date visitors already saw); `publish` on a not-yet-due schedule publishes now. `schedule` rejects a time `<= now` with `"Schedule a time in the future."` and a missing time with `"Choose a date and time to schedule."`. `draft` and `unpublish` behave the same.
 - **`checkPublishOrder`:** equal dates are allowed (en and fr published in the same save); when no English translation exists, every public or scheduled non-English translation is blocking. Blocking locales come back in input order.
-- **Ordering:** `listProjects` = featured (`featured_position` asc) first, then effective date desc, then id desc. `listPosts` = effective date desc, then id desc. Effective date in SQL is `coalesce(published_at, scheduled_at)`, which equals `effectiveDate()` for rows that pass `publicWhere` because `applyIntent` clears the other column. `listExperience` = current (`ended_on is null`) first, then `started_on` desc, then `position` asc. Tags on cards are sorted by name; tags without a translation in the locale are omitted. `alternates` are in `LOCALES` order.
+- **Ordering:** `listProjects` = featured (`featured_position` asc) first, then effective date desc, then id desc. `listPosts` = effective date desc, then id desc. Effective date in SQL is `coalesce(published_at, scheduled_at)`, which equals `effectiveDate()` for rows that pass `publicWhere` because `applyIntent` clears the other column. `listExperience` = `position` asc, then `id` asc: the owner's manual order from Phase 4's up/down buttons, as spec §7 says (owner decision 2026-12-15; earlier drafts sorted current-first by date). Tags on cards are sorted by name; tags without a translation in the locale are omitted. `alternates` are in `LOCALES` order.
 - **Search:** `likePattern(q)` is exported from `public.ts` (unit-tested); a blank `q` means no filter; matching is SQLite's ASCII case-insensitive `LIKE`.
 - **`listTags`** returns distinct tags of public items in that locale, sorted by name.
 
@@ -128,8 +137,8 @@ Phase-specific:
 
 **Files:**
 
-- Modify: `package.json`, `pnpm-lock.yaml` (dependencies, `db:generate` script), `vitest.config.ts` only if it lacks the `vitest/config` reference (Checked 9), `biome.json` only if `"!drizzle"` is missing from `files.includes`
-- Create: `drizzle.config.ts`, `src/lib/server/db/schema.ts`, `src/lib/server/db/client.ts`, `drizzle/0000_init.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/0000_snapshot.json` (generated), `test/helpers/db.ts`
+- Modify: `package.json`, `pnpm-lock.yaml` (dependencies, `db:generate` script). `vitest.config.ts` and `biome.json` already have what this phase needs (Checked 9; `"!drizzle"` is in `files.includes`).
+- Create: `drizzle.config.ts`, `src/lib/server/db/schema.ts`, `src/lib/server/db/client.ts`, `drizzle/<timestamp>_init.sql`, `drizzle/meta/_journal.json`, `drizzle/meta/<timestamp>_snapshot.json` (generated), `test/helpers/db.ts`
 - Test: `test/db/schema.test.ts`
 
 **Interfaces:**
@@ -227,7 +236,7 @@ pnpm add drizzle-orm@^0.45.4 @libsql/client@^0.18.0 marked@^18.4.1 marked-highli
 pnpm add -D drizzle-kit@^0.31.11 @types/sanitize-html@^2.16.2
 ```
 
-Expected: install finishes without an "ignored build scripts" error (Checked 10). If pnpm's `minimumReleaseAge` blocks a just-released version, add that package to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` (parent fact 2). In `package.json` `scripts`, make sure `"db:generate": "drizzle-kit generate"` exists (the parent's Scripts contract; add it if Phase 1 left it out). Confirm `biome.json` `files.includes` contains `"!drizzle"` (Phase 1 already adds it; `dist/` is ignored through `.gitignore`). Confirm `vitest.config.ts` starts with `/// <reference types="vitest/config" />`; if not, add that line.
+Expected: install finishes without an "ignored build scripts" error (Checked 10). If pnpm's `minimumReleaseAge` blocks a just-released version, add that package to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` (parent fact 2). In `package.json` `scripts`, add `"db:generate": "drizzle-kit generate"` after `test` (Phase 1 left it out; the parent's Scripts contract lists it).
 
 - [ ] **Step 2: Write the failing schema test** `test/db/schema.test.ts`:
 
@@ -704,6 +713,7 @@ export default defineConfig({
   schema: "./src/lib/server/db/schema.ts",
   out: "./drizzle",
   casing: "snake_case",
+  migrations: { prefix: "timestamp" },
 });
 ```
 
@@ -732,7 +742,7 @@ export async function databaseReady(db: Db): Promise<boolean> {
 - [ ] **Step 6: Generate the first migration.**
 
 Run: `pnpm db:generate --name init`
-Expected: `21 tables` listed, then `[✓] Your SQL migration file ➜ drizzle/0000_init.sql 🚀`. `drizzle/` now holds `0000_init.sql`, `meta/_journal.json`, `meta/0000_snapshot.json`. Spot-check: `grep -c "ON DELETE cascade" drizzle/0000_init.sql` → `13`; `grep "post_translations_locale_slug" drizzle/0000_init.sql` shows `CREATE UNIQUE INDEX … (\`locale\`,\`slug\`)`. Run `pnpm db:generate`again →`No schema changes, nothing to migrate 😴`.
+Expected: `21 tables` listed, then `[✓] Your SQL migration file ➜ drizzle/<timestamp>_init.sql 🚀` (UTC `YYYYMMDDHHmmss`; the committed one is `20261215223230_init.sql`). `drizzle/` now holds `<timestamp>_init.sql`, `meta/_journal.json`, `meta/<timestamp>_snapshot.json`. Spot-check: `grep -c "ON DELETE cascade" drizzle/*_init.sql` → `13`; `grep "post_translations_locale_slug" drizzle/*_init.sql` shows `CREATE UNIQUE INDEX … (\`locale\`,\`slug\`)`. Run `pnpm db:generate`again →`No schema changes, nothing to migrate 😴`.
 
 - [ ] **Step 7: Write the test database helper** `test/helpers/db.ts`:
 
@@ -782,7 +792,7 @@ export async function createTestDb(): Promise<Db> {
 export interface TranslationFixture {
   locale: Locale;
   title: string;
-  slug?: string; // default: title lowercased, spaces → "-"
+  slug?: string; // default: title lowercased, non [a-z0-9] runs → "-"
   state?: PublicationState; // default "draft"
   scheduledAt?: Date | null;
   publishedAt?: Date | null;
@@ -916,7 +926,7 @@ export interface ProfileFixture {
     availability?: string;
   }[];
 }
-/** Upserts the singleton profile row (id 1) and inserts its translations. */
+/** Inserts the singleton profile row (id 1) and its translations; call once per test db. */
 export async function makeProfile(db: Db, f: ProfileFixture): Promise<void> {
   await db.insert(profile).values({
     id: 1,
@@ -1033,19 +1043,19 @@ Expected: 6 passed. Then `pnpm check; echo EXIT=$?` → `EXIT=0`.
 - [ ] **Step 9: Commit.**
 
 ```bash
-git add package.json pnpm-lock.yaml pnpm-workspace.yaml biome.json vitest.config.ts drizzle.config.ts drizzle src/lib/server/db test/helpers/db.ts test/db/schema.test.ts
+git add package.json pnpm-lock.yaml pnpm-workspace.yaml drizzle.config.ts drizzle src/lib/server/db test/helpers/db.ts test/db/schema.test.ts
 git commit -m "feat(db): drizzle schema, first migration and test database"
 ```
 
-(`git add` of an unchanged file is a no-op.)
+(`pnpm-workspace.yaml` changes only if Step 1 needed a `minimumReleaseAgeExclude` entry; `git add` of an unchanged file is a no-op.)
 
 ### Task 2.2: Migrations on start, composition root and a real health check
 
 **Files:**
 
 - Create: `scripts/migrate.mjs`, `src/lib/server/context.ts`
-- Modify: `package.json` (`start`), `src/pages/healthz.ts`, `playwright.config.ts` (`webServer`), `Dockerfile` (runtime stage), `scripts/image-smoke.sh`, `test/pages/endpoints.test.ts`
-- Test: `test/db/migrate.test.ts`; existing Phase 1 e2e health test; `bash scripts/image-smoke.sh`
+- Modify: `package.json` (`start`), `src/pages/healthz.ts`, `playwright.config.ts` (`webServer.command`), `Dockerfile` (runtime stage and its CMD comment), `scripts/image-smoke.sh`, `test/pages/endpoints.test.ts`, `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md` (§11 container command)
+- Test: `test/db/migrate.test.ts`, `test/pages/healthz.test.ts` (new); existing Phase 1 e2e health test; `bash scripts/image-smoke.sh`
 
 **Interfaces:**
 
@@ -1129,7 +1139,7 @@ try {
 }
 ```
 
-In `package.json` set `"start": "node scripts/migrate.mjs && node dist/server/entry.mjs"`. Confirm `.gitignore` ignores `data/` (Phase 1 already does; local `pnpm start` writes `./data`).
+In `package.json` set `"start": "node scripts/migrate.mjs && node dist/server/entry.mjs"`. `.gitignore` already ignores `data/`, where local `pnpm start` writes.
 
 - [ ] **Step 4: Run to verify GREEN.**
 
@@ -1170,17 +1180,65 @@ const headers = {
 };
 
 /** 200 once the database opens and the migrated schema answers; 503 otherwise. */
-export const GET: APIRoute = async () =>
-  (await databaseReady(getDb()))
+export const GET: APIRoute = async () => {
+  let ready = false;
+  try {
+    ready = await databaseReady(getDb());
+  } catch {
+    // getDb() throws when the database file cannot be opened.
+  }
+  return ready
     ? new Response("ok", { headers })
     : new Response("database unavailable", { status: 503, headers });
+};
 ```
 
-Delete the `"healthz answers ok without caching"` case (and the now-unused `healthz` import) from Phase 1's `test/pages/endpoints.test.ts`: it calls the handler with no database, which would now open `./data` and answer 503. The e2e health test and the image smoke cover `/healthz` against a migrated database.
+`getDb()` sits inside the `try` on purpose: `@libsql/client` 0.18 throws `ConnectionFailed` from `createClient` when the file cannot be opened, before `databaseReady` gets a chance to catch anything (Checked 12).
 
-Phase 1's e2e health test asserts 200; if it also asserts a body or content type different from `ok` / `text/plain; charset=utf-8`, keep Phase 1's body and content type in the 200 branch instead.
+Delete the `"healthz answers ok without caching"` case (and the now-unused `healthz` import) from Phase 1's `test/pages/endpoints.test.ts`: it calls the handler with no database, which would now open `./data`. Replace it with `test/pages/healthz.test.ts`, which mocks the composition root:
 
-- [ ] **Step 7: Make e2e migrate a fresh database.** In `playwright.config.ts`, change `webServer.command` to `rm -rf tmp/e2e-data && node scripts/migrate.mjs && node dist/server/entry.mjs` and add `DATA_DIR: "tmp/e2e-data"` to `webServer.env` (keep Phase 1's `PORT`/`HOST`). `tmp/` is already git-ignored.
+```ts
+import type { APIContext } from "astro";
+import { expect, test, vi } from "vitest";
+import { createDb, type Db } from "../../src/lib/server/db/client";
+import { createTestDb } from "../helpers/db";
+
+const getDb = vi.hoisted(() => vi.fn<() => Db>());
+vi.mock("../../src/lib/server/context", () => ({ getDb }));
+
+const { GET } = await import("../../src/pages/healthz");
+
+test("healthz answers ok once the migrated database answers", async () => {
+  const db = await createTestDb();
+  getDb.mockImplementation(() => db);
+  const response = await GET({} as APIContext);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe("ok");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
+
+test("healthz answers 503 before migrations", async () => {
+  const db = createDb(":memory:");
+  getDb.mockImplementation(() => db);
+  expect((await GET({} as APIContext)).status).toBe(503);
+});
+
+test("healthz answers 503 when the database cannot open", async () => {
+  getDb.mockImplementation(() => {
+    throw new Error("ConnectionFailed");
+  });
+  const response = await GET({} as APIContext);
+  expect(response.status).toBe(503);
+  expect(await response.text()).toBe("database unavailable");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
+```
+
+Each test sets its own implementation; do not add `beforeEach(() => getDb.mockReset())` (under Vitest 5 it made the throwing implementation escape the handler's `try`). Without the `try` around `getDb()`, the last test fails with `Error: ConnectionFailed`.
+
+Phase 1's e2e health test (`e2e/smoke.spec.ts`, "healthz answers ok") asserts 200 and `ok`, which the 200 branch keeps.
+
+- [ ] **Step 7: Make e2e migrate a fresh database.** In `playwright.config.ts`, change `webServer.command` from `"pnpm start"` to `"rm -rf tmp/e2e-data && node scripts/migrate.mjs && node dist/server/entry.mjs"`. `webServer.env` already sets `DATA_DIR: "tmp/e2e-data"`, `PORT`, `HOST` and `SITE_URL`; leave it. `tmp/` is already git-ignored.
 
 - [ ] **Step 8: Ship migrations in the image.** In `Dockerfile`'s `runtime` stage, after the line that copies `dist` from the `build` stage, add:
 
@@ -1190,15 +1248,23 @@ COPY drizzle drizzle
 COPY scripts/migrate.mjs scripts/migrate.mjs
 ```
 
-Replace the Phase 1 `CMD` line with the migrate-then-serve command. `exec` makes node tini's direct child, so `docker stop`'s SIGTERM reaches it (exit 143):
+Replace the Phase 1 comment and `CMD` at the end of the file with the migrate-then-serve command. `exec` makes node tini's direct child, so `docker stop`'s SIGTERM reaches it (exit 143):
 
 ```dockerfile
+# Same commands as `pnpm start` (migrate, then serve), run directly: pnpm 12
+# wraps scripts in a watchdog that SIGKILLs the process group, so node never
+# shuts down cleanly. `exec` makes node tini's direct child.
+ENTRYPOINT ["tini", "--"]
 CMD ["sh", "-c", "node scripts/migrate.mjs && exec node dist/server/entry.mjs"]
 ```
 
+In the spec (`docs/superpowers/specs/2026-12-14-portfolio-v5-design.md` §11, the `Dockerfile` bullet), replace `` `CMD ["node", "dist/server/entry.mjs"]` (the same command as `pnpm start`, run directly: `` with `` `CMD ["sh", "-c", "node scripts/migrate.mjs && exec node dist/server/entry.mjs"]` (the same commands as `pnpm start`, run directly: `` and leave the rest of the sentence.
+
+`.dockerignore` excludes neither `drizzle` nor `scripts` (checked).
+
 The `package.json` `start` script stays `node scripts/migrate.mjs && node dist/server/entry.mjs`; the image does not use it because pnpm's watchdog would SIGKILL the process group.
 
-Confirm `.dockerignore` excludes neither `drizzle` nor `scripts`. In `scripts/image-smoke.sh`, after the `/data` writable check, add:
+In `scripts/image-smoke.sh`, after the `/data` writable check, add:
 
 ```bash
 docker exec "$name" test -d /data/uploads || fail "migrate did not create /data/uploads"
@@ -1211,19 +1277,25 @@ expected="$(grep -c '"tag"' drizzle/meta/_journal.json)"
 [ "$applied" = "$expected" ] || fail "applied $applied migrations, expected $expected"
 ```
 
-and add `migrations $applied/$expected` to the final `image-smoke: OK (…, stop 143)` line (Phase 1 asserts `docker stop` exits 143; keep that check).
+Change the final line to exactly (Phase 3 appends to it):
+
+```bash
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143)"
+```
+
+In the header comment, change `check /healthz answers 200, /data is writable,` to `check /healthz answers 200, /data is writable, migrate created /data/uploads and applied every migration,`.
 
 - [ ] **Step 9: Verify.**
 
-Run: `pnpm format && pnpm check; echo EXIT=$?` → `EXIT=0`.
-Run: `pnpm build && DATA_DIR=tmp/manual-data pnpm start` in one shell; in another `curl -si http://localhost:4321/healthz` → `HTTP/1.1 200` and `ok`; the first shell printed `migrate: …/tmp/manual-data/portfolio.db is up to date`. Stop the server. `DATA_DIR=/nonexistent node dist/server/entry.mjs` + the same curl → `503` (no migration ran, the directory cannot be created). (`PORT`/`HOST` as Phase 1's README says if 4321 is not the default.)
+Run: `pnpm format && pnpm check; echo EXIT=$?` → `EXIT=0` (healthz 3 passed, migrate 2 passed).
+Run: `pnpm build && DATA_DIR=tmp/manual-data pnpm start` in one shell; in another `curl -si http://localhost:4321/healthz` → `HTTP/1.1 200` and `ok`; the first shell printed `migrate: …/tmp/manual-data/portfolio.db is up to date`. Stop the server. `DATA_DIR=/nonexistent node dist/server/entry.mjs` + the same curl → `503` `database unavailable` (no migration ran, and `getDb()` throws `ConnectionFailed`, which the handler catches; before that fix it was a 500). (`PORT`/`HOST` as Phase 1's README says if 4321 is not the default.)
 Run: `pnpm e2e:docker; echo EXIT=$?` (macOS) or `pnpm e2e` (Linux) → `EXIT=0`.
 Run: `bash scripts/image-smoke.sh; echo EXIT=$?` → `EXIT=0`, the OK line shows `migrations 1/1`.
 
 - [ ] **Step 10: Commit.**
 
 ```bash
-git add scripts/migrate.mjs scripts/image-smoke.sh package.json src/lib/server/context.ts src/pages/healthz.ts playwright.config.ts Dockerfile test/db/migrate.test.ts test/pages/endpoints.test.ts
+git add scripts/migrate.mjs scripts/image-smoke.sh package.json src/lib/server/context.ts src/pages/healthz.ts playwright.config.ts Dockerfile test/db/migrate.test.ts test/pages/endpoints.test.ts test/pages/healthz.test.ts docs/superpowers/specs/2026-12-14-portfolio-v5-design.md
 git commit -m "feat(db): run migrations on start and check the database in /healthz"
 ```
 
@@ -2802,12 +2874,14 @@ describe("public queries", () => {
 
     await makeExperience(db, {
       organization: "Old Co",
+      position: 3,
       startedOn: "2019-01",
       endedOn: "2021-06",
       translations: [{ locale: "en", role: "Dev" }],
     });
     await makeExperience(db, {
       organization: "Now Co",
+      position: 1,
       startedOn: "2023-02",
       translations: [
         { locale: "en", role: "Lead" },
@@ -2816,6 +2890,7 @@ describe("public queries", () => {
     });
     await makeExperience(db, {
       organization: "Mid Co",
+      position: 2,
       startedOn: "2021-07",
       endedOn: "2023-01",
       translations: [{ locale: "en", role: "Senior" }],
@@ -3422,11 +3497,7 @@ export async function listExperience(
         eq(experienceTranslations.locale, locale),
       ),
     )
-    .orderBy(
-      sql`${experiences.endedOn} is not null`,
-      desc(experiences.startedOn),
-      asc(experiences.position),
-    );
+    .orderBy(asc(experiences.position), asc(experiences.id));
 }
 
 export async function listSkillGroups(
@@ -3494,7 +3565,7 @@ export async function getResume(
 - [ ] **Step 4: Run to verify GREEN.**
 
 Run: `pnpm format && pnpm vitest run test/content`
-Expected: all pass (public 7, request-path 1, plus the earlier content files). Then `pnpm check; echo EXIT=$?` → `EXIT=0`; this phase's Vitest files hold 46 tests in total (schema 6, migrate 2, crypto 5, storage 3, slug 5, uploads 4, markdown 3, publishing 10, public 7, request-path 1), on top of Phase 1's.
+Expected: all pass (public 7, request-path 1, plus the earlier content files). Then `pnpm check; echo EXIT=$?` → `EXIT=0`; this phase's Vitest files hold 49 tests in total (schema 6, migrate 2, healthz 3, crypto 5, storage 3, slug 5, uploads 4, markdown 3, publishing 10, public 7, request-path 1); with Phase 1's remaining 15 the full run is 64 passed.
 
 - [ ] **Step 5: Commit.**
 
@@ -3514,13 +3585,20 @@ git commit -m "feat(content): public read queries behind the publishing predicat
   - Changing the schema: edit `src/lib/server/db/schema.ts`, run `pnpm db:generate --name <change>`, commit `drizzle/` with the schema; never hand-edit generated files.
   - `/healthz` returns 200 only after a query against the migrated database (503 otherwise), which is what the compose healthcheck reads.
   - Tests use an in-memory database (`createTestDb()` in `test/helpers/db.ts`); e2e uses a fresh `tmp/e2e-data`.
+  - `pnpm dev` does not migrate: run `node scripts/migrate.mjs` once (and after pulling a new migration) before `pnpm dev`, or `/healthz` answers 503.
+
+  Fix the lines this phase makes stale:
+  - "What works today": `` `/healthz` answers `200 ok`. `` → `` `/healthz` answers `200 ok` once the migrated database answers a query, `503` otherwise. ``
+  - "Develop" block: add `node scripts/migrate.mjs   # creates ./data and applies migrations` before `pnpm dev`.
+  - Scripts table: `pnpm start` → "Applies migrations, then runs the built server (`PORT`, `HOST`, `DATA_DIR`, `SITE_URL` from the env)"; add a `pnpm db:generate` row ("Generates a migration in `drizzle/` from `schema.ts`; pass `--name <change>`"); the `image-smoke.sh` row adds "migrations" to its list.
+  - Configuration: `DATA_DIR` meaning → "Holds `portfolio.db` and `uploads/` (`/data` in Docker)".
 
   Do not describe admin, uploads UI or public pages; they do not exist yet.
 
 - [ ] **Step 2: Gates.**
 
 ```bash
-npx --yes prettier@3 --check README.md
+npx --yes prettier@3 --check README.md docs/superpowers/plans/2026-12-14-portfolio-v5-phase-2-data-layer.md docs/superpowers/plans/2026-12-14-portfolio-v5.md
 pnpm check; echo EXIT=$?
 pnpm e2e:docker; echo EXIT=$?      # macOS host; on Linux/CI: pnpm e2e
 bash scripts/image-smoke.sh; echo EXIT=$?
@@ -3545,17 +3623,14 @@ No push, PR or merge without the owner.
 
 ## Self-review
 
-**Spec coverage (this phase).** §5 adapters: database (`createDb`, `getDb`, libsql `file:` under `DATA_DIR`, `batch` verified), storage (`Storage`, `fsStorage`, `memoryStorage`, `getStorage`) — Tasks 2.1–2.3; mailer is Phase 7. §5 CPU budget: indexes `(locale, state, published_at)` and unique `(locale, slug)` in Task 2.1; markdown kept off the request path (Task 2.7 request-path test). §7 content model: every entity and translation table with `unique (parent, locale)` (Task 2.1); publication states, shared predicate, effective date, due-schedule-as-published, English-first rule incl. later edits, unpublish → draft (Task 2.6); slugs with diacritics (Task 2.4); markdown render → drop raw HTML → sanitize → highlight (Task 2.5); search `LIKE` within locale with predicate, tag filter by localized slug, tags without a translation omitted (Task 2.7). §6 missing content: public queries return `null`/empty for untranslated locales, never English (Task 2.7 tests). §10 uploads: allowlist JPEG/PNG/WebP/AVIF/PDF by magic bytes, 5 MB/10 MB caps, content-addressed keys (Task 2.4). §11 migrations on start before listening, `/healthz` after a DB query, image smoke checks migrations (Task 2.2). §13 tests: predicate incl. due/not-due/draft, English-first, unique slugs per locale, slug diacritics, markdown, search/tag isolation, `hreflang` alternates, upload validation — all present.
+**Spec coverage (this phase).** §5 adapters: database (`createDb`, `getDb`, libsql `file:` under `DATA_DIR`, `batch` verified), storage (`Storage`, `fsStorage`, `memoryStorage`, `getStorage`) — Tasks 2.1–2.3; mailer is Phase 7. §5 CPU budget: indexes `(locale, state, published_at)` and unique `(locale, slug)` in Task 2.1; markdown kept off the request path (Task 2.7 request-path test). §7 content model: every entity and translation table with `unique (parent, locale)` (Task 2.1); publication states, shared predicate, effective date, due-schedule-as-published, English-first rule incl. later edits, unpublish → draft (Task 2.6); slugs with diacritics (Task 2.4); markdown render → drop raw HTML → sanitize → highlight (Task 2.5); search `LIKE` within locale with predicate, tag filter by localized slug, tags without a translation omitted (Task 2.7). §6 missing content: public queries return `null`/empty for untranslated locales, never English (Task 2.7 tests). §10 uploads: allowlist JPEG/PNG/WebP/AVIF/PDF by magic bytes, 5 MB/10 MB caps, content-addressed keys (Task 2.4). §11 migrations on start before listening (spec's container command updated in Task 2.2), `/healthz` after a DB query with 503 on any failure, image smoke checks migrations (Task 2.2). §13 tests: predicate incl. due/not-due/draft, English-first, unique slugs per locale, slug diacritics, markdown, search/tag isolation, `hreflang` alternates, upload validation — all present.
 
-**Placeholder scan.** Every code step has the full file; every run step has a command and expected output. The two conditional edits (Phase 1's healthz body, `vitest.config.ts` reference, `biome.json` ignore) name the exact check and the exact change.
+**Placeholder scan.** Every code step has the full file; every run step has a command and expected output. No conditional edits remain: the Phase 1 files were checked on 2026-12-15 and each instruction names the exact current content it changes.
 
 **Contract-name consistency.** Names and signatures match the parent: `Db`, `createDb`, `getDb`, `getStorage`, `siteUrl`, `StoredFile`, `Storage`, `memoryStorage`, `fsStorage`, `UploadKind`, `MEDIA_KEY`, `UploadCheck`, `validateUpload`, `contentKey`, `sha256Hex`, `randomToken`, `timingSafeEqual`, `toBase64Url`, `fromBase64Url`, `hashIp`, `publicWhere`, `effectiveDate`, `displayState`, `TranslationTiming`, `checkPublishOrder`, `Intent`, `applyIntent`, `slugify`, `uniqueSlug`, `renderMarkdown`, and all public-query types/functions. Additions (`databaseReady`, `likePattern`, `READ_STATES`, `DELIVERY_STATES`, fixture builders) are listed below for the parent.
 
-## Parent plan changes needed
+## Parent plan changes
 
-1. **`src/lib/server/db/client.ts` contract:** add `export function databaseReady(db: Db): Promise<boolean>; // select from profile; false on any error` (used by `/healthz`).
-2. **`test/helpers/db.ts` row / contracts:** list the fixture builders and their signatures from Task 2.1's Interfaces (`T0`, `days`, `createTestDb`, `makeProject`, `makePost`, `makeTag`, `makeProfile`, `makeExperience`, `makeSkillGroup`, `makeResume` and their fixture interfaces) so Phases 3–7 can rely on them.
-3. **Schema contract:** add `READ_STATES` and `DELIVERY_STATES` constants next to `STATES` (Phase 7 uses them).
-4. **Public queries contract:** add `export function likePattern(q: string | undefined): string | null;` (trim, max 100, escape `%`, `_`, `\`; null for blank).
-5. **Publishing contract:** record the two `applyIntent` error strings (`"Choose a date and time to schedule."`, `"Schedule a time in the future."`) and that `publish` on a due schedule keeps `scheduledAt` as `publishedAt`.
-6. **Verified toolchain facts:** add (a) drizzle's `exists(sql\`…\`)`does not parenthesize a raw fragment; write`sql\`exists (select …)\``instead; (b)`vitest.config.ts`needs`/// <reference types="vitest/config" />`for`astro check`to accept`getViteConfig({ test })` (fact 15).
+All applied to `2026-12-14-portfolio-v5.md` already; do not edit the parent again for them: `databaseReady` in the `client.ts` contract, the fixture-builder pointer for `test/helpers/db.ts`, `READ_STATES`/`DELIVERY_STATES`, `likePattern`, the two `applyIntent` error strings, toolchain facts 15 and 19, and (2026-12-15) `listExperience` ordered by `position`.
+
+Spec deviations, recorded here rather than in the spec: Vitest uses `:memory:` databases (spec §13 says a temp SQLite file; only the migrate test uses a file); `listProjects` keeps featured projects first even when `q` is set (spec §7 says search results are newest first; the parent's ordering wins).
