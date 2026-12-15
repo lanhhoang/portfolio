@@ -233,7 +233,7 @@ One workflow, `.github/workflows/quality.yml`, mirroring `alf`:
 
 ### Backups (LAN phase)
 
-Nightly host cron: `sqlite3 .backup` to a snapshot + copy of `uploads/` to a second disk/location on the box, keeping 7 daily copies; documented restore command tested once before calling the LAN deploy done. Off-site encrypted backups are part of the public-launch phase.
+Nightly host cron: SQLite `VACUUM INTO` (via `@libsql/client`; the image has no `sqlite3` binary) to a snapshot + copy of `uploads/` to a second disk/location on the box, keeping 7 daily copies; documented restore command tested once before calling the LAN deploy done. Off-site encrypted backups are part of the public-launch phase.
 
 ### Later phases (designed for, not built now)
 

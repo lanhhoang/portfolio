@@ -105,6 +105,7 @@ Every phase relies on these; do not rediscover them.
 | `src/lib/server/seo.ts`                                                                        | Canonical, `hreflang`, JSON-LD builders                                                                                      | 6             |
 | `src/lib/server/mailer.ts`, `src/lib/server/turnstile.ts`, `src/lib/server/content/contact.ts` | Contact                                                                                                                      | 7             |
 | `scripts/backup.mjs`, `docs/operations.md`                                                     | Backups, runbook                                                                                                             | 8             |
+| `scripts/restore-drill.sh`, `test/scripts/backup.test.ts`                                      | Restore drill on throwaway volumes; rotation tests                                                                           | 8             |
 | `test/**/*.test.ts`                                                                            | Vitest                                                                                                                       | all           |
 | `e2e/**/*.spec.ts`, `e2e/fixtures.ts`                                                          | Playwright                                                                                                                   | 1, 3, 4, 6, 7 |
 
@@ -126,6 +127,8 @@ Phase files implement these exactly. If a phase needs to change one, change it h
 | `MAIL_FROM`                                  | string, optional                          | 7     | Resend sender, e.g. `Portfolio <portfolio@example.com>` |
 | `CONTACT_TO`                                 | string, optional                          | 7     | Owner inbox                                             |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | string, optional                          | 7     | Both set → Turnstile on                                 |
+
+Phase 8 adds `BACKUP_DIR` (default `/backups`), `BACKUP_KEEP` (default 7) and `HOST_BACKUP_DIR` (compose bind for `/backups`). Only `scripts/backup.mjs` and `compose.yaml` read them, not Astro.
 
 ### Scripts (`package.json`)
 
