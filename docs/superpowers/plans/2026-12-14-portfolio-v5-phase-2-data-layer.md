@@ -227,7 +227,7 @@ pnpm add drizzle-orm@^0.45.4 @libsql/client@^0.18.0 marked@^18.4.1 marked-highli
 pnpm add -D drizzle-kit@^0.31.11 @types/sanitize-html@^2.16.2
 ```
 
-Expected: install finishes without an "ignored build scripts" error (Checked 10). If pnpm's `minimumReleaseAge` blocks a just-released version, add that package to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` (parent fact 2). In `package.json` `scripts`, make sure `"db:generate": "drizzle-kit generate"` exists (the parent's Scripts contract; add it if Phase 1 left it out). Confirm `biome.json` `files.includes` contains `"!drizzle"`; if not, add it next to `"!dist"`. Confirm `vitest.config.ts` starts with `/// <reference types="vitest/config" />`; if not, add that line.
+Expected: install finishes without an "ignored build scripts" error (Checked 10). If pnpm's `minimumReleaseAge` blocks a just-released version, add that package to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` (parent fact 2). In `package.json` `scripts`, make sure `"db:generate": "drizzle-kit generate"` exists (the parent's Scripts contract; add it if Phase 1 left it out). Confirm `biome.json` `files.includes` contains `"!drizzle"` (Phase 1 already adds it; `dist/` is ignored through `.gitignore`). Confirm `vitest.config.ts` starts with `/// <reference types="vitest/config" />`; if not, add that line.
 
 - [ ] **Step 2: Write the failing schema test** `test/db/schema.test.ts`:
 
@@ -1044,7 +1044,7 @@ git commit -m "feat(db): drizzle schema, first migration and test database"
 **Files:**
 
 - Create: `scripts/migrate.mjs`, `src/lib/server/context.ts`
-- Modify: `package.json` (`start`), `src/pages/healthz.ts`, `playwright.config.ts` (`webServer`), `Dockerfile` (runtime stage), `scripts/image-smoke.sh`, `.gitignore`
+- Modify: `package.json` (`start`), `src/pages/healthz.ts`, `playwright.config.ts` (`webServer`), `Dockerfile` (runtime stage), `scripts/image-smoke.sh`, `test/pages/endpoints.test.ts`
 - Test: `test/db/migrate.test.ts`; existing Phase 1 e2e health test; `bash scripts/image-smoke.sh`
 
 **Interfaces:**
@@ -1129,7 +1129,7 @@ try {
 }
 ```
 
-In `package.json` set `"start": "node scripts/migrate.mjs && node dist/server/entry.mjs"`. Add `/data/` to `.gitignore` (local `pnpm start` writes `./data`).
+In `package.json` set `"start": "node scripts/migrate.mjs && node dist/server/entry.mjs"`. Confirm `.gitignore` ignores `data/` (Phase 1 already does; local `pnpm start` writes `./data`).
 
 - [ ] **Step 4: Run to verify GREEN.**
 
@@ -1176,6 +1176,8 @@ export const GET: APIRoute = async () =>
     : new Response("database unavailable", { status: 503, headers });
 ```
 
+Delete the `"healthz answers ok without caching"` case (and the now-unused `healthz` import) from Phase 1's `test/pages/endpoints.test.ts`: it calls the handler with no database, which would now open `./data` and answer 503. The e2e health test and the image smoke cover `/healthz` against a migrated database.
+
 Phase 1's e2e health test asserts 200; if it also asserts a body or content type different from `ok` / `text/plain; charset=utf-8`, keep Phase 1's body and content type in the 200 branch instead.
 
 - [ ] **Step 7: Make e2e migrate a fresh database.** In `playwright.config.ts`, change `webServer.command` to `rm -rf tmp/e2e-data && node scripts/migrate.mjs && node dist/server/entry.mjs` and add `DATA_DIR: "tmp/e2e-data"` to `webServer.env` (keep Phase 1's `PORT`/`HOST`). `tmp/` is already git-ignored.
@@ -1213,7 +1215,7 @@ Run: `bash scripts/image-smoke.sh; echo EXIT=$?` → `EXIT=0`, the OK line shows
 - [ ] **Step 10: Commit.**
 
 ```bash
-git add scripts/migrate.mjs scripts/image-smoke.sh package.json src/lib/server/context.ts src/pages/healthz.ts playwright.config.ts Dockerfile .gitignore test/db/migrate.test.ts
+git add scripts/migrate.mjs scripts/image-smoke.sh package.json src/lib/server/context.ts src/pages/healthz.ts playwright.config.ts Dockerfile test/db/migrate.test.ts test/pages/endpoints.test.ts
 git commit -m "feat(db): run migrations on start and check the database in /healthz"
 ```
 

@@ -15,7 +15,7 @@ The parent plan `2026-12-14-portfolio-v5.md` holds the shared contracts (schema,
 
 ## Order and dependencies
 
-Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-v5-scaffold`, `-v5-data-layer`, `-v5-admin-auth`, `-v5-admin-cms`, `-v5-design-direction`, `-v5-public-site`, `-v5-contact`, `-v5-lan-release`. This planning change stays on `20261214-portfolio-v5-planning`.
+Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-v5-scaffold` (Phase 1 actually uses `20261215-portfolio-v5-phase-1-scaffold`), `-v5-data-layer`, `-v5-admin-auth`, `-v5-admin-cms`, `-v5-design-direction`, `-v5-public-site`, `-v5-contact`, `-v5-lan-release`. This planning change stays on `20261214-portfolio-v5-planning`.
 
 - Phase 2 needs Phase 1's toolchain, middleware and `/healthz`.
 - Phase 3 needs Phase 2's `Db`, `createTestDb`, `crypto.ts` and the `admin_sessions`/`login_attempts` tables.

@@ -225,7 +225,7 @@ One workflow, `.github/workflows/quality.yml`, mirroring `alf`:
 
 - Triggers: push and PR to `master`, `workflow_dispatch`; `permissions: contents: read`; `concurrency` cancels superseded runs; `timeout-minutes: 20`; every action pinned by commit SHA with a version comment.
 - Job `quality`: checkout, `pnpm/action-setup`, `setup-node` with `node-version-file: .nvmrc` and pnpm cache, `pnpm install --frozen-lockfile`, `pnpm check`, then Playwright Chromium (browser cache keyed on runner image + Playwright version from the lockfile), `pnpm e2e`, upload `test-results` on failure.
-- Job `audit`: `pnpm audit --prod --audit-level high` (fix via `overrides` in `pnpm-workspace.yaml`, or a dated `audit.ignore` entry).
+- Job `audit`: `pnpm audit --prod --audit-level high` (fix via `overrides` in `pnpm-workspace.yaml`, or a dated `auditConfig.ignoreGhsas` entry).
 - Job `image`: `bash scripts/image-smoke.sh`.
 - `.github/dependabot.yml`: weekly, grouped updates for `github-actions` and `npm`.
 - Root scripts: `format`, `format:check`, `lint`, `typecheck` (`astro check`), `test`, `check` (= format:check → lint → typecheck → test), `e2e`, `e2e:docker`, `build`, `start`.

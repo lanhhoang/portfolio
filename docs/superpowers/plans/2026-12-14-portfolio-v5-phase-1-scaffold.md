@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts (Environment, Scripts, Locales). The parent wins on conflict; edit both in one commit.
 
-**Branch:** `YYYYMMDD-v5-scaffold` (`date +%Y%m%d` at creation), from `master` after the planning branch `20261214-portfolio-v5-planning` merges. One phase, one PR.
+**Branch:** `20261215-portfolio-v5-phase-1-scaffold`, already created from `master` at `1379f9c` (planning PR #96 merged). One phase, one PR.
 
 **Depends on:** nothing from earlier phases. The repo holds only `.gitignore`, `.ruby-lsp/` (ignored by its own `.gitignore`), `tmp/` (ignored) and `docs/`.
 
@@ -82,6 +82,8 @@ None of the parent's Review Focus items (1–5) are exercised in this phase: the
 - **`/` answers `302`** with `Vary: Accept-Language, Cookie` and `Cache-Control: no-store`, so no cache ever serves one visitor's redirect to another.
 - **Malformed or out-of-range `q`** (`q=abc`, `q=2`) counts as `q=0` (skipped), per RFC 9110's qvalue grammar. Equal `q` keeps header order.
 - **Placeholder and 404 pages are English, minimal and `noindex`.** Phase 5 replaces both with the localized design; the placeholder's only content is the locale label and links to the three locales.
+- **`security.actionBodySizeLimit` is left to Phase 4** (parent fact 3 lists it; Phase 4 adds it with the upload e2e that proves it). Phase 1 sets only `checkOrigin` and `csp`.
+- **`db:generate` and `admin:hash` scripts are left to Phases 2 and 3**, which add the tools they run.
 - **`App.Locals` in Phase 1 has only `locale: Locale | null`.** Phase 3 adds `adminSessionId` (parent contract); declaring it now would leave an unset field typed as always present.
 - **`@types/node` is a devDependency** for `process.env` in `playwright.config.ts` (config files may use Node, per the portability rule).
 - **`e2e-docker.sh` keeps Linux `node_modules`, `dist/` and `.astro/` in named volumes**, so the container's Linux build never overwrites the host's and leaves no root-owned files in the working tree. Single package, so there is one `node_modules` volume (alf has one per workspace package).
@@ -93,7 +95,7 @@ Every file in this plan was written there, installed with pnpm 12.9.1 on Node 24
 
 - `pnpm install` resolved exactly: astro 7.5.1, @astrojs/node 11.2.0, @astrojs/svelte 9.1.7, svelte 5.61.0, tailwindcss + @tailwindcss/vite 4.3.5, @astrojs/check 0.9.12, @biomejs/biome 2.6.11, @playwright/test 1.66.0, @types/node 26.6.12, typescript 6.0.3, vitest 5.1.2. Only `esbuild` needed `allowBuilds`; no `minimumReleaseAgeExclude` entry was needed.
 - `pnpm check` → `EXIT=0` (Biome format + lint on 24 files including `.astro`, `astro check` 0 errors, Vitest 4 files / 15 tests).
-- **`astro check` fails on the parent's `vitest.config.ts`** (`ts(2353): 'test' does not exist in type 'UserConfig'`) until the file starts with `/// <reference types="vitest/config" />`. This plan includes the reference; see "Parent plan changes needed".
+- **`astro check` fails on a `vitest.config.ts` without `/// <reference types="vitest/config" />`** (`ts(2353): 'test' does not exist in type 'UserConfig'`). This plan includes the reference (parent fact 15).
 - Biome's override flags `process.env` in `src/lib/bad.ts` (`lint/correctness/noProcessGlobal`) and accepts `node:fs/promises` in `src/lib/server/node/ok.ts` (both throwaway files, deleted after).
 - RED runs: with the source files absent, the test files fail with `Cannot find module '../../src/lib/i18n/locales'`, `'../src/middleware'`, `'../../src/pages/healthz'`, `'../../src/pages/[locale]/index.astro'`.
 - `experimental_AstroContainer.renderToString(Page, { params: { locale: "vi" } })` renders the dynamic page; importing `src/middleware.ts` (which imports `astro:middleware`) works under `getViteConfig`.
@@ -134,12 +136,14 @@ export function pickLocale(
 
 - Produces: `App.Locals.locale: Locale | null` in `src/env.d.ts`.
 
-- [ ] **Step 1: Create the branch.**
+- [ ] **Step 1: Confirm the branch.**
 
 ```bash
-git switch master && git pull --ff-only
-git switch -c "$(date +%Y%m%d)-v5-scaffold"
+git fetch origin && git status -sb   # on 20261215-portfolio-v5-phase-1-scaffold, clean
+git merge-base --is-ancestor origin/master HEAD && echo up-to-date
 ```
+
+Expected: the branch line names `20261215-portfolio-v5-phase-1-scaffold` and `up-to-date` prints. If `origin/master` moved, `git rebase origin/master` first.
 
 - [ ] **Step 2: Write `package.json`.**
 
@@ -569,13 +573,15 @@ function context(locale: string | undefined): APIContext {
 const ok: MiddlewareNext = async () => new Response("page");
 
 test("middleware 404s unknown locales without rendering the page", async () => {
-  let rendered = false;
-  const response = await onRequest(context("zz"), async () => {
-    rendered = true;
-    return new Response("page");
-  });
-  expect((response as Response).status).toBe(404);
-  expect(rendered).toBe(false);
+  for (const locale of ["zz", "de", "EN"]) {
+    let rendered = false;
+    const response = await onRequest(context(locale), async () => {
+      rendered = true;
+      return new Response("page");
+    });
+    expect((response as Response).status).toBe(404);
+    expect(rendered).toBe(false);
+  }
 });
 
 test("middleware saves a valid locale in a year-long cookie", async () => {
@@ -901,8 +907,10 @@ test("an unknown locale is a 404 page", async ({ page }) => {
   const response = await page.goto("/zz");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  const nested = await page.request.get("/zz/anything");
-  expect(nested.status()).toBe(404);
+  for (const path of ["/zz/anything", "/de/anything", "/EN"]) {
+    const other = await page.request.get(path);
+    expect(other.status(), path).toBe(404);
+  }
 });
 
 test("healthz answers ok", async ({ request }) => {
@@ -1137,9 +1145,10 @@ playwright-report
 # second container, against the same data folder while this one is up.
 #
 # The image runs as uid/gid 65532. Docker Desktop on macOS maps bind-mount
-# ownership, so the default works. On a Linux host, set APP_UID and APP_GID
-# (`id -u`, `id -g`) in .env so the container can write a host-owned data
-# folder.
+# ownership, so the default works. On a Linux host with HOST_DATA_DIR set,
+# also set APP_UID and APP_GID (`id -u`, `id -g`) in .env so the container can
+# write the host-owned folder. Leave them unset with the named volume: it is
+# created owned by 65532.
 services:
   app:
     build: .
@@ -1551,7 +1560,7 @@ Code under `src/` uses only Web-standard APIs so it can move to Cloudflare Worke
 ## Deploy on the home box (LAN)
 
 ```sh
-cp .env.example .env    # set SITE_URL, PORT_BIND, APP_UID/APP_GID
+cp .env.example .env    # set SITE_URL, PORT_BIND; APP_UID/APP_GID only with HOST_DATA_DIR
 docker compose up -d --build
 docker compose ps       # STATUS shows healthy
 ```
@@ -1577,7 +1586,7 @@ Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0` with `6 passed`, `SMOKE=0` with `imag
 
 - [ ] **Step 3: Owner checks (record as pending in the PR body; do not claim them).**
   - The `Quality` workflow runs green on the PR (needs a push, which the owner does).
-  - On the home box: `cp .env.example .env`, set `PORT_BIND` to the box's LAN address and `APP_UID`/`APP_GID`, `docker compose up -d --build`, `docker compose ps` shows `healthy`, and `http://<box>:4321/` opens `/en` (or the phone's language) from a phone on the LAN.
+  - On the home box: `cp .env.example .env`, set `PORT_BIND` to the box's LAN address (and `APP_UID`/`APP_GID` only if `HOST_DATA_DIR` is set), `docker compose up -d --build`, `docker compose ps` shows `healthy`, and `http://<box>:4321/` opens `/en` (or the phone's language) from a phone on the LAN.
 
 - [ ] **Step 4: Commit.**
 
@@ -1592,10 +1601,8 @@ No push, PR or merge without the owner. PR title `YYYY.MM.DD - Portfolio v5 Scaf
 
 - **Spec coverage (this phase).** §3 tooling (pnpm, Vitest, Biome, Tailwind) and the portability rule: Task 1.1 (Step 12 proves the Biome override). §5 stack pins: Task 1.1. §6 `/` redirect order, locale-prefixed routes and 404 for other locales, `/healthz`: Tasks 1.1–1.2, e2e in 1.3. §10 CSRF origin check and CSP: `astro.config.mjs` in 1.1, e2e in 1.3. §11 Dockerfile (three stages, corepack pnpm, `node:24-*-slim`, uid 65532, `pnpm_config_verify_deps_before_run=false`, `CMD ["pnpm","start"]`), compose (single `app`, `portfolio:latest`, `APP_UID`/`APP_GID`, `portfolio-data` or `HOST_DATA_DIR`, node healthcheck, `unless-stopped`, header comment for setup, health and backup), `image-smoke.sh`, `e2e-docker.sh`, `quality.yml` (triggers, permissions, concurrency, 20-minute timeouts, SHA pins, Playwright browser cache, failure artifact, audit and image jobs), Dependabot, root scripts: Tasks 1.3–1.5. Deferred by the parent: migrations on start and the DB query in `/healthz` (Phase 2); "migrations applied" and `/admin/login` in the image smoke (Phases 2 and 3).
 - **Placeholder scan.** Every file is given in full; every command has its expected output. No "TBD" or "as appropriate".
-- **Contract names.** `LOCALES`, `Locale`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `LOCALE_LABELS`, `isLocale`, `pickLocale(cookie, acceptLanguage)` match the parent exactly; cookie string `locale=<l>; Path=/; Max-Age=31536000; SameSite=Lax` matches; env names `DATA_DIR` (`./data`) and `SITE_URL` (`http://localhost:4321`) match; script names and commands match the parent's Scripts contract with Phase 1's `start`.
+- **Contract names.** `LOCALES`, `Locale`, `DEFAULT_LOCALE`, `LOCALE_COOKIE`, `LOCALE_LABELS`, `isLocale`, `pickLocale(cookie, acceptLanguage)` match the parent exactly; cookie string `locale=<l>; Path=/; Max-Age=31536000; SameSite=Lax` matches; env names `DATA_DIR` (`./data`) and `SITE_URL` (`http://localhost:4321`) match; script names and commands match the parent's Scripts contract with Phase 1's `start`, minus `db:generate` (Phase 2) and `admin:hash` (Phase 3).
 
 ## Parent plan changes needed
 
-1. **Verified toolchain fact 15** should say `vitest.config.ts` starts with `/// <reference types="vitest/config" />`; without it `astro check` fails with `ts(2353): 'test' does not exist in type 'UserConfig'` (reproduced in `/tmp/v5spike/app` too).
-2. **New verified fact (Docker):** pnpm 12 writes `pnpm-lock.yaml` with mode `0600`; an image built from a working tree (not a fresh git checkout) then fails at `pnpm start` as uid 65532 with `ERR_PNPM_LOCKFILE_READ_FILE`. The Dockerfile copies manifests with `COPY --chmod=644`.
-3. **Optional, for the directory table:** Phase 1 also creates `.env.example` (documents `SITE_URL`, `PORT_BIND`, `HOST_DATA_DIR`, `APP_UID`, `APP_GID`) and `src/env.d.ts` (Phase 1 declares only `App.Locals.locale`; Phase 3 adds `adminSessionId`). Later phases append their env rows to `.env.example` and `compose.yaml`.
+None outstanding. Applied on 2026-12-15 in the readiness review: facts 15 and 18, the `.env.example`/`src/env.d.ts` directory rows, the Phase 4 tag on fact 3's `actionBodySizeLimit`, phase tags on the `db:generate`/`admin:hash` scripts, and the middleware-test exception to the `astro:*` rule.
