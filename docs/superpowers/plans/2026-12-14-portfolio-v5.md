@@ -87,6 +87,7 @@ Every phase relies on these; do not rediscover them.
 | `src/lib/server/auth/session.ts`                                                               | `createSession`, `validateSession`, `deleteSession`, cookie options                                                          | 3             |
 | `src/lib/server/auth/throttle.ts`                                                              | Login throttling                                                                                                             | 3             |
 | `src/lib/server/auth/guard.ts`                                                                 | `adminGuardDecision`, `requireAdmin`                                                                                         | 3             |
+| `src/lib/server/auth/login.ts`                                                                 | `attemptLogin`, `safeNext`, dummy hash                                                                                       | 3             |
 | `scripts/admin-hash.ts`                                                                        | `pnpm admin:hash`                                                                                                            | 3             |
 | `src/lib/server/forms.ts`                                                                      | `parseForm` (zod over `FormData`), `FormResult` type                                                                         | 3             |
 | `src/actions/index.ts`                                                                         | `server = { auth, admin, contact }`                                                                                          | 3, 4, 7       |
@@ -446,7 +447,8 @@ export function validateSession(
   db: Db,
   token: string | undefined,
   now: Date,
-): Promise<{ id: number } | null>; // slides expiresAt when lastSeenAt older than 1 h; deletes expired
+): Promise<{ id: number; renewedUntil: Date | null } | null>; // slides expiresAt when lastSeenAt older than SESSION_TOUCH_MS (1 h); renewedUntil set only when it slid, so middleware re-sets the cookie; deletes expired
+export const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export function deleteSession(db: Db, token: string): Promise<void>;
 export function sessionCookieOptions(
   url: URL,
@@ -481,7 +483,7 @@ export function requireAdmin(context: ActionAPIContext): void; // throws ActionE
 
 `App.Locals` (`src/env.d.ts`): `{ adminSessionId: number | null; locale: Locale | null }`.
 
-Login is `actions.auth.login` (public action): email compared with `ADMIN_EMAIL` and password with `verifyPassword` (always run `verifyPassword` even for a wrong email, against a fixed dummy hash, so timing does not reveal the email); blocked IP → same generic error "Too many attempts. Try again in 15 minutes."; success clears failures, creates the session, sets the cookie, redirects to the `next` form field when it starts with `/admin` else `/admin`. Logout is `POST /admin/logout` (form; `GET` → 405).
+Login is `actions.auth.login` (public action): email compared with `ADMIN_EMAIL` and password with `verifyPassword` (always run `verifyPassword` even for a wrong email, against a fixed dummy hash, so timing does not reveal the email); blocked IP → same generic error "Too many attempts. Try again in 15 minutes."; a blocked attempt is not recorded as a failure; success clears failures, creates the session, sets the cookie and returns `{ ok: true, data: { redirectTo } }` where `redirectTo = safeNext(next)` (parsed with `new URL(next, base)`; must stay same-origin under `/admin`, never `/admin/login` or `/admin/logout`; else `/admin`), and `/admin/login` does the 303. `attemptLogin` and `safeNext` live in `src/lib/server/auth/login.ts`. The middleware adds `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` to every response and `Cache-Control: no-store` under `/admin`. Logout is `POST /admin/logout` (form; `GET` → 405).
 
 ### Forms (`src/lib/server/forms.ts`, Phase 3)
 
@@ -514,6 +516,7 @@ export function parseForm<S extends z.ZodType>(
 export const server = {
   auth: { login }, // Phase 3
   admin: {
+    ping, // Phase 3: requireAdmin canary for the guard e2e; kept permanently
     // Phase 4; every handler starts with requireAdmin(context)
     profile: { save, saveTranslation },
     experience: { create, save, saveTranslation, move, remove },
