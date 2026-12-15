@@ -61,3 +61,26 @@ test("a cross-origin form post is rejected", async ({ request }) => {
   });
   expect(response.status()).toBe(403);
 });
+
+test("a same-origin form post from the page is accepted", async ({ page }) => {
+  await page.goto("/en");
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST"),
+    page.evaluate(() => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/en";
+      document.body.append(form);
+      form.submit();
+    }),
+  ]);
+  expect(response.status()).toBe(200);
+});
+
+test("each page has one URL: a trailing slash redirects to the bare path", async ({ request }) => {
+  for (const path of ["/en/", "/healthz/"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(301);
+    expect(response.headers().location, path).toBe(path.slice(0, -1));
+  }
+});

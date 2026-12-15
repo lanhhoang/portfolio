@@ -10,6 +10,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/en`, `/fr`, `/vi` show a placeholder page and save the locale in a `locale` cookie (one year, `SameSite=Lax`).
 - Any other first path segment (`/zz`, `/zz/anything`) and any unknown path render the not-found page with status 404.
 - `/healthz` answers `200 ok`.
+- Every page has one URL: a trailing slash (`/en/`) answers `301` to the bare path (`trailingSlash: "never"`).
 - Every HTML page carries a `Content-Security-Policy` header with hashes for Astro's own scripts and styles; cross-origin form posts are rejected with 403.
 
 ## Requirements

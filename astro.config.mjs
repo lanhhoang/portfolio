@@ -6,6 +6,7 @@ import { defineConfig, envField } from "astro/config";
 
 export default defineConfig({
   output: "server",
+  trailingSlash: "never",
   adapter: node({ mode: "standalone" }),
   integrations: [svelte()],
   security: { checkOrigin: true, csp: true },
