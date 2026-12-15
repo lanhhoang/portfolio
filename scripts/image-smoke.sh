@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the image, boot it on a random port with a throwaway /data volume, and
-# check /healthz answers 200, /data is writable, the container runs as uid
+# check /healthz answers 200, /data is writable, migrate created /data/uploads and applied every migration, the container runs as uid
 # 65532, pnpm did not try to install anything at start, / redirects to a
 # locale, a locale page renders, an unknown locale is a 404 and `docker stop`
 # ends the server with SIGTERM. Then clean up.
@@ -55,6 +55,14 @@ done
 [ -n "$healthy" ] || fail "/healthz did not return 200 within 60 s"
 
 docker exec "$name" touch /data/.smoke || fail "/data is not writable"
+docker exec "$name" test -d /data/uploads || fail "migrate did not create /data/uploads"
+applied="$(docker exec "$name" node --input-type=module -e '
+import { createClient } from "@libsql/client";
+const c = createClient({ url: "file:/data/portfolio.db" });
+console.log((await c.execute("select count(*) as n from __drizzle_migrations")).rows[0].n);
+')" || fail "could not read __drizzle_migrations"
+expected="$(grep -c '"tag"' drizzle/meta/_journal.json)"
+[ "$applied" = "$expected" ] || fail "applied $applied migrations, expected $expected"
 
 uid="$(docker exec "$name" id -u)"
 [ "$uid" = 65532 ] || fail "container runs as uid $uid, expected 65532"
@@ -79,4 +87,4 @@ exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404, stop 143)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143)"

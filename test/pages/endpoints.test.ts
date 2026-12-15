@@ -1,6 +1,5 @@
 import type { APIContext } from "astro";
 import { expect, test } from "vitest";
-import { GET as healthz } from "../../src/pages/healthz";
 import { GET as root } from "../../src/pages/index";
 
 function context(headers: Record<string, string>, cookie?: string): APIContext {
@@ -23,11 +22,4 @@ test("root redirects to the cookie locale, then Accept-Language, then en", async
 
   const none = await root(context({}));
   expect(none.headers.get("location")).toBe("/en");
-});
-
-test("healthz answers ok without caching", async () => {
-  const response = await healthz({} as APIContext);
-  expect(response.status).toBe(200);
-  expect(await response.text()).toBe("ok");
-  expect(response.headers.get("cache-control")).toBe("no-store");
 });

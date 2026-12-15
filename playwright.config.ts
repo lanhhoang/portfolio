@@ -12,7 +12,7 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${PORT}`,
   },
   webServer: {
-    command: "pnpm start",
+    command: "rm -rf tmp/e2e-data && node scripts/migrate.mjs && node dist/server/entry.mjs",
     url: `http://127.0.0.1:${PORT}/healthz`,
     timeout: 120_000,
     reuseExistingServer: false,
