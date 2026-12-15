@@ -28,6 +28,34 @@ export async function recordLoginFailure(db: Db, ipHash: string, now: Date): Pro
   ]);
 }
 
+/**
+ * Records the attempt before the password is checked, so parallel guesses cannot all pass a
+ * check-then-record race. Returns false (and removes the row again, so a blocked attempt is not
+ * counted) when this attempt is past LOGIN_MAX_FAILURES in the window. Ids order the attempts.
+ */
+export async function claimLoginAttempt(db: Db, ipHash: string, now: Date): Promise<boolean> {
+  const [, inserted] = await db.batch([
+    db
+      .delete(loginAttempts)
+      .where(and(eq(loginAttempts.ipHash, ipHash), lte(loginAttempts.createdAt, windowStart(now)))),
+    db.insert(loginAttempts).values({ ipHash, createdAt: now }).returning({ id: loginAttempts.id }),
+  ]);
+  const id = inserted[0].id;
+  const [row] = await db
+    .select({ n: count() })
+    .from(loginAttempts)
+    .where(
+      and(
+        eq(loginAttempts.ipHash, ipHash),
+        gt(loginAttempts.createdAt, windowStart(now)),
+        lte(loginAttempts.id, id),
+      ),
+    );
+  if (row.n <= LOGIN_MAX_FAILURES) return true;
+  await db.delete(loginAttempts).where(eq(loginAttempts.id, id));
+  return false;
+}
+
 export async function clearLoginFailures(db: Db, ipHash: string): Promise<void> {
   await db.delete(loginAttempts).where(eq(loginAttempts.ipHash, ipHash));
 }

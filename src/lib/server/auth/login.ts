@@ -1,7 +1,7 @@
 import type { Db } from "../db/client";
 import { verifyPassword } from "./password";
 import { createSession } from "./session";
-import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "./throttle";
+import { claimLoginAttempt, clearLoginFailures } from "./throttle";
 
 export const LOGIN_FAILED = "Email or password is incorrect.";
 export const LOGIN_BLOCKED = "Too many attempts. Try again in 15 minutes.";
@@ -24,7 +24,8 @@ export async function attemptLogin(
   input: { email: string; password: string; ipHash: string },
 ): Promise<LoginOutcome> {
   const { db, now } = deps;
-  if (await isLoginBlocked(db, input.ipHash, now)) return { ok: false, error: LOGIN_BLOCKED };
+  // The attempt row is written before hashing; a wrong password simply leaves it as the failure.
+  if (!(await claimLoginAttempt(db, input.ipHash, now))) return { ok: false, error: LOGIN_BLOCKED };
   const adminEmail = deps.adminEmail?.trim().toLowerCase();
   const stored = deps.adminPasswordHash?.trim();
   const emailMatches =
@@ -33,10 +34,7 @@ export async function attemptLogin(
     input.password,
     emailMatches && stored ? stored : DUMMY_HASH,
   );
-  if (!emailMatches || !passwordMatches) {
-    await recordLoginFailure(db, input.ipHash, now);
-    return { ok: false, error: LOGIN_FAILED };
-  }
+  if (!emailMatches || !passwordMatches) return { ok: false, error: LOGIN_FAILED };
   await clearLoginFailures(db, input.ipHash);
   const session = await createSession(db, now);
   return { ok: true, ...session };

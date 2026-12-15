@@ -122,6 +122,9 @@ test("an expired session sends you back to login", async ({ page }) => {
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/admin\/login\?next=%2Fadmin$/);
   expect(await sql("select count(*) as n from admin_sessions")).toMatchObject([{ n: 0 }]);
+  // The stale cookie is deleted, not sent on every later request.
+  const cookies = await page.context().cookies();
+  expect(cookies.find((c) => c.name === "portfolio_session")).toBeUndefined();
 });
 
 test("a session last seen over an hour ago slides its expiry", async ({ page }) => {
@@ -129,10 +132,16 @@ test("a session last seen over an hour ago slides its expiry", async ({ page }) 
   const hourAgo = Date.now() - 61 * 60 * 1000;
   const soon = Date.now() + 60 * 60 * 1000;
   await sql("update admin_sessions set last_seen_at = ?, expires_at = ?", [hourAgo, soon]);
+  // Shorten the browser cookie too, so only a renewed Set-Cookie can push it back to 14 days.
+  const [session] = (await page.context().cookies()).filter((c) => c.name === "portfolio_session");
+  await page.context().addCookies([{ ...session, expires: Math.floor(soon / 1000) }]);
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   const [row] = await sql("select expires_at as e from admin_sessions");
   expect(Number(row.e)).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60 * 1000);
+  const renewed = (await page.context().cookies()).find((c) => c.name === "portfolio_session");
+  expect(renewed?.expires).toBeGreaterThan(Date.now() / 1000 + 13 * 24 * 60 * 60);
+  expect(renewed).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
 });
 
 test("signing out deletes the session and logout by GET is refused", async ({ page }) => {

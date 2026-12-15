@@ -105,3 +105,13 @@ test("next only follows admin paths on this site", () => {
     expect(safeNext(bad), String(bad)).toBe("/admin");
   }
 });
+
+test("parallel guesses from one address cannot get past the failure limit", async () => {
+  const guesses = Array.from({ length: 20 }, (_, i) =>
+    attemptLogin(deps, input("owner@example.com", i === 19 ? PASSWORD : `nope ${i}`)),
+  );
+  const outcomes = await Promise.all(guesses);
+  expect(outcomes.filter((o) => !o.ok && o.error === LOGIN_FAILED)).toHaveLength(5);
+  expect(outcomes.filter((o) => o.ok)).toHaveLength(0);
+  expect(await db.select().from(loginAttempts)).toHaveLength(5);
+});
