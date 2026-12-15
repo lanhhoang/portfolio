@@ -1,0 +1,28 @@
+---
+import "../../styles/global.css";
+import { isLocale, LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+---
+
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Portfolio</title>
+  </head>
+  <body class="mx-auto max-w-prose p-6 font-sans">
+    <h1 class="text-2xl font-bold" data-testid="placeholder">
+      Portfolio ({LOCALE_LABELS[locale]})
+    </h1>
+    <nav class="mt-4 flex gap-4" aria-label="Language">
+      {LOCALES.map((l) => (
+        <a href={`/${l}`} lang={l} aria-current={l === locale ? "page" : undefined}>
+          {LOCALE_LABELS[l]}
+        </a>
+      ))}
+    </nav>
+  </body>
+</html>
