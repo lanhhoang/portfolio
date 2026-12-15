@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+    ignore:
+      # TypeScript 7 breaks @astrojs/check and the @astrojs/svelte peers;
+      # bump the major by hand once they support it.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
