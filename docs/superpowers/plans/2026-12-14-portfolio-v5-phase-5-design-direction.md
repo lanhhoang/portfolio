@@ -1,0 +1,2226 @@
+# Portfolio v5 Phase 5: Design Direction Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Choose the public design direction with the owner (using the `design-taste-frontend` and `impeccable` skills), record it as `PRODUCT.md` and `DESIGN.md`, then build the design foundation: tokens, self-hosted Vietnamese-capable fonts, typed en/fr/vi dictionaries, the public layout (skip link, header, language switcher, theme toggle, footer), the missing-translation notice, a localized 404, and the real home page.
+
+**Usable result:** `/en`, `/fr` and `/vi` render the real home page (owner name, headline, three-language line, featured work, latest posts) in the chosen design, in light and dark, with a working language switcher and a no-flash theme toggle. `PRODUCT.md` and `DESIGN.md` exist at the repo root and agree with `src/styles/global.css`. Phase 6 builds every other public page on this layout.
+
+**Architecture:** Design decisions live in `DESIGN.md` (normative tokens in YAML frontmatter) and are mirrored once in `src/styles/global.css` (`@theme` + `light-dark()` custom properties); a Vitest test keeps the two in sync and checks WCAG AA contrast. Public strings come from typed dictionaries (`en` is the source; `fr`/`vi` are typed `Dictionary`). One `PublicLayout.astro` owns the document shell. The theme is set before first paint by one inline script that Astro's CSP hashes (see Builder calls). Pages and components are tested with `experimental_AstroContainer`, with the data layer mocked.
+
+**Tech Stack:** Astro 7.5, Tailwind CSS 4, `@fontsource-variable/*` (self-hosted), Vitest 5, Playwright 1.66, Biome 2.6.
+
+**Spec:** `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md` (§6 missing content and navigation, §9 public experience and visual design, §13 presentation checks)
+
+**Phase index:** `docs/superpowers/plans/2026-12-14-portfolio-v5-phases.md`
+
+**Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts (Public UI, Public queries). The parent wins on conflict; edit both in one commit.
+
+**Branch:** `YYYYMMDD-v5-design-direction` (`date +%Y%m%d` at creation), from `master` after Phase 4 merges. One phase, one PR.
+
+**Depends on (by contract name):**
+
+- Phase 1: `src/lib/i18n/locales.ts` (`LOCALES`, `Locale`, `isLocale`, `LOCALE_LABELS`, `LOCALE_COOKIE`, `pickLocale`), `src/middleware.ts`, `src/pages/[locale]/index.astro` (the placeholder this phase replaces), `src/pages/404.astro` (replaced), `astro.config.mjs` (`security.csp`), `playwright.config.ts`, `biome.json` (with `css.parser.tailwindDirectives`), `vitest.config.ts`.
+- Phase 2: `getDb()` (`src/lib/server/context.ts`), `getProfile`, `listProjects`, `listPosts`, `Alternate`, `ProjectCard`, `PostCard` (`src/lib/server/content/public.ts`).
+- Phase 3: Phase 3's `AdminLayout.astro` imports `src/styles/global.css`; Task 5.3 keeps admin pages unaffected (public rules are scoped to `:root[data-theme]`).
+- Phase 4: real content entered through `/admin` (the owner judges the design with it, Task 5.1).
+
+## Global Constraints
+
+- Every phase starts from `master` after the previous phase merged, on branch `$(date +%Y%m%d)-v5-<phase-slug>`. Reverify paths against `master` before starting; earlier phases may have drifted from this plan.
+- **Portability rule (spec §3).** Files under `src/` use only Web-standard APIs (`fetch`, `Request`/`Response`, `crypto.subtle`, `crypto.getRandomValues`, `URL`, `TextEncoder`, `File`/`Blob`). Node built-ins (`node:fs`, `node:path`, `process`, `Buffer`) are allowed only in `src/lib/server/node/**`, `scripts/**`, `test/**`, `e2e/**` and config files. Biome enforces this with `noNodejsModules` + `noProcessGlobal` on `src/**` minus `src/lib/server/node/**`.
+- **No `db.transaction`.** D1 has no interactive transactions. Multi-statement writes that must be atomic use `db.batch([...])`.
+- **No silent English fallback** under `/fr` or `/vi` (spec §6). Every public query takes an explicit `locale`.
+- **One public predicate.** Every public read of projects and posts goes through `publicWhere(table, now)` from `src/lib/server/content/publishing.ts`. No hand-written `state = 'published'` anywhere else.
+- **Markdown rendered at save time only.** Public requests never import `src/lib/content/markdown.ts`.
+- **Dependency injection over globals.** Domain modules export functions taking `db: Db` (and `now: Date` where time matters). Only `src/lib/server/context.ts` constructs the db, storage and mailer from `astro:env/server`. Tests never import `astro:*` modules except through `experimental_AstroContainer` component renders.
+- **Admin actions are guarded twice**: middleware rejects any action whose name starts with `admin.` without a valid session (Astro runs form actions on any page path, `/en?_action=admin.x`, and exposes `/_actions/<name>` RPC), and every admin handler calls `requireAdmin(context)` first.
+- Admin UI is English only; public UI strings come from typed dictionaries (`en` is the source; missing `fr`/`vi` keys fail `astro check`).
+- `pnpm check` passes after every task (read the real exit code). Before handing a phase back: `pnpm e2e` on Linux/CI or `pnpm e2e:docker` on the macOS host. Never run Playwright against installed Chrome on the macOS host.
+- One commit per task, `type(scope): summary`; plan/docs changes in their own commit. No push, PR or merge without the owner. PR title `YYYY.MM.DD - Short Description`, body Summary / Evidence / Merge Danger.
+- Plan files are checked with `npx --yes prettier@3 --check <file>`.
+
+Phase 5 additions:
+
+- **No CDN, no remote fonts.** Fonts come from `@fontsource-variable/*` packages, bundled and served from `/_astro/`. The CSP stays `Astro security.csp` with no extra `font-src`/`style-src` origins. A test fails when `global.css` references a URL.
+- **Every font family must ship a Vietnamese subset** (`unicode-range` containing `U+1EA0-1EF9`). A test fails otherwise.
+- `PRODUCT.md` and `DESIGN.md` are written by the skills, with the owner choosing at the decision points in Task 5.1. The values in Tasks 5.2 onward are **defaults that build and pass contrast**; Task 5.1 may replace them, in which case the same tasks' steps are re-run with the new values (the tests are value-independent).
+- The admin shell is untouched: all public rules in `global.css` are scoped to `:root[data-theme]`, which only `PublicLayout` sets.
+
+## Review Focus
+
+None of parent items 1–5 is exercised by this phase (it reads content through Phase 2's tested queries and mocks them in unit tests). Phase-local items, each pinned to a test:
+
+6. **Missing translations never show English as if localized.** Home under `/vi` with no Vietnamese profile shows the notice and no English profile text; the language switcher links only existing translations. Tests `"home without a translated profile shows the notice, noindex and no English content"` and `"the language switcher links only the published translations"`.
+7. **Every public UI string exists in en, fr and vi** (typed, and tested). Test `"every public UI string key exists in all three locales"`.
+8. **The theme never flashes and its inline script is allowed by the CSP.** e2e `"theme toggle persists and no flash"` and `"the inline theme script is allowed by the content security policy"`.
+9. **The design is accessible by construction:** AA contrast in both themes, Vietnamese font subset present, skip link first, no horizontal scroll at 320 px. Tests `"text and control colours meet WCAG AA in both themes"`, `"every imported font stylesheet ships a Vietnamese subset"`, e2e `"the skip link is the first tab stop and moves focus to main"` and `"every locale fits 320 px wide and loads fonts from this origin only"`.
+
+---
+
+## File map (this phase)
+
+| File                                                                                                                                                                                 | Responsibility                                             | Task |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---- |
+| `PRODUCT.md`, `DESIGN.md`                                                                                                                                                            | Product truth and design system, written with the skills   | 5.1  |
+| `.impeccable/**` (if the skill writes it)                                                                                                                                            | Skill config and surface brief                             | 5.1  |
+| `package.json`, `pnpm-lock.yaml`                                                                                                                                                     | Two `@fontsource-variable` packages                        | 5.2  |
+| `src/styles/global.css`, `test/design/*.test.ts`                                                                                                                                     | Tokens, type scale, contrast / font / DESIGN.md sync tests | 5.2  |
+| `src/lib/i18n/dictionaries/{en,fr,vi}.ts`, `src/lib/i18n/t.ts`, `test/i18n/dictionaries.test.ts`                                                                                     | Typed public strings                                       | 5.3  |
+| `src/lib/theme/init-script.ts`, `astro.config.mjs`, `test/theme/init-script.test.ts`                                                                                                 | No-flash script and CSP hash                               | 5.4  |
+| `src/lib/routes.ts`, `src/lib/public/owner.ts`                                                                                                                                       | Public paths, footer owner data                            | 5.5  |
+| `src/layouts/PublicLayout.astro`, `src/components/public/{SiteHeader,SiteFooter,ThemeToggle,LanguageSwitcher,MissingTranslation}.astro`, `test/pages/{layout,public-layout}.test.ts` | Shell and shared components                                | 5.5  |
+| `src/components/public/{ProjectCard,PostCard}.astro`, `src/pages/[locale]/index.astro`, `src/pages/404.astro`, `test/pages/{home,notfound}.test.ts`                                  | Home and localized 404                                     | 5.6  |
+| `e2e/public-shell.spec.ts`                                                                                                                                                           | Browser flows                                              | 5.7  |
+| `README.md`                                                                                                                                                                          | What works                                                 | 5.8  |
+
+## Builder calls made in this plan
+
+- **Direction is chosen by the owner in Task 5.1, not by this plan.** The plan ships a concrete default ("Trilingual Index": Bricolage Grotesque + Hanken Grotesk, one teal accent) so every later task builds. Two alternates are described in Task 5.1 for the decision round. The fonts and colours in Tasks 5.2+ are marked "from DESIGN.md"; if the owner picks differently, update `DESIGN.md` first, then the values in `global.css` and the two `@import` lines, and re-run Task 5.2's tests (they check behaviour: AA contrast, Vietnamese subset, DESIGN.md/CSS agreement).
+- **Default fonts:** `@fontsource-variable/bricolage-grotesque` (display) and `@fontsource-variable/hanken-grotesk` (body). Both verified to ship a `vietnamese` `@font-face` with `U+1EA0-1EF9`. `schibsted-grotesk` was checked and rejected: no Vietnamese subset (the test catches this).
+- **Colour tokens use `light-dark()`** with `color-scheme`, so one declaration serves light, dark and the `prefers-color-scheme` system mode; `[data-theme="light"|"dark"]` only sets `color-scheme`. The build output keeps `light-dark(...)` intact (verified).
+- **Public rules are scoped to `:root[data-theme]`** so Phase 3's admin pages, which import the same `global.css` but never set `data-theme`, keep Tailwind's defaults.
+- **CSP hash for the theme script (verified, differs from an earlier assumption).** With `security.csp: true`, Astro did **not** add the `is:inline` script's hash to the header (the module script from a `<script>` tag was hashed; the inline one was not), and `Astro.csp.insertScriptHash` called from the layout also had no effect. What works: `security.csp: { scriptDirective: { hashes: [themeHash] } }` in `astro.config.mjs`, where `themeHash` is computed from the same `THEME_INIT_SCRIPT` constant that the layout inlines with `set:html`. The e2e test recomputes every inline script's hash from the response body and asserts it is in the header. This conflicts with parent fact 4 and the Public UI contract ("CSP hashes it automatically"); see Parent plan changes needed.
+- **`PublicLayout` extra props and slot:** the parent contract lists `{ locale, title, description, alternates, path, noindex?, jsonLd? }`. This plan adds optional `owner?: Owner` (name, email, links for header brand and footer) and a named slot `head` for Phase 6 canonical/`hreflang`/OG tags. Both optional, so the contract's callers still type-check.
+- **`alternates` semantics:** `Alternate[]` = only those locales are links (to their own slug via `path(l, slug)`); `"all"` = every locale links to `path(l)` (singleton pages such as home whose chrome exists in all three); `"none"` = no other locale links (404). The current locale is never a link.
+- **Home uses `alternates="all"`:** switching to `/fr` when French is untranslated shows the localized chrome plus the missing-translation notice, per spec §6.
+- **Featured work on home:** the featured projects (`featured: true`), else the first four; `listProjects` is already ordered featured first. Posts: `limit: 3`.
+- **No images in list rows on this phase.** `coverKey` is unused until Phase 6 decides card imagery; the portrait on home uses `/media/<portraitKey>` with width/height set.
+- **Header navigation is always the five contract labels** (Work, Journal, About, Résumé, Contact) and links to Phase 6/7 routes that 404 until those phases land (expected, not tested). Routes are centralized in `src/lib/routes.ts` (`/projects`, `/blog`, `/about`, `/resume`, `/contact`, matching spec §6).
+- **No mobile menu.** Five short links wrap onto a second row at 320 px with 44 px targets (verified: no horizontal scroll in en/fr/vi). The spec allows a mobile menu "if needed"; it is not needed, so no client JS beyond the theme toggle.
+- **Theme toggle** is a two-state button (`aria-pressed` = dark) rendered `hidden` and revealed by its script, so it never shows without working. It stores `light`/`dark`; absence means `system`. Reset to system is not offered.
+- **Vitest test for `DESIGN.md` compares the set of colour values**, not key names, so renaming keys in the skill's output does not break it.
+- **Unverified, verify during execution:** (a) the exact `impeccable` and `taste` command output (the skills print rolls from an online catalog and ask for an answer mechanism; sample outputs were seen, not a full run); (b) visual quality of the default direction (never screenshotted; Task 5.8 presentation checks do that); (c) 200% zoom and a keyboard pass beyond the skip link; (d) `pnpm check` on the real repo (the spike tree had unrelated stale files, so `astro check` over the whole tree was not clean; the new files produced no errors); (e) the two alternate directions' fonts were checked only for contrast and Vietnamese subset, not rendered.
+
+## Checked (spike, 2026-12-15, `/tmp/v5spike/p5` and `/tmp/v5spike/p5e`)
+
+- **CSP:** built server header for `/en` contained the theme script hash only with the config-level `scriptDirective.hashes`; `csp: true` alone and `Astro.csp.insertScriptHash` in the layout both left it out (three runs, `hash.mjs` recomputing sha256 of each inline script). With the config hash, the e2e CSP test passed.
+- **Fonts:** `@fontsource-variable/bricolage-grotesque` 5.3.2 and `hanken-grotesk` 5.3.1 each contain `*-vietnamese-wght-normal.woff2`; a production build emitted both into `dist/client/_astro/`; Chromium loaded a font face with `U+1EA0-1EF9` on `/vi` and made no foreign request. `schibsted-grotesk` has no vietnamese file (the font test fails on it, verified). `onest`, `source-serif-4` (`opsz.css`), `literata` and `libre-franklin` have it too.
+- **Dictionaries:** deleting one key from `fr.ts` gives `ts(2741): Property 'cards' is missing` from `astro check` and fails the Vitest key test.
+- **Vitest:** 9 files, 18 tests green (i18n, layout, public-layout, home, notfound, init-script, contrast, fonts, design-md). Biome format and lint clean on all new files. `impeccable detect --json` on components, layouts, home and styles: `[]`.
+- **Playwright (Docker, `mcr.microsoft.com/playwright:v1.66.0-noble`, iPhone 13 profile, built server):** the five specs in Task 5.7 passed.
+- **Contrast:** default direction minimum text ratio 6.2 (light) and 7.4 (dark), strong line 3.7 or better. Both alternates (blue; olive-lime) pass the same test with their listed values.
+
+---
+
+### Task 5.1: Design direction with the skills (owner decision task)
+
+**Files:**
+
+- Create: `PRODUCT.md`, `DESIGN.md`, optionally `.impeccable/**`
+- Modify: none in `src/`
+
+**Interfaces:**
+
+- Consumes: v4's `PRODUCT.md` for audience and positioning only (below). The v4 visuals (palette, accent presets, Be Vietnam Pro) are **not** carried over unless the owner chooses them.
+- Produces: `PRODUCT.md` (impeccable schema 1) and `DESIGN.md` (frontmatter tokens + eight canonical sections) that Tasks 5.2–5.6 mirror in code.
+
+This task is interactive. The skills ask the owner questions; do not answer them for the owner. If no answer mechanism exists, stop and report.
+
+- [ ] **Step 1: Prepare content to judge the design with.** In `/admin` (Phase 4) enter an English profile (name, headline, intro, portrait), two projects (one featured) and two posts, all published, plus a French and a Vietnamese profile translation. Without real strings, the owner judges lorem ipsum.
+
+- [ ] **Step 2: Recover v4's product facts.**
+
+```bash
+git log --all --format=%H -- PRODUCT.md
+git show adc15e32:PRODUCT.md > /tmp/v4-PRODUCT.md
+```
+
+The v4 file says: primary audience hiring managers and recruiters skimming cold from a link, secondary developer peers reading the blog; the owner is a **product engineer** working across **English, French and Vietnamese** and that trilingual capability is part of the identity, never a hidden utility; principles: identity before ornament, proof over claims, three languages first-class, one clear next step, layouts that survive long French/Vietnamese strings and missing translations; accessibility: AA contrast in both themes, keyboard with visible focus, reduced motion, 320 px and 200% zoom, correct `lang`/`hreflang`. Open: exact job title, seniority, location, remote preference. v4's technology facts (Rails, Hotwire, accent presets) are obsolete; do not copy them.
+
+- [ ] **Step 3: Run `impeccable init` (product truth) with the owner.**
+
+```bash
+.agents/skills/impeccable/scripts/impeccable context
+```
+
+It prints `NO_PRODUCT_MD`. Follow `reference/init.md`: interview the owner (at most three questions per round; confirm the v4 facts above rather than re-asking them), then write `PRODUCT.md` using the template in that reference (`# Product`, the `<!-- impeccable:product-schema 1 -->` comment verbatim, Platform `web`, Stack `Astro 7 SSR, Tailwind 4, delegated to the v5 plan`, Users, Product Purpose, Positioning, Operating Context, Capabilities and Constraints, Brand Commitments, Evidence on Hand, Product Principles, Accessibility & Inclusion). Do not ask about colours or typography here. **Owner decision point 1:** confirm PRODUCT.md as written. Record the answer to the skill's build-path question (`comp` needs image generation; `code` is fine for a text-led portfolio).
+
+- [ ] **Step 4: Run the visual-world workshop (`new-work-world.md`) as an Experience-mode surface.** The home page is the first surface (portfolio mode: the artifact leads, the interface recedes).
+
+```bash
+.agents/skills/impeccable/scripts/impeccable concept-seed --scope direction --mode experience
+```
+
+Follow its output exactly: list seven visual systems from the audience's world, fuse the dealt challengers, and present **one assigned direction plus alternates** on the decision page (`impeccable serve-question --start --payload <file>`, then `--wait --key <key>`). **Owner decision point 2: the owner picks one direction** (or re-rolls, or takes the standing "category standard" exit). Prepare these three cards from the roll as the starting hand; replace them if the roll deals better grounded ones:
+
+| Card                                           | Thesis                                                                                       | Palette (light / dark)                                                                   | Type                                              | Honest risk                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------- |
+| A. The Trilingual Index (default in this plan) | Front of a reference book: huge name, one plain sentence, the three languages set as content | near-white `#f6f7f4` / near-black green `#0f1413`, one teal accent `#0b6b63` / `#4fd1c0` | Bricolage Grotesque display + Hanken Grotesk body | Quiet; relies on the owner's content to carry personality |
+| B. Editorial Serif                             | Journal-first: a serif headline voice, blue accent, long-form feel                           | `#f7f7f5` / `#0e1016`, accent `#1d4fd7` / `#8fb0ff`                                      | Source Serif 4 display + Onest body               | Serif plus blue is a familiar editorial look              |
+| C. Plain Monochrome                            | Black-on-white document, no accent hue, links by underline only                              | `#f7f7f6` / `#101010`, accent = ink                                                      | Libre Franklin display + Literata body            | Austere; can read as unfinished with few projects         |
+
+Contrast and Vietnamese subsets of A, B and C were verified in the planning spike (Task 5.2's tests pass on all three). The skill's default aesthetic rules apply: avoid its list of reflex fonts (Fraunces, Playfair, Inter, DM Sans, Space Grotesk and the others it names) unless the owner insists.
+
+- [ ] **Step 5: Confirm the typeface covers Vietnamese before locking it.**
+
+```bash
+pnpm add @fontsource-variable/<display> @fontsource-variable/<body>
+grep -c 'U+1EA0-1EF9' node_modules/@fontsource-variable/<display>/index.css node_modules/@fontsource-variable/<body>/index.css
+ls node_modules/@fontsource-variable/<display>/files | grep vietnamese
+```
+
+Expected: each `index.css` count is at least `1` and a `*-vietnamese-*.woff2` file is listed. A package where either is missing (for example `schibsted-grotesk`) is rejected. Use only `@fontsource` packages (no `<link>` to a font CDN: the CSP and privacy stance forbid it). If a font needs a non-default file such as `opsz.css`, import that file in Task 5.2.
+
+- [ ] **Step 6: Record the direction contract, then build, then document.** Write the six-block `## Direction contract` into a surface brief (`impeccable surface-brief write "src/pages/[locale]/index.astro" <body-file>`), keeping it out of source files and rendered HTML. Build Tasks 5.2–5.6 below with the chosen values. After Task 5.7, run the skill's finish step (`impeccable first-viewport`, the finish reviewer, then the documenter) to produce `DESIGN.md` from the built world, following `reference/document.md`: YAML frontmatter with `name`, `description`, `colors` (one entry per colour, hex), `typography`, `rounded`, `spacing`, `components` (8 allowed props only), then the eight sections in this exact order: `## Overview`, `## Colors`, `## Typography`, `## Layout`, `## Elevation & Depth`, `## Shapes`, `## Components`, `## Do's and Don'ts`. Ask the owner (**decision point 3**) to confirm `DESIGN.md`.
+
+The default `DESIGN.md` for direction A is below. Write it verbatim if the owner picks A, and edit values for B or C.
+
+`DESIGN.md`:
+
+<!-- prettier-ignore -->
+````markdown
+---
+name: Portfolio v5
+description: A calm, typographic portfolio and journal for a trilingual product engineer.
+colors:
+  canvas-light: "#f6f7f4"
+  canvas-dark: "#0f1413"
+  surface-light: "#ffffff"
+  surface-dark: "#161d1c"
+  ink-light: "#14181a"
+  ink-dark: "#eef2f0"
+  muted-light: "#4b5559"
+  muted-dark: "#a3b0ac"
+  line-light: "#d9dedb"
+  line-dark: "#27302e"
+  line-strong-light: "#74817d"
+  line-strong-dark: "#6b7a76"
+  accent-light: "#0b6b63"
+  accent-dark: "#4fd1c0"
+  accent-ink-light: "#ffffff"
+  accent-ink-dark: "#06201c"
+typography:
+  display:
+    fontFamily: "Bricolage Grotesque Variable"
+    fontSize: "clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem)"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  title:
+    fontFamily: "Bricolage Grotesque Variable"
+    fontSize: "clamp(1.75rem, 1.3rem + 2vw, 2.75rem)"
+    fontWeight: 650
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  lede:
+    fontFamily: "Hanken Grotesk Variable"
+    fontSize: "clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem)"
+    fontWeight: 500
+    lineHeight: 1.5
+  body:
+    fontFamily: "Hanken Grotesk Variable"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.65
+  label:
+    fontFamily: "Hanken Grotesk Variable"
+    fontSize: "0.875rem"
+    fontWeight: 500
+rounded:
+  md: "0.5rem"
+spacing:
+  page-x: "1.25rem"
+  page-x-wide: "2rem"
+  section: "6rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.accent-light}"
+    textColor: "{colors.accent-ink-light}"
+    rounded: "{rounded.md}"
+    padding: "0 1.5rem"
+    height: "3rem"
+  button-secondary:
+    textColor: "{colors.ink-light}"
+    rounded: "{rounded.md}"
+    padding: "0 1.5rem"
+    height: "3rem"
+---
+
+# Design System: Portfolio v5
+
+## Overview
+
+**Creative North Star: "The Trilingual Index."** The site reads like the front of a well-made reference book: a large name, one plain sentence about what the owner does, and a visible index of the three languages the owner works in. Language is part of the identity, so it is set in the content (`Works in English · Français · Tiếng Việt`), not hidden in a utility switch.
+
+Calm, typographic and flat. Colour is one teal accent on a near-white (light) or near-black green (dark) ground. There are no gradients, no glass, no stock illustration and no decorative imagery: content (the owner's projects, posts and portrait) is the only imagery. Tone: direct, specific, unhurried.
+
+**Key characteristics**
+
+- Display type does the work a hero image would do elsewhere.
+- Lists are ruled rows, not boxed cards.
+- Every interactive element is at least 44 px tall and shows a visible 3 px focus ring.
+- Light and dark are equal citizens; the page follows the system and the visitor can override.
+
+## Colors
+
+One accent, restrained neutrals tinted toward the accent hue. Every pair below meets WCAG AA in both themes (enforced by `test/design/contrast.test.ts`).
+
+### Primary
+
+- **Harbour Teal** (light `#0b6b63`, dark `#4fd1c0`): links on hover, the primary button, focus rings, the current-page underline. Used on at most a handful of elements per screen.
+
+### Neutral
+
+- **Canvas** (light `#f6f7f4`, dark `#0f1413`): the page ground.
+- **Surface** (light `#ffffff`, dark `#161d1c`): hover fills and the missing-translation notice.
+- **Ink** (light `#14181a`, dark `#eef2f0`): body and headings.
+- **Muted** (light `#4b5559`, dark `#a3b0ac`): dates, roles, secondary text. 7:1 or better on canvas.
+- **Hairline** (light `#d9dedb`, dark `#27302e`): decorative rules only (header and footer borders).
+- **Strong line** (light `#74817d`, dark `#6b7a76`): anything that must be perceivable: list-row rules, control borders, the underline under inline links. At least 3:1 on canvas and surface.
+
+### Named Rules
+
+**The One Accent Rule.** Teal is the only hue. A second hue is a new direction, not an addition.
+
+**The Hairline Is Not a Boundary Rule.** `--line` never marks a control or the edge of a thing a visitor must find; use `--line-strong`.
+
+## Typography
+
+**Display font:** Bricolage Grotesque Variable (self-hosted via `@fontsource-variable`, includes the Vietnamese subset).
+**Body font:** Hanken Grotesk Variable (self-hosted, includes the Vietnamese subset).
+
+### Hierarchy
+
+- **Display** (700, `clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem)`, 1.1, -0.02em): the owner's name on home only.
+- **Title** (650, `clamp(1.75rem, 1.3rem + 2vw, 2.75rem)`, 1.1): section headings and page titles.
+- **Lede** (500, `clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem)`, 1.5): the headline under the name.
+- **Body** (400, 1.0625rem, 1.65): everything else; capped at `65ch` (`max-w-prose`).
+- **Label** (500, 0.875rem): buttons and the theme toggle.
+
+Vietnamese headings use line-height 1.25 so stacked diacritics on capitals are not clipped.
+
+### Named Rules
+
+**The Three-Language Stress Rule.** Every heading and button must survive the longest of the three translations (French is usually longest) at 320 px without truncation. Wrap; never clip.
+
+## Layout
+
+A single column container, `max-w-page` (72 rem), with 1.25 rem side padding on phones and 2 rem from 640 px. Sections are separated by 4 to 6 rem of vertical space, not by rules or background bands. The header wraps to two rows on narrow screens: brand and controls on top, navigation below at full width. Content order is identical at every width; the home page intro puts the portrait after the text in the DOM and beside it from 768 px.
+
+No horizontal scroll at 320 px or at 200% zoom. No hover-only information.
+
+## Elevation & Depth
+
+Flat. No shadows. Hierarchy comes from scale, weight and ruled lines. The only filled areas are the primary button and the missing-translation notice.
+
+## Shapes
+
+One radius: 0.5 rem (`rounded-lg`) on buttons, the notice and the portrait. Rules are 1 px; control borders 1 px (toggle) or 2 px (secondary button).
+
+## Components
+
+### Buttons
+
+- **Primary:** accent fill, accent-ink text, 3 rem tall, 1.5 rem horizontal padding, 600 weight. Hover brightens slightly. One per screen section.
+- **Secondary:** transparent, 2 px ink border, same size. Hover fills with surface.
+- **Focus:** a 3 px accent outline offset by 3 px on every focusable element.
+
+### Navigation
+
+Five text links (Work, Journal, About, Résumé, Contact), at least 44 px tall. The current section is semibold and underlined and carries `aria-current="page"`.
+
+### Language switcher
+
+A list of the three language names, each in its own language (`lang` attribute set). The current language is plain bold text; languages with no translation of the current page are muted text with a screen-reader note, never links.
+
+### Theme toggle
+
+A button with `aria-pressed` that flips between light and dark. Hidden until its script runs, so it is never shown without working.
+
+### List rows (projects, posts)
+
+A strong-line top rule, a title link whose clickable area is the whole row, a muted meta line, and a summary capped at 65ch. No images in the list on this phase.
+
+### Missing-translation notice
+
+A bordered surface box with one sentence in the page language and a link to the English page.
+
+## Do's and Don'ts
+
+### Do
+
+- Do show the three languages as content on the home page.
+- Do keep one accent and let type carry the hierarchy.
+- Do keep copy specific to the owner; every string comes from the CMS or a dictionary.
+- Do test every layout with French and Vietnamese strings.
+
+### Don't
+
+- Don't add gradients, glass, shadows or decorative illustration.
+- Don't use `--line` for anything a visitor needs to perceive.
+- Don't fall back to English text under `/fr` or `/vi`; show the notice.
+- Don't use more than one primary button in a section.
+- Don't load fonts from a CDN; the CSP and privacy stance forbid it.
+````
+
+- [ ] **Step 7: Check both files exist and agree with the code (after Task 5.2).**
+
+```bash
+test -f PRODUCT.md && test -f DESIGN.md && echo OK
+pnpm vitest run test/design/design-md.test.ts
+```
+
+Expected: `OK`, then `2 passed`.
+
+- [ ] **Step 8: Commit.**
+
+```bash
+git add PRODUCT.md DESIGN.md .impeccable
+git commit -m "docs(design): product and design direction"
+```
+
+(Commit again after the finish step rewrites `DESIGN.md`.)
+
+### Task 5.2: Tokens, fonts and the design tests
+
+**Files:**
+
+- Modify: `package.json`, `pnpm-lock.yaml`, `src/styles/global.css`
+- Test: `test/design/contrast.test.ts`, `test/design/fonts.test.ts`, `test/design/design-md.test.ts`
+
+**Interfaces:**
+
+- Consumes: `DESIGN.md` colours and fonts from Task 5.1 (defaults shown: direction A).
+- Produces: Tailwind utilities `bg-canvas bg-surface text-ink text-muted border-line border-line-strong bg-accent text-accent-ink font-display max-w-page text-display text-title text-lede`; custom properties `--canvas --surface --ink --muted --line --line-strong --accent --accent-ink` (light and dark through `light-dark()`), active only under `:root[data-theme]`.
+
+- [ ] **Step 1: Install the fonts** (replace the names with the owner's choice).
+
+```bash
+pnpm add @fontsource-variable/bricolage-grotesque @fontsource-variable/hanken-grotesk
+```
+
+Expected: both added with no build-script prompts (they ship only CSS and woff2).
+
+- [ ] **Step 2: Write the tests first.**
+
+`test/design/contrast.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const css = readFileSync("src/styles/global.css", "utf8");
+
+/** Reads `--name: light-dark(#aaaaaa, #bbbbbb);` from :root into { light, dark }. */
+function token(name: string): { light: string; dark: string } {
+  const match = new RegExp(
+    `--${name}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\)`,
+    "i",
+  ).exec(css);
+  if (!match) throw new Error(`token --${name} not found as light-dark(#hex, #hex)`);
+  return { light: match[1], dark: match[2] };
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** [foreground, background, minimum ratio]: 4.5 for text, 3 for UI boundaries and large text. */
+const PAIRS: [string, string, number][] = [
+  ["ink", "canvas", 4.5],
+  ["ink", "surface", 4.5],
+  ["muted", "canvas", 4.5],
+  ["muted", "surface", 4.5],
+  ["accent", "canvas", 4.5],
+  ["accent", "surface", 4.5],
+  ["accent-ink", "accent", 4.5],
+  ["line-strong", "canvas", 3],
+  ["line-strong", "surface", 3],
+];
+
+test("text and control colours meet WCAG AA in both themes", () => {
+  for (const [fg, bg, min] of PAIRS) {
+    for (const theme of ["light", "dark"] as const) {
+      const ratio = contrast(token(fg)[theme], token(bg)[theme]);
+      expect(ratio, `${fg} on ${bg} (${theme}) = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(min);
+    }
+  }
+});
+````
+
+`test/design/fonts.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { existsSync, readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const css = readFileSync("src/styles/global.css", "utf8");
+
+/** Every `@import "@fontsource…"` in global.css: the package directory and the stylesheet it loads. */
+const imports = [
+  ...css.matchAll(/@import\s+"(@fontsource(?:-variable)?\/[^"/]+)(\/[^"]+)?";/g),
+].map((m) => ({
+  dir: `node_modules/${m[1]}`,
+  file: m[2] ? m[2].slice(1) : "index.css",
+  name: m[1],
+}));
+
+test("the design uses self-hosted fontsource families only", () => {
+  expect(imports.length).toBeGreaterThanOrEqual(2);
+  expect(css).not.toMatch(/https?:\/\//);
+  expect(css).not.toMatch(/fonts\.googleapis|fonts\.gstatic|typekit/i);
+});
+
+test("every imported font stylesheet ships a Vietnamese subset", () => {
+  for (const { dir, file, name } of imports) {
+    const faces = readFileSync(`${dir}/${file}`, "utf8");
+    const vietnamese = /\/\* [a-z0-9-]+-vietnamese-[a-z-]+ \*\/\s*@font-face\s*{[^}]*}/.exec(
+      faces,
+    )?.[0];
+    expect(vietnamese, `${name}/${file} has a vietnamese @font-face`).toBeDefined();
+    expect(vietnamese, `${name}/${file} covers U+1EA0-1EF9`).toContain("U+1EA0-1EF9");
+    const woff2 = /url\(\.\/(files\/[^)]+\.woff2)\)/.exec(vietnamese ?? "")?.[1];
+    expect(woff2 && existsSync(`${dir}/${woff2}`), `${name} ${woff2} exists`).toBe(true);
+  }
+});
+````
+
+`test/design/design-md.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const css = readFileSync("src/styles/global.css", "utf8");
+const design = readFileSync("DESIGN.md", "utf8");
+
+/** Every `"#rrggbb"` value in DESIGN.md's `colors:` frontmatter block (key names may change). */
+function designColours(): Set<string> {
+  const front = /^---\n([\s\S]*?)\n---/.exec(design)?.[1] ?? "";
+  const block = /^colors:\n((?:[ \t]+.*\n?)+)/m.exec(front)?.[1] ?? "";
+  return new Set([...block.matchAll(/"(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()));
+}
+
+/** Every colour inside a `light-dark(#aaaaaa, #bbbbbb)` token in global.css. */
+function cssColours(): Set<string> {
+  const out = new Set<string>();
+  for (const m of css.matchAll(/light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi)) {
+    out.add(m[1].toLowerCase());
+    out.add(m[2].toLowerCase());
+  }
+  return out;
+}
+
+test("DESIGN.md colours and the global.css tokens are the same set of values", () => {
+  const fromDesign = designColours();
+  const fromCss = cssColours();
+  expect(fromCss.size).toBeGreaterThanOrEqual(10);
+  expect([...fromDesign].sort()).toEqual([...fromCss].sort());
+});
+
+test("DESIGN.md uses the canonical section order", () => {
+  const headings = [...design.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  expect(headings).toEqual([
+    "Overview",
+    "Colors",
+    "Typography",
+    "Layout",
+    "Elevation & Depth",
+    "Shapes",
+    "Components",
+    "Do's and Don'ts",
+  ]);
+});
+````
+
+- [ ] **Step 3: Run to verify RED.**
+
+Run: `pnpm vitest run test/design`
+Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#hex, #hex)` (Phase 1's `global.css` has only the Tailwind import), `fonts.test.ts` fails with `expected 0 to be greater than or equal to 2`, `design-md.test.ts` fails on the colour set (or on a missing `DESIGN.md` if Task 5.1 has not run).
+
+- [ ] **Step 4: Implement `src/styles/global.css`.** Replace Phase 1's single line. Values are from `DESIGN.md`; change the two `@import` lines, the font stacks and the colours together if the owner chose another direction.
+
+`src/styles/global.css`:
+
+<!-- prettier-ignore -->
+````css
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/hanken-grotesk";
+@import "tailwindcss";
+
+/* Tokens. Values come from DESIGN.md (frontmatter `colors`, `typography`, `rounded`). */
+@theme inline {
+  --font-display:
+    "Bricolage Grotesque Variable", "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --container-page: 72rem;
+}
+
+/* Everything below applies only to public pages: PublicLayout sets <html data-theme>.
+   The admin shell (no data-theme) keeps Tailwind's defaults. */
+:root[data-theme] {
+  color-scheme: light dark;
+  --canvas: light-dark(#f6f7f4, #0f1413);
+  --surface: light-dark(#ffffff, #161d1c);
+  --ink: light-dark(#14181a, #eef2f0);
+  --muted: light-dark(#4b5559, #a3b0ac);
+  --line: light-dark(#d9dedb, #27302e);
+  --line-strong: light-dark(#74817d, #6b7a76);
+  --accent: light-dark(#0b6b63, #4fd1c0);
+  --accent-ink: light-dark(#ffffff, #06201c);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@layer base {
+  :root[data-theme] {
+    font-family: var(--font-body);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 1rem;
+  }
+  :root[data-theme] body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+  }
+  :root[data-theme] :is(h1, h2, h3) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  /* Vietnamese stacks two diacritics on capitals; tight leading clips them. */
+  :root[data-theme]:lang(vi) :is(h1, h2, h3) {
+    line-height: 1.25;
+  }
+  :root[data-theme] :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 0.25rem;
+  }
+  :root[data-theme] main:focus {
+    outline: none;
+  }
+}
+
+/* Type scale (DESIGN.md Typography). */
+@utility text-display {
+  font-size: clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem);
+  font-weight: 700;
+}
+@utility text-title {
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
+  font-weight: 650;
+}
+@utility text-lede {
+  font-size: clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button {
+    transition:
+      text-decoration-color 120ms ease,
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+}
+````
+
+- [ ] **Step 5: Run to verify GREEN.**
+
+Run: `pnpm format && pnpm vitest run test/design && pnpm check; echo EXIT=$?`
+Expected: `test/design` 3 files 5 tests passed, `EXIT=0`. Negative probe (optional, proves the font test bites): temporarily import `@fontsource-variable/schibsted-grotesk` instead of Hanken and see `has a vietnamese @font-face` fail; revert.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add package.json pnpm-lock.yaml src/styles/global.css test/design
+git commit -m "feat(design): tokens, self-hosted fonts and design tests"
+```
+
+### Task 5.3: Dictionaries and `dictionary(locale)`
+
+**Files:**
+
+- Create: `src/lib/i18n/dictionaries/en.ts`, `src/lib/i18n/dictionaries/fr.ts`, `src/lib/i18n/dictionaries/vi.ts`, `src/lib/i18n/t.ts`
+- Test: `test/i18n/dictionaries.test.ts`
+
+**Interfaces:**
+
+- Consumes: `Locale` (Phase 1).
+- Produces (parent "Public UI" contract): `en` (`as const`), `type Dictionary`, `fr: Dictionary`, `vi: Dictionary`, `dictionary(locale): Dictionary`. Phase 6 and 7 add their keys to all three files in the same commit as the page that uses them.
+
+- [ ] **Step 1: Write the failing test.**
+
+`test/i18n/dictionaries.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { expect, test } from "vitest";
+import { LOCALES } from "../../src/lib/i18n/locales";
+import { dictionary } from "../../src/lib/i18n/t";
+
+type Leaf = string | ((...args: string[]) => string);
+interface Tree {
+  [key: string]: Leaf | Tree;
+}
+
+function flatten(node: Tree, prefix = ""): Map<string, Leaf> {
+  const out = new Map<string, Leaf>();
+  for (const [key, value] of Object.entries(node)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === "string" || typeof value === "function") out.set(path, value);
+    else for (const [p, v] of flatten(value, path)) out.set(p, v);
+  }
+  return out;
+}
+
+const SAMPLES = ["2026", "Ada Lovelace"];
+/** Calls an interpolating string with one sample per declared parameter. */
+const text = (leaf: Leaf): string =>
+  typeof leaf === "function" ? leaf(...SAMPLES.slice(0, leaf.length)) : leaf;
+
+test("every public UI string key exists in all three locales", () => {
+  const maps = Object.fromEntries(
+    LOCALES.map((l) => [l, flatten(dictionary(l) as unknown as Tree)]),
+  );
+  const expected = [...maps.en.keys()].sort();
+  expect(expected.length).toBeGreaterThan(20);
+  for (const locale of LOCALES) {
+    expect([...maps[locale].keys()].sort(), `keys of ${locale}`).toEqual(expected);
+  }
+});
+
+test("no public UI string is empty and interpolating functions keep their arguments", () => {
+  for (const locale of LOCALES) {
+    for (const [path, leaf] of flatten(dictionary(locale) as unknown as Tree)) {
+      expect(text(leaf).trim(), `${locale}.${path}`).not.toBe("");
+      if (typeof leaf === "function") {
+        for (const sample of SAMPLES.slice(0, leaf.length)) {
+          expect(text(leaf), `${locale}.${path} uses every argument`).toContain(sample);
+        }
+      }
+    }
+  }
+});
+````
+
+- [ ] **Step 2: Run to verify RED.**
+
+Run: `pnpm vitest run test/i18n`
+Expected: fail with `Cannot find module '../../src/lib/i18n/t'`.
+
+- [ ] **Step 3: Implement the dictionaries.** French and Vietnamese strings are drafts for the owner to review (the owner is a native speaker of the three languages; flag any they want reworded in the PR).
+
+`src/lib/i18n/dictionaries/en.ts`:
+
+<!-- prettier-ignore -->
+````ts
+/** Same shape as T, every string widened to `string` (functions keep their parameters). */
+type DeepWiden<T> = T extends string
+  ? string
+  : T extends (...args: infer A) => string
+    ? (...args: A) => string
+    : { [K in keyof T]: DeepWiden<T[K]> };
+
+export const en = {
+  site: { fallbackName: "Portfolio" },
+  a11y: { skip: "Skip to main content", mainNav: "Main" },
+  nav: {
+    work: "Work",
+    journal: "Journal",
+    about: "About",
+    resume: "Résumé",
+    contact: "Contact",
+  },
+  theme: { toggle: "Dark theme" },
+  language: { label: "Language", unavailable: "not available in this language" },
+  missing: {
+    notice: "This page is not yet available in English.",
+    readEnglish: "Read the English version",
+  },
+  notFound: {
+    title: "Page not found",
+    body: "This page does not exist or has moved.",
+    home: "Go to the home page",
+  },
+  home: {
+    seeWork: "See my work",
+    getInTouch: "Get in touch",
+    speaks: "Works in",
+    portraitAlt: (name: string) => `Portrait of ${name}`,
+    workHeading: "Selected work",
+    allWork: "All work",
+    emptyWork: "No projects published in English yet.",
+    journalHeading: "From the journal",
+    allJournal: "All posts",
+    emptyJournal: "No posts published in English yet.",
+    empty: "Nothing is published yet.",
+  },
+  cards: { present: "present" },
+  footer: {
+    rights: (year: string, name: string) => `© ${year} ${name}`,
+    elsewhere: "Elsewhere",
+    email: "Email",
+  },
+} as const;
+
+export type Dictionary = DeepWiden<typeof en>;
+````
+
+`src/lib/i18n/dictionaries/fr.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import type { Dictionary } from "./en";
+
+export const fr: Dictionary = {
+  site: { fallbackName: "Portfolio" },
+  a11y: { skip: "Aller au contenu principal", mainNav: "Principale" },
+  nav: {
+    work: "Réalisations",
+    journal: "Journal",
+    about: "À propos",
+    resume: "CV",
+    contact: "Contact",
+  },
+  theme: { toggle: "Thème sombre" },
+  language: { label: "Langue", unavailable: "non disponible dans cette langue" },
+  missing: {
+    notice: "Cette page n’est pas encore disponible en français.",
+    readEnglish: "Lire la version anglaise",
+  },
+  notFound: {
+    title: "Page introuvable",
+    body: "Cette page n’existe pas ou a été déplacée.",
+    home: "Aller à l’accueil",
+  },
+  home: {
+    seeWork: "Voir mes réalisations",
+    getInTouch: "Me contacter",
+    speaks: "Je travaille en",
+    portraitAlt: (name: string) => `Portrait de ${name}`,
+    workHeading: "Réalisations choisies",
+    allWork: "Toutes les réalisations",
+    emptyWork: "Aucun projet publié en français pour l’instant.",
+    journalHeading: "Dans le journal",
+    allJournal: "Tous les articles",
+    emptyJournal: "Aucun article publié en français pour l’instant.",
+    empty: "Rien n’est encore publié.",
+  },
+  cards: { present: "aujourd’hui" },
+  footer: {
+    rights: (year: string, name: string) => `© ${year} ${name}`,
+    elsewhere: "Ailleurs",
+    email: "E-mail",
+  },
+};
+````
+
+`src/lib/i18n/dictionaries/vi.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import type { Dictionary } from "./en";
+
+export const vi: Dictionary = {
+  site: { fallbackName: "Portfolio" },
+  a11y: { skip: "Chuyển đến nội dung chính", mainNav: "Chính" },
+  nav: {
+    work: "Dự án",
+    journal: "Bài viết",
+    about: "Giới thiệu",
+    resume: "Hồ sơ",
+    contact: "Liên hệ",
+  },
+  theme: { toggle: "Giao diện tối" },
+  language: { label: "Ngôn ngữ", unavailable: "chưa có bằng ngôn ngữ này" },
+  missing: {
+    notice: "Trang này chưa có bản tiếng Việt.",
+    readEnglish: "Đọc bản tiếng Anh",
+  },
+  notFound: {
+    title: "Không tìm thấy trang",
+    body: "Trang này không tồn tại hoặc đã được chuyển.",
+    home: "Về trang chủ",
+  },
+  home: {
+    seeWork: "Xem dự án",
+    getInTouch: "Liên hệ với tôi",
+    speaks: "Làm việc bằng",
+    portraitAlt: (name: string) => `Ảnh chân dung của ${name}`,
+    workHeading: "Dự án nổi bật",
+    allWork: "Tất cả dự án",
+    emptyWork: "Chưa có dự án nào bằng tiếng Việt.",
+    journalHeading: "Từ các bài viết",
+    allJournal: "Tất cả bài viết",
+    emptyJournal: "Chưa có bài viết nào bằng tiếng Việt.",
+    empty: "Chưa có nội dung nào được đăng.",
+  },
+  cards: { present: "nay" },
+  footer: {
+    rights: (year: string, name: string) => `© ${year} ${name}`,
+    elsewhere: "Nơi khác",
+    email: "Email",
+  },
+};
+````
+
+`src/lib/i18n/t.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import type { Locale } from "./locales";
+import { type Dictionary, en } from "./dictionaries/en";
+import { fr } from "./dictionaries/fr";
+import { vi } from "./dictionaries/vi";
+
+const dictionaries: Record<Locale, Dictionary> = { en, fr, vi };
+
+/** The public UI strings for a locale. Never falls back: a missing key is a type error. */
+export function dictionary(locale: Locale): Dictionary {
+  return dictionaries[locale];
+}
+````
+
+- [ ] **Step 4: Run to verify GREEN, and prove the type contract.**
+
+Run: `pnpm vitest run test/i18n; pnpm typecheck; echo EXIT=$?`
+Expected: `2 passed`, `EXIT=0`. Then delete the `cards:` line from `fr.ts` and run `pnpm typecheck`: `ts(2741): Property 'cards' is missing in type …` (and the Vitest key test fails); restore the line.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/i18n test/i18n
+git commit -m "feat(i18n): typed public dictionaries for en, fr and vi"
+```
+
+### Task 5.4: No-flash theme script and its CSP hash
+
+**Files:**
+
+- Create: `src/lib/theme/init-script.ts`
+- Modify: `astro.config.mjs`
+- Test: `test/theme/init-script.test.ts`
+
+**Interfaces:**
+
+- Consumes: Phase 1's `astro.config.mjs` (`security: { checkOrigin: true, csp: true }`, plus Phase 4's `actionBodySizeLimit`).
+- Produces: `THEME_STORAGE_KEY`, `THEME_INIT_SCRIPT` (a self-contained IIFE string) used by `PublicLayout` and the toggle; the CSP `script-src` includes its hash.
+
+- [ ] **Step 1: Write the failing test.**
+
+`test/theme/init-script.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { runInNewContext } from "node:vm";
+import { expect, test } from "vitest";
+import { THEME_INIT_SCRIPT } from "../../src/lib/theme/init-script";
+
+function run(stored: string | null | "throws"): string | undefined {
+  const root: { dataset: { theme?: string } } = { dataset: {} };
+  runInNewContext(THEME_INIT_SCRIPT, {
+    document: { documentElement: root },
+    localStorage: {
+      getItem: () => {
+        if (stored === "throws") throw new Error("blocked");
+        return stored;
+      },
+    },
+  });
+  return root.dataset.theme;
+}
+
+test("the init script applies a saved theme before first paint", () => {
+  expect(run("dark")).toBe("dark");
+  expect(run("light")).toBe("light");
+});
+
+test("the init script falls back to system for nothing, junk or blocked storage", () => {
+  expect(run(null)).toBe("system");
+  expect(run("purple")).toBe("system");
+  expect(run("throws")).toBe("system");
+});
+````
+
+- [ ] **Step 2: Run to verify RED.** `pnpm vitest run test/theme` → `Cannot find module '../../src/lib/theme/init-script'`.
+
+- [ ] **Step 3: Implement the script module.**
+
+`src/lib/theme/init-script.ts`:
+
+<!-- prettier-ignore -->
+````ts
+export const THEME_STORAGE_KEY = "theme";
+export const THEME_INIT_SCRIPT = `(()=>{let t="system";try{t=localStorage.getItem("${THEME_STORAGE_KEY}")??"system"}catch{}document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"})();`;
+````
+
+- [ ] **Step 4: Register its hash in `astro.config.mjs`.** Keep every existing key; add the imports, the `themeHash` constant and replace `csp: true` with the object. (`astro.config.mjs` is a config file, so `node:crypto` is allowed there.)
+
+<!-- prettier-ignore -->
+````js
+import { createHash } from "node:crypto";
+import { THEME_INIT_SCRIPT } from "./src/lib/theme/init-script.ts";
+
+// Astro's csp:true hashes its own scripts but not an `is:inline` script, and
+// Astro.csp.insertScriptHash from a layout had no effect (verified), so the
+// hash of the one theme script is registered here, from the same string.
+const themeHash = `sha256-${createHash("sha256").update(THEME_INIT_SCRIPT).digest("base64")}`;
+
+// inside defineConfig({ ... }):
+//   security: {
+//     checkOrigin: true,
+//     csp: { scriptDirective: { hashes: [themeHash] } },
+//     actionBodySizeLimit: 12 * 1024 * 1024,
+//   },
+````
+
+Keep `actionBodySizeLimit` if Phase 4 added it. Importing a `.ts` file from `astro.config.mjs` works under Node 24 (type stripping; the spike did exactly this).
+
+- [ ] **Step 5: Run to verify GREEN.**
+
+Run: `pnpm vitest run test/theme && pnpm build; echo EXIT=$?`
+Expected: `2 passed`, `EXIT=0`. The header check happens in Task 5.7's e2e once the layout exists.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/lib/theme astro.config.mjs test/theme
+git commit -m "feat(theme): no-flash init script with a CSP hash"
+```
+
+### Task 5.5: Public layout, header, language switcher, theme toggle, footer, missing-translation notice
+
+**Files:**
+
+- Create: `src/lib/routes.ts`, `src/lib/public/owner.ts`, `src/layouts/PublicLayout.astro`, `src/components/public/SiteHeader.astro`, `SiteFooter.astro`, `ThemeToggle.astro`, `LanguageSwitcher.astro`, `MissingTranslation.astro`
+- Test: `test/pages/layout.test.ts`, `test/pages/public-layout.test.ts`
+
+**Interfaces:**
+
+- Consumes: `dictionary` (5.3), `THEME_INIT_SCRIPT` (5.4), tokens (5.2), `Alternate` (Phase 2), `Locale` (Phase 1).
+- Produces (parent "Public UI" contract plus Builder calls): `PublicLayout` props `{ locale, title, description, alternates: Alternate[] | "all" | "none", path: (l, slug?) => string, noindex?, jsonLd?, owner? }` and slot `head`; `LanguageSwitcher` props `{ locale, alternates, path }`; `MissingTranslation` props `{ locale, enPath }` (root has `data-missing-translation`); `routes` (`home work project journal post about resume contact`); `Owner` and `ownerFrom(profile)`.
+
+- [ ] **Step 1: Write the failing tests.**
+
+`test/pages/layout.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { expect, test } from "vitest";
+import LanguageSwitcher from "../../src/components/public/LanguageSwitcher.astro";
+import MissingTranslation from "../../src/components/public/MissingTranslation.astro";
+import { routes } from "../../src/lib/routes";
+
+const path = (l: "en" | "fr" | "vi", slug?: string) =>
+  slug ? `/${l}/blog/${slug}` : routes.home(l);
+
+async function render(
+  component: Parameters<AstroContainer["renderToString"]>[0],
+  props: Record<string, unknown>,
+) {
+  const container = await AstroContainer.create();
+  return container.renderToString(component, { props });
+}
+
+test("the language switcher links only the published translations", async () => {
+  const html = await render(LanguageSwitcher, {
+    locale: "en",
+    alternates: [
+      { locale: "en", slug: "hello" },
+      { locale: "fr", slug: "bonjour" },
+    ],
+    path,
+  });
+  expect(html).toContain('href="/fr/blog/bonjour"');
+  expect(html).not.toContain('href="/vi');
+  expect(html).toContain('aria-current="true"');
+  expect(html).toContain("not available in this language");
+});
+
+test("alternates all links every language and none links no other", async () => {
+  const all = await render(LanguageSwitcher, { locale: "fr", alternates: "all", path });
+  expect(all).toContain('href="/en"');
+  expect(all).toContain('href="/vi"');
+  const none = await render(LanguageSwitcher, { locale: "fr", alternates: "none", path });
+  expect(none).not.toContain("href=");
+});
+
+test("the missing translation notice speaks the page language and links the English page", async () => {
+  const html = await render(MissingTranslation, { locale: "vi", enPath: "/en/about" });
+  expect(html).toContain("Trang này chưa có bản tiếng Việt.");
+  expect(html).toContain('href="/en/about"');
+});
+````
+
+`test/pages/public-layout.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { expect, test } from "vitest";
+import PublicLayout from "../../src/layouts/PublicLayout.astro";
+import type { Locale } from "../../src/lib/i18n/locales";
+import { routes } from "../../src/lib/routes";
+
+async function render(
+  locale: Locale,
+  url: string,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
+  const container = await AstroContainer.create();
+  return container.renderToString(PublicLayout, {
+    props: {
+      locale,
+      title: "T",
+      description: "D",
+      alternates: "all",
+      path: (l: Locale) => routes.home(l),
+      ...extra,
+    },
+    slots: { default: "<p>body</p>" },
+    request: new Request(url),
+  });
+}
+
+test("the layout puts the skip link first, then the header, a labelled main and the footer", async () => {
+  const html = await render("fr", "http://localhost/fr");
+  expect(html).toContain('<html lang="fr"');
+  expect(html).toContain('data-theme="system"');
+  const skip = html.indexOf('href="#main"');
+  expect(skip).toBeGreaterThan(-1);
+  expect(skip).toBeLessThan(html.indexOf("<header"));
+  expect(html).toContain("Aller au contenu principal");
+  expect(html).toContain('id="main"');
+  expect(html.indexOf("<main")).toBeLessThan(html.indexOf("<footer"));
+});
+
+test("the header nav lists Work, Journal, About, Résumé and Contact in the page language", async () => {
+  const html = await render("vi", "http://localhost/vi/blog/bai-viet");
+  for (const href of ["/vi/projects", "/vi/blog", "/vi/about", "/vi/resume", "/vi/contact"]) {
+    expect(html).toContain(`href="${href}"`);
+  }
+  expect(html).toContain("Dự án");
+  expect(html).toContain("Hồ sơ");
+  // Only the current section is marked, and it matches by subtree.
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toMatch(/href="\/vi\/blog"[^>]*aria-current="page"/);
+});
+
+test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element", async () => {
+  const plain = await render("en", "http://localhost/en");
+  expect(plain).not.toContain('name="robots"');
+  expect(plain).not.toContain("ld+json");
+  const html = await render("en", "http://localhost/en", {
+    noindex: true,
+    jsonLd: [{ "@type": "Person", name: "</script><script>alert(1)</script>" }],
+  });
+  expect(html).toContain('content="noindex"');
+  expect(html).toContain("\\u003c/script>");
+  expect(html).not.toContain("</script><script>alert(1)");
+});
+
+test("the theme toggle is hidden until the script runs, so it never appears without working", async () => {
+  const html = await render("en", "http://localhost/en");
+  expect(html).toMatch(/<button[^>]*data-theme-toggle[^>]*hidden/);
+  expect(html).toContain('aria-pressed="false"');
+});
+
+test("pages can add head tags through the head slot", async () => {
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(PublicLayout, {
+    props: {
+      locale: "en",
+      title: "T",
+      description: "D",
+      alternates: "all",
+      path: (l: Locale) => routes.home(l),
+    },
+    slots: { default: "<p>body</p>", head: '<link rel="canonical" href="https://x.test/en">' },
+    request: new Request("http://localhost/en"),
+  });
+  expect(html.indexOf('rel="canonical"')).toBeGreaterThan(html.indexOf("<head"));
+  expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf("</head>"));
+});
+````
+
+- [ ] **Step 2: Run to verify RED.** `pnpm vitest run test/pages/layout.test.ts test/pages/public-layout.test.ts` → `Cannot find module '../../src/components/public/LanguageSwitcher.astro'` (and `PublicLayout.astro`, `routes`).
+
+- [ ] **Step 3: Implement.** Every `<a>` and button is at least 44 px tall (`min-h-11`); focus rings come from `global.css`.
+
+`src/lib/routes.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import type { Locale } from "./i18n/locales";
+
+/** Public URL paths. Every public link is built here so a route rename touches one file. */
+export const routes = {
+  home: (l: Locale) => `/${l}`,
+  work: (l: Locale) => `/${l}/projects`,
+  project: (l: Locale, slug: string) => `/${l}/projects/${slug}`,
+  journal: (l: Locale) => `/${l}/blog`,
+  post: (l: Locale, slug: string) => `/${l}/blog/${slug}`,
+  about: (l: Locale) => `/${l}/about`,
+  resume: (l: Locale) => `/${l}/resume`,
+  contact: (l: Locale) => `/${l}/contact`,
+} as const;
+````
+
+`src/lib/public/owner.ts`:
+
+<!-- prettier-ignore -->
+````ts
+/** What the footer shows about the site owner. Pages that load the profile pass it to PublicLayout. */
+export interface Owner {
+  name: string;
+  email: string | null;
+  links: { label: string; url: string }[];
+}
+
+export function ownerFrom(profile: {
+  email: string | null;
+  links: { label: string; url: string }[];
+  translation: { displayName: string } | null;
+}): Owner | undefined {
+  if (!profile.translation) return undefined;
+  return { name: profile.translation.displayName, email: profile.email, links: profile.links };
+}
+````
+
+`src/components/public/ThemeToggle.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale);
+---
+
+<button
+  type="button"
+  data-theme-toggle
+  hidden
+  aria-pressed="false"
+  class="group inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-medium hover:bg-surface"
+>
+  <span
+    aria-hidden="true"
+    class="inline-block size-3 rounded-full border-2 border-current group-aria-pressed:bg-current"
+  ></span>
+  {t.theme.toggle}
+</button>
+
+<script>
+  import { THEME_STORAGE_KEY } from "../../lib/theme/init-script";
+
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () =>
+    root.dataset.theme === "dark" || (root.dataset.theme !== "light" && media.matches);
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
+  const sync = () => {
+    for (const button of buttons) button.setAttribute("aria-pressed", String(isDark()));
+  };
+
+  for (const button of buttons) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const next = isDark() ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Storage blocked: the choice lasts for this page only.
+      }
+      sync();
+    });
+  }
+  media.addEventListener("change", sync);
+  sync();
+</script>
+````
+
+`src/components/public/LanguageSwitcher.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { Alternate } from "../../lib/server/content/public";
+import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+  /** "all": every language is a link (pages whose chrome exists in all three). A list: only those
+   *  languages are links, to their own slug. "none": no other language is a link. */
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+}
+
+const { locale, alternates, path } = Astro.props;
+const t = dictionary(locale);
+
+function hrefFor(l: Locale): string | null {
+  if (alternates === "all") return path(l);
+  if (alternates === "none") return null;
+  const match = alternates.find((a) => a.locale === l);
+  return match ? path(l, match.slug) : null;
+}
+---
+
+<nav aria-label={t.language.label}>
+  <ul class="flex flex-wrap gap-x-4 gap-y-1">
+    {LOCALES.map((l) => {
+      const href = hrefFor(l);
+      return (
+        <li>
+          {l === locale ? (
+            <span
+              lang={l}
+              aria-current="true"
+              class="inline-flex min-h-11 items-center font-semibold"
+            >
+              {LOCALE_LABELS[l]}
+            </span>
+          ) : href ? (
+            <a
+              href={href}
+              lang={l}
+              hreflang={l}
+              class="inline-flex min-h-11 items-center underline decoration-line-strong underline-offset-4 hover:decoration-accent"
+            >
+              {LOCALE_LABELS[l]}
+            </a>
+          ) : (
+            <span lang={l} class="inline-flex min-h-11 items-center text-muted">
+              {LOCALE_LABELS[l]}
+              <span class="sr-only">, {t.language.unavailable}</span>
+            </span>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+</nav>
+````
+
+`src/components/public/MissingTranslation.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+  /** The same page in English. */
+  enPath: string;
+}
+
+const { locale, enPath } = Astro.props;
+const t = dictionary(locale);
+---
+
+<aside data-missing-translation class="rounded-lg border border-line-strong bg-surface p-5">
+  <p class="font-medium">{t.missing.notice}</p>
+  <p class="mt-2">
+    <a
+      href={enPath}
+      hreflang="en"
+      class="underline underline-offset-4 decoration-accent hover:decoration-2"
+    >
+      {t.missing.readEnglish}
+    </a>
+  </p>
+</aside>
+````
+
+`src/components/public/SiteHeader.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { Alternate } from "../../lib/server/content/public";
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { routes } from "../../lib/routes";
+import LanguageSwitcher from "./LanguageSwitcher.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+
+interface Props {
+  locale: Locale;
+  name: string;
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+}
+
+const { locale, name, alternates, path } = Astro.props;
+const t = dictionary(locale);
+const here = Astro.url.pathname.replace(/\/+$/, "");
+const items = [
+  { href: routes.work(locale), label: t.nav.work },
+  { href: routes.journal(locale), label: t.nav.journal },
+  { href: routes.about(locale), label: t.nav.about },
+  { href: routes.resume(locale), label: t.nav.resume },
+  { href: routes.contact(locale), label: t.nav.contact },
+];
+const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`);
+---
+
+<header class="border-b border-line">
+  <div
+    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8"
+  >
+    <a
+      href={routes.home(locale)}
+      class="inline-flex min-h-11 items-center font-display text-xl font-bold tracking-tight"
+    >
+      {name}
+    </a>
+    <nav aria-label={t.a11y.mainNav} class="order-last w-full sm:order-none sm:w-auto">
+      <ul class="flex flex-wrap gap-x-5 gap-y-0">
+        {items.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              aria-current={isCurrent(item.href) ? "page" : undefined}
+              class="inline-flex min-h-11 items-center underline-offset-8 hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline"
+            >
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+      <ThemeToggle locale={locale} />
+    </div>
+  </div>
+</header>
+````
+
+`src/components/public/SiteFooter.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import type { Owner } from "../../lib/public/owner";
+
+interface Props {
+  locale: Locale;
+  owner?: Owner;
+}
+
+const { locale, owner } = Astro.props;
+const t = dictionary(locale);
+const name = owner?.name ?? t.site.fallbackName;
+---
+
+<footer class="mt-24 border-t border-line">
+  <div
+    class="mx-auto flex max-w-page flex-col gap-6 px-5 py-10 sm:flex-row sm:justify-between sm:px-8"
+  >
+    <p class="text-muted">{t.footer.rights(String(new Date().getFullYear()), name)}</p>
+    {owner && (owner.email || owner.links.length > 0) && (
+      <nav aria-label={t.footer.elsewhere}>
+        <ul class="flex flex-wrap gap-x-5">
+          {owner.email && (
+            <li>
+              <a
+                class="inline-flex min-h-11 items-center underline underline-offset-4"
+                href={`mailto:${owner.email}`}
+              >
+                {t.footer.email}
+              </a>
+            </li>
+          )}
+          {owner.links.map((link) => (
+            <li>
+              <a
+                class="inline-flex min-h-11 items-center underline underline-offset-4"
+                href={link.url}
+                rel="me noopener"
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    )}
+  </div>
+</footer>
+````
+
+`src/layouts/PublicLayout.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import "../styles/global.css";
+import SiteFooter from "../components/public/SiteFooter.astro";
+import SiteHeader from "../components/public/SiteHeader.astro";
+import type { Locale } from "../lib/i18n/locales";
+import { dictionary } from "../lib/i18n/t";
+import type { Owner } from "../lib/public/owner";
+import type { Alternate } from "../lib/server/content/public";
+import { THEME_INIT_SCRIPT } from "../lib/theme/init-script";
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description: string;
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+  noindex?: boolean;
+  jsonLd?: object[];
+  owner?: Owner;
+}
+
+const {
+  locale,
+  title,
+  description,
+  alternates,
+  path,
+  noindex = false,
+  jsonLd = [],
+  owner,
+} = Astro.props;
+const t = dictionary(locale);
+// "<" is escaped so no stored string can close the script element.
+const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c");
+---
+
+<!doctype html>
+<html lang={locale} data-theme="system">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>{title}</title>
+    <meta name="description" content={description}>
+    {noindex && <meta name="robots" content="noindex" />}
+    <slot name="head" />
+    <script is:inline set:html={THEME_INIT_SCRIPT} />
+    {jsonLd.map((data) => (
+      <script type="application/ld+json" is:inline set:html={jsonLdText(data)} />
+    ))}
+  </head>
+  <body class="min-h-dvh">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
+    >
+      {t.a11y.skip}
+    </a>
+    <SiteHeader
+      locale={locale}
+      name={owner?.name ?? t.site.fallbackName}
+      alternates={alternates}
+      path={path}
+    />
+    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-12 sm:px-8 sm:pt-16">
+      <slot />
+    </main>
+    <SiteFooter locale={locale} owner={owner} />
+  </body>
+</html>
+````
+
+Note on the theme toggle script: it is a plain `<script>` in the component, which Astro bundles into one hashed module (verified: header contains its hash). It imports `THEME_STORAGE_KEY` so the key lives in one place.
+
+- [ ] **Step 4: Run to verify GREEN.**
+
+Run: `pnpm format && pnpm vitest run test/pages/layout.test.ts test/pages/public-layout.test.ts && pnpm check; echo EXIT=$?`
+Expected: 3 + 5 tests passed, `EXIT=0`. `pnpm format` may rewrap long class strings; commit what it writes.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/routes.ts src/lib/public src/layouts src/components/public test/pages/layout.test.ts test/pages/public-layout.test.ts
+git commit -m "feat(public): layout, header, language switcher, theme toggle and footer"
+```
+
+### Task 5.6: Home page, list cards and the localized 404
+
+**Files:**
+
+- Create: `src/components/public/ProjectCard.astro`, `src/components/public/PostCard.astro`
+- Modify: `src/pages/[locale]/index.astro` (replaces Phase 1's placeholder), `src/pages/404.astro`
+- Test: `test/pages/home.test.ts`, `test/pages/notfound.test.ts`; Phase 1's `test/pages/placeholder.test.ts` is **deleted** (it asserts the placeholder) and its 404 case moves to `notfound.test.ts`.
+
+**Interfaces:**
+
+- Consumes: `getDb` (`src/lib/server/context.ts`), `getProfile`, `listProjects`, `listPosts` (Phase 2 public queries), `PublicLayout`, `MissingTranslation`, `routes`, `ownerFrom`.
+- Produces: the real `/:locale` page. The page reads only through the Phase 2 queries (which apply `publicWhere`); it never touches tables.
+
+- [ ] **Step 1: Write the failing tests.** The home test mocks the context and the query module (the container does not read `astro:env`).
+
+`test/pages/home.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { beforeEach, expect, test, vi } from "vitest";
+import Home from "../../src/pages/[locale]/index.astro";
+
+const profile = vi.hoisted(() => ({ current: null as unknown }));
+const lists = vi.hoisted(() => ({ projects: [] as unknown[], posts: [] as unknown[] }));
+vi.mock("../../src/lib/server/context", () => ({ getDb: () => ({}) }));
+vi.mock("../../src/lib/server/content/public", () => ({
+  getProfile: async () => profile.current,
+  listProjects: async () => lists.projects,
+  listPosts: async () => lists.posts,
+}));
+
+const ada = {
+  email: "ada@example.test",
+  links: [{ label: "GitHub", url: "https://github.com/ada" }],
+  portraitKey: null,
+  translation: {
+    displayName: "Ada",
+    headline: "Product engineer",
+    intro: "I ship.",
+    bioHtml: "",
+    availability: "Open to work",
+  },
+  locales: ["en", "fr"],
+};
+
+beforeEach(() => {
+  profile.current = ada;
+  lists.projects = [];
+  lists.posts = [];
+});
+
+async function render(locale: string) {
+  const container = await AstroContainer.create();
+  return container.renderToString(Home, {
+    params: { locale },
+    request: new Request(`http://localhost/${locale}`),
+  });
+}
+
+test("home shows the owner, featured work and the latest posts", async () => {
+  lists.projects = [
+    {
+      id: 1,
+      slug: "alpha",
+      title: "Alpha",
+      summary: "S",
+      coverKey: null,
+      role: "Lead",
+      startedOn: "2024-01",
+      endedOn: null,
+      featured: false,
+      date: new Date(),
+      tags: [],
+    },
+    {
+      id: 2,
+      slug: "beta",
+      title: "Beta",
+      summary: "S",
+      coverKey: null,
+      role: null,
+      startedOn: null,
+      endedOn: null,
+      featured: true,
+      date: new Date(),
+      tags: [],
+    },
+  ];
+  lists.posts = [
+    {
+      id: 1,
+      slug: "p",
+      title: "Post",
+      excerpt: "E",
+      coverKey: null,
+      date: new Date("2026-05-01T00:00:00Z"),
+      tags: [],
+    },
+  ];
+  const html = await render("en");
+  expect(html).toContain("<h1");
+  expect(html).toContain("Ada");
+  expect(html).toContain('href="/en/projects/beta"');
+  expect(html).not.toContain('href="/en/projects/alpha"');
+  expect(html).toContain('href="/en/blog/p"');
+  expect(html).toContain("May 1, 2026");
+});
+
+test("home without a translated profile shows the notice, noindex and no English content", async () => {
+  profile.current = { ...ada, translation: null, locales: ["en"] };
+  const html = await render("vi");
+  expect(html).toContain("data-missing-translation");
+  expect(html).toContain('href="/en"');
+  expect(html).toContain('content="noindex"');
+  expect(html).not.toContain("Product engineer");
+});
+````
+
+`test/pages/notfound.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { expect, test } from "vitest";
+import NotFound from "../../src/pages/404.astro";
+
+async function render(headers: Record<string, string>) {
+  const container = await AstroContainer.create();
+  return container.renderToString(NotFound, {
+    request: new Request("http://localhost/nope", { headers }),
+  });
+}
+
+test("the not-found page speaks the visitor's language", async () => {
+  const vi = await render({ "accept-language": "vi-VN,vi;q=0.9" });
+  expect(vi).toContain('<html lang="vi"');
+  expect(vi).toContain("Không tìm thấy trang");
+  expect(await render({ cookie: "locale=fr" })).toContain("Page introuvable");
+  expect(await render({})).toContain("Page not found");
+});
+````
+
+- [ ] **Step 2: Run to verify RED.** `pnpm vitest run test/pages/home.test.ts test/pages/notfound.test.ts` → home fails on the placeholder markup (`expected … to contain "Ada"`), not-found fails on `Page not found` lacking `lang="vi"`.
+
+- [ ] **Step 3: Implement.**
+
+`src/components/public/ProjectCard.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { ProjectCard } from "../../lib/server/content/public";
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { routes } from "../../lib/routes";
+
+interface Props {
+  locale: Locale;
+  project: ProjectCard;
+}
+
+const { locale, project } = Astro.props;
+const t = dictionary(locale);
+const period = [
+  project.startedOn?.slice(0, 4),
+  project.endedOn ? project.endedOn.slice(0, 4) : project.startedOn ? t.cards.present : null,
+]
+  .filter(Boolean)
+  .join(" – ");
+---
+
+<article class="group relative border-t border-line-strong py-6">
+  <h3 class="text-2xl font-semibold">
+    <a
+      href={routes.project(locale, project.slug)}
+      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
+    >
+      {project.title}
+    </a>
+  </h3>
+  {(project.role || period) && (
+    <p class="mt-1 text-muted">{[project.role, period].filter(Boolean).join(" · ")}</p>
+  )}
+  {project.summary && <p class="mt-3 max-w-prose">{project.summary}</p>}
+</article>
+````
+
+`src/components/public/PostCard.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import type { PostCard } from "../../lib/server/content/public";
+import type { Locale } from "../../lib/i18n/locales";
+import { routes } from "../../lib/routes";
+
+interface Props {
+  locale: Locale;
+  post: PostCard;
+}
+
+const { locale, post } = Astro.props;
+const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
+  post.date,
+);
+---
+
+<article class="relative border-t border-line-strong py-6">
+  <p class="text-muted"><time datetime={post.date.toISOString()}>{date}</time></p>
+  <h3 class="mt-1 text-2xl font-semibold">
+    <a
+      href={routes.post(locale, post.slug)}
+      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
+    >
+      {post.title}
+    </a>
+  </h3>
+  {post.excerpt && <p class="mt-3 max-w-prose">{post.excerpt}</p>}
+</article>
+````
+
+`src/pages/[locale]/index.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import MissingTranslation from "../../components/public/MissingTranslation.astro";
+import PostCard from "../../components/public/PostCard.astro";
+import ProjectCard from "../../components/public/ProjectCard.astro";
+import { LOCALE_LABELS, LOCALES, isLocale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { ownerFrom } from "../../lib/public/owner";
+import { routes } from "../../lib/routes";
+import { getDb } from "../../lib/server/context";
+import { getProfile, listPosts, listProjects } from "../../lib/server/content/public";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const t = dictionary(locale);
+const db = getDb();
+const now = new Date();
+const [profile, projects, posts] = await Promise.all([
+  getProfile(db, locale),
+  listProjects(db, { locale, now, limit: 4 }),
+  listPosts(db, { locale, now, limit: 3 }),
+]);
+
+const me = profile.translation;
+const featured = projects.filter((p) => p.featured);
+const shown = (featured.length > 0 ? featured : projects).slice(0, 4);
+const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
+---
+
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={me?.intro || me?.headline || t.site.fallbackName}
+  alternates="all"
+  path={(l) => routes.home(l)}
+  noindex={!me}
+  owner={ownerFrom(profile)}
+>
+  {me ? (
+    <>
+      <section
+        aria-labelledby="intro"
+        class="grid gap-10 pb-16 sm:pb-24 md:grid-cols-[1fr_auto] md:items-end"
+      >
+        <div>
+          <p class="text-muted" data-testid="speaks">
+            {t.home.speaks}{" "}
+            {LOCALES.map((l, i) => (
+              <>
+                {i > 0 && <span aria-hidden="true"> · </span>}
+                <span lang={l}>{LOCALE_LABELS[l]}</span>
+              </>
+            ))}
+          </p>
+          <h1 id="intro" class="text-display mt-4 max-w-[18ch]">
+            {me.displayName}
+          </h1>
+          <p class="text-lede mt-4 max-w-[34ch] font-medium">{me.headline}</p>
+          {me.intro && <p class="mt-6 max-w-prose">{me.intro}</p>}
+          {me.availability && (
+            <p class="mt-6 inline-flex min-h-11 items-center rounded-lg border border-line-strong px-3 font-medium">
+              {me.availability}
+            </p>
+          )}
+          <p class="mt-8 flex flex-wrap gap-4">
+            <a
+              href={routes.work(locale)}
+              class="inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-semibold text-accent-ink hover:brightness-110"
+            >
+              {t.home.seeWork}
+            </a>
+            <a
+              href={routes.contact(locale)}
+              class="inline-flex min-h-12 items-center rounded-lg border-2 border-ink px-6 font-semibold hover:bg-surface"
+            >
+              {t.home.getInTouch}
+            </a>
+          </p>
+        </div>
+        {profile.portraitKey && (
+          <img
+            src={`/media/${profile.portraitKey}`}
+            alt={t.home.portraitAlt(me.displayName)}
+            width="320"
+            height="400"
+            class="aspect-[4/5] w-full max-w-xs rounded-lg object-cover md:w-80"
+          />
+        )}
+      </section>
+
+      <section aria-labelledby="work" class="pb-16 sm:pb-24">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+          <h2 id="work" class="text-title">
+            {t.home.workHeading}
+          </h2>
+          <a
+            href={routes.work(locale)}
+            class="inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            {t.home.allWork}
+          </a>
+        </div>
+        <div class="mt-8" data-testid="home-work">
+          {shown.length > 0 ? (
+            shown.map((project) => <ProjectCard locale={locale} project={project} />)
+          ) : (
+            <p class="text-muted">{t.home.emptyWork}</p>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="journal">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+          <h2 id="journal" class="text-title">
+            {t.home.journalHeading}
+          </h2>
+          <a
+            href={routes.journal(locale)}
+            class="inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            {t.home.allJournal}
+          </a>
+        </div>
+        <div class="mt-8" data-testid="home-journal">
+          {posts.length > 0 ? (
+            posts.map((post) => <PostCard locale={locale} post={post} />)
+          ) : (
+            <p class="text-muted">{t.home.emptyJournal}</p>
+          )}
+        </div>
+      </section>
+    </>
+  ) : (
+    <section aria-labelledby="missing">
+      <h1 id="missing" class="text-title">
+        {t.site.fallbackName}
+      </h1>
+      <div class="mt-6 max-w-prose">
+        {locale === "en" ? (
+          <p class="text-muted">{t.home.empty}</p>
+        ) : (
+          <MissingTranslation locale={locale} enPath={routes.home("en")} />
+        )}
+      </div>
+    </section>
+  )}
+</PublicLayout>
+````
+
+`src/pages/404.astro`:
+
+<!-- prettier-ignore -->
+````astro
+---
+import PublicLayout from "../layouts/PublicLayout.astro";
+import { LOCALE_COOKIE, pickLocale } from "../lib/i18n/locales";
+import { dictionary } from "../lib/i18n/t";
+import { routes } from "../lib/routes";
+
+// An unmatched path has no locale segment: use the saved choice, then Accept-Language, then en.
+const locale = pickLocale(
+  Astro.cookies.get(LOCALE_COOKIE)?.value,
+  Astro.request.headers.get("accept-language"),
+);
+const t = dictionary(locale);
+---
+
+<PublicLayout
+  locale={locale}
+  title={t.notFound.title}
+  description={t.notFound.body}
+  alternates="none"
+  path={(l) => routes.home(l)}
+  noindex
+>
+  <h1 class="text-title">{t.notFound.title}</h1>
+  <p class="mt-4 max-w-prose">{t.notFound.body}</p>
+  <p class="mt-6">
+    <a
+      href={routes.home(locale)}
+      class="inline-flex min-h-11 items-center underline underline-offset-4"
+    >
+      {t.notFound.home}
+    </a>
+  </p>
+</PublicLayout>
+````
+
+- [ ] **Step 4: Run to verify GREEN.**
+
+```bash
+git rm test/pages/placeholder.test.ts
+pnpm format && pnpm check; echo EXIT=$?
+```
+
+Expected: all Vitest files pass (including Phase 1's `endpoints` and `middleware` tests), `EXIT=0`.
+
+- [ ] **Step 5: Look at it.** Run `pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start`, open `/en`, `/fr`, `/vi` with the content from Task 5.1 Step 1. With an empty database `/en` shows the title and "Nothing is published yet."; `/vi` shows the notice and a link to `/en`.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/components/public src/pages test/pages
+git commit -m "feat(public): home page with featured work, latest posts and a localized 404"
+```
+
+### Task 5.7: Playwright flows
+
+**Files:**
+
+- Create: `e2e/public-shell.spec.ts`
+
+**Interfaces:**
+
+- Consumes: the built server from `playwright.config.ts` (iPhone 13 profile, `baseURL`), Phase 2's migrated empty database (home shows the empty state; the spec does not depend on content).
+- Produces: e2e tests `theme toggle persists and no flash`, `the inline theme script is allowed by the content security policy`, `language switcher on home`, `the skip link is the first tab stop and moves focus to main`, `every locale fits 320 px wide and loads fonts from this origin only`.
+
+- [ ] **Step 1: Write the spec.**
+
+`e2e/public-shell.spec.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+interface FirstPaint {
+  theme: string | undefined;
+  scheme: string;
+  background: string;
+}
+type Probed = Window & { __firstPaint?: FirstPaint };
+
+test("theme toggle persists and no flash", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(String(e)));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/en");
+
+  const toggle = page.getByRole("button", { name: "Dark theme" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
+
+  // On the next navigation, record how the very first rendered <body> looks.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const w = window as Probed;
+      if (document.body && !w.__firstPaint) {
+        w.__firstPaint = {
+          theme: document.documentElement.dataset.theme,
+          scheme: getComputedStyle(document.documentElement).colorScheme,
+          background: getComputedStyle(document.body).backgroundColor,
+        };
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/fr");
+  const first = await page.evaluate(() => (window as Probed).__firstPaint);
+  const settled = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(first?.theme).toBe("dark");
+  expect(first?.scheme).toBe("dark");
+  expect(first?.background).toBe(settled);
+  expect(first?.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(problems).toEqual([]);
+});
+
+test("the inline theme script is allowed by the content security policy", async ({ request }) => {
+  const response = await request.get("/en");
+  const csp = response.headers()["content-security-policy"];
+  const html = await response.text();
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  expect(inline.length).toBeGreaterThan(0);
+  for (const body of inline) {
+    const hash = `sha256-${createHash("sha256").update(body).digest("base64")}`;
+    expect(csp, `hash for ${body.slice(0, 30)}`).toContain(hash);
+  }
+});
+
+test("language switcher on home", async ({ page }) => {
+  await page.goto("/en");
+  const nav = page.getByRole("navigation", { name: "Language" });
+  await expect(nav.getByText("English")).toHaveAttribute("aria-current", "true");
+  await nav.getByRole("link", { name: "Français" }).click();
+  await expect(page).toHaveURL(/\/fr$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  const french = page.getByRole("navigation", { name: "Langue" });
+  await expect(french.getByText("Français")).toHaveAttribute("aria-current", "true");
+  await french.getByRole("link", { name: "Tiếng Việt" }).click();
+  await expect(page).toHaveURL(/\/vi$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+});
+
+test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {
+  await page.goto("/fr");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Aller au contenu principal" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+  await expect(page.locator("main")).toBeFocused();
+});
+
+test("every locale fits 320 px wide and loads fonts from this origin only", async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const foreign: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(origin) && !r.url().startsWith("data:")) foreign.push(r.url());
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const locale of ["en", "fr", "vi"]) {
+    await page.goto(`/${locale}`);
+    await page.evaluate(() => document.fonts.ready);
+    const fits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(fits, `${locale} has no horizontal scroll at 320 px`).toBe(true);
+  }
+  await page.goto("/vi");
+  await page.evaluate(() => document.fonts.ready);
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.unicodeRange),
+  );
+  expect(loaded.some((range) => range.includes("U+1EA0-1EF9"))).toBe(true);
+  expect(foreign).toEqual([]);
+});
+````
+
+Notes: on an empty database the page is the empty state, which still has the layout, the language switcher, the toggle and the fonts. The 320 px test therefore proves chrome and fonts; content overflow is checked by the manual steps in Task 5.8 with real content.
+
+- [ ] **Step 2: Run.**
+
+Run: `pnpm e2e:docker` (macOS) or `pnpm e2e` (Linux/CI).
+Expected: Phase 1–4 specs plus the five new ones pass. If `the inline theme script is allowed by the content security policy` fails, the `themeHash` in Task 5.4 does not match the inlined string: the layout must inline exactly `THEME_INIT_SCRIPT`. (RED check: with Task 5.4's `astro.config.mjs` change reverted, this test fails with `hash for (()=>{let t="system"…`; verified in the spike.)
+
+- [ ] **Step 3: Commit.**
+
+```bash
+git add e2e/public-shell.spec.ts
+git commit -m "test(e2e): theme, CSP, language switcher, skip link and 320 px"
+```
+
+### Task 5.8: Presentation checks, finish review, docs and gates
+
+**Files:**
+
+- Modify: `README.md`, `DESIGN.md` (if the finish step changes it)
+
+- [ ] **Step 1: Presentation checks with content loaded** (manual or with the skill's scripts; record findings in the PR body).
+
+```bash
+pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start &
+.agents/skills/impeccable/scripts/impeccable first-viewport http://127.0.0.1:4321/en --thesis "h1" --action "a[href$='/projects']" --viewport 1440x900 --viewport 390x844 --capture .impeccable/review
+.agents/skills/impeccable/scripts/impeccable detect --json src/components src/layouts "src/pages/[locale]/index.astro" src/styles
+```
+
+Then check by hand, for each of `/en`, `/fr`, `/vi`, in light and dark:
+
+1. 320 px wide (devtools): no horizontal scroll; header wraps; nothing clipped. The longest French strings and Vietnamese capitals with stacked diacritics are fully visible.
+2. 200% browser zoom at 1280 px wide (same as 640 CSS px): content reflows, no scroll bars on the page.
+3. Keyboard: Tab order is skip link, brand, five nav links, language links, theme toggle, then content; focus ring visible on each; Enter on the skip link moves focus to the main area.
+4. Contrast: the automated test covers token pairs; spot-check the muted text on the notice and the focus ring in dark mode.
+5. No flash: set dark, hard reload throttled to "Slow 3G"; the page never shows a white frame.
+6. Reduced motion (OS setting on): nothing animates.
+
+Run the skill's finish review and documenter (Task 5.1 Step 6) and apply its fixes in one batch; re-run `pnpm check`.
+
+- [ ] **Step 2: Update `README.md`.** Add under "What works today" (keep Phase 1–4 text):
+
+```markdown
+- `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline, the three languages, featured work and the latest posts, with a language switcher and a light/dark toggle (saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
+- `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
+
+## Design system
+
+Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must include a Vietnamese subset. To change the design, edit `DESIGN.md` first, then the colours and `@import` lines in `src/styles/global.css`; `pnpm test` checks contrast and font coverage. Public UI strings live in `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; a key missing from `fr` or `vi` fails `pnpm typecheck`.
+```
+
+- [ ] **Step 3: Gates.** Read each exit code directly.
+
+```bash
+npx --yes prettier@3 --check README.md; echo PRETTIER=$?
+pnpm check; echo CHECK=$?
+pnpm e2e:docker; echo E2E=$?          # macOS host; on Linux/CI: pnpm e2e
+git status --short
+```
+
+Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0`, and `git status` shows only intended files. No Docker file changed this phase, so `scripts/image-smoke.sh` is not required; run it anyway if `astro.config.mjs` changed (it did): `bash scripts/image-smoke.sh; echo SMOKE=$?` → `image-smoke: OK`.
+
+- [ ] **Step 4: Owner checks (record as pending in the PR body; do not claim them).**
+  - The owner confirmed `PRODUCT.md`, the chosen direction and `DESIGN.md` (decision points 1–3).
+  - The owner reviewed the French and Vietnamese UI strings.
+  - On a phone on the LAN, the home page looks right in both themes and all three languages.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add README.md DESIGN.md
+git commit -m "docs: document the design system and the public shell"
+```
+
+## Self-review
+
+- **Spec coverage.** §9: fresh direction through both skills with owner decisions (5.1), Vietnamese-capable self-hosted type (5.2), light/dark following the system with a saved override applied before first paint (5.4, 5.7), AA contrast (5.2 test), visible focus, keyboard, reduced motion (global.css, 5.5, 5.8), mobile-first at 320 px (5.7, 5.8), correct `lang` and a localized `<title>`/description (5.5, 5.6), typed per-locale dictionaries with a missing-key failure (5.3). §6: five translated nav labels, language switcher that never links a missing translation, missing-content notice with `noindex` (5.5, 5.6). §13: dictionary test, presentation checks (5.8), theme/language e2e (5.7). Not here by design: other pages, canonical/`hreflang`/JSON-LD content and sitemap (Phase 6; the layout provides `noindex`, `jsonLd` and the `head` slot), contact (Phase 7).
+- **Placeholder scan.** The owner-dependent values are explicit defaults with a re-run rule, not blanks. Task 5.1 steps are commands and decision points, not code. Unverified items are listed under Builder calls.
+- **Contract names.** `PublicLayout` props, `LanguageSwitcher { locale, alternates, path }`, `MissingTranslation { locale, enPath }`, `Dictionary`, `dictionary`, `en`/`fr`/`vi` as in the parent; `listProjects`/`listPosts`/`getProfile` called with `{ locale, now, limit }`; `Alternate` imported from `public.ts`.
+
+## Parent plan changes needed
+
+1. **Verified fact 4 and "Public UI" paragraph:** `security.csp: true` does not hash an `is:inline` script in the header and `Astro.csp.insertScriptHash` from a layout had no effect (Astro 7.5.1, built Node server). Use `security.csp: { scriptDirective: { hashes: [hash] } }` computed in `astro.config.mjs` from the shared script string. Replace "CSP hashes it automatically" accordingly. (Fact 4 holds for Astro's own bundled `<script>` tags.)
+2. **`PublicLayout` props:** add optional `owner?: Owner`, and document the named slot `head`.
+3. **`alternates` semantics:** document `Alternate[]` (links only those), `"all"`, `"none"` as in Builder calls.
+4. **Phase 1 `test/pages/placeholder.test.ts`** is deleted by Task 5.6; note it in Phase 1's file map or accept the deletion here.
