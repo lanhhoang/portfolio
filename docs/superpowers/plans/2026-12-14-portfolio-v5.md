@@ -36,7 +36,7 @@ Every phase relies on these; do not rediscover them.
 1. `typescript@~6` is required; TS 7 breaks `@astrojs/check` and `@astrojs/svelte` peers.
 2. pnpm 12 refuses unapproved build scripts: `pnpm-workspace.yaml` needs `allowBuilds: { esbuild: true }` (add others only if install fails naming them). pnpm 12's `minimumReleaseAge` may require a `minimumReleaseAgeExclude` entry for a just-released package; add it there, never lower the age globally.
 3. `astro.config.mjs`: `output: "server"`, `adapter: node({ mode: "standalone" })`, `integrations: [svelte()]`, `security: { checkOrigin: true, csp: true, actionBodySizeLimit: 12 * 1024 * 1024 }` (Astro's default 1 MB action body limit returns 413 on uploads), `vite: { plugins: [tailwindcss()] }`, `env: { schema: {...} }`. `svelte.config.js` uses `vitePreprocess()`. `tsconfig.json` extends `astro/tsconfigs/strict`. `src/styles/global.css` starts with `@import "tailwindcss";`. Build output runs with `PORT=… HOST=… node dist/server/entry.mjs`.
-4. `security.csp: true` emits a `content-security-policy` header with hashes for Astro-processed (hoisted/hydration) scripts and styles, but **not** for `<script is:inline>`, and `Astro.csp.insertScriptHash` from a layout has no effect (headers are already sent). Register the no-flash theme script hash in config: `security.csp: { scriptDirective: { hashes: [themeHash] } }` (Phase 5 Task 5.4).
+4. `security.csp: true` emits a `content-security-policy` header with hashes for Astro-processed (hoisted/hydration) scripts and styles, but **not** for `<script is:inline>`, and `Astro.csp.insertScriptHash` from a layout has no effect (headers are already sent). Register the no-flash theme script hash in config: `security.csp: { scriptDirective: { hashes: [themeHash] } }` (Phase 5 Task 5.4). Phase 7 adds Turnstile statically: `scriptDirective.resources: ["'self'", "https://challenges.cloudflare.com"]` (`resources` replaces the default `'self'`, so list it) and `directives: ["frame-src https://challenges.cloudflare.com"]`.
 5. `checkOrigin: true`: same-origin form POST → 200; foreign `Origin` → 403.
 6. Astro Actions: `defineAction({ accept: "form", handler: async (formData, context) => … })` **without** an `input` schema receives raw `FormData`; returning `{ ok: false, errors, values }` lets the page re-render with preserved input via `Astro.getActionResult(actions.x)`; on success the page does `return Astro.redirect(...)` (302, Post/Redirect/Get). Forms use `method="POST" action={actions.x}`; uploads add `enctype="multipart/form-data"` and arrive as `File`.
 7. Actions run when posted to **any** page path (`?_action=<name>`) and through `POST /_actions/<name>`. Middleware can read the name with `getActionContext(context).action?.name` (`import { getActionContext } from "astro:actions"`).
@@ -212,6 +212,11 @@ export function databaseReady(db: Db): Promise<boolean>; // select from profile;
 export function getDb(): Db; // Phase 2: singleton, `file:${DATA_DIR}/portfolio.db`
 export function getStorage(): Storage; // Phase 2: fsStorage(`${DATA_DIR}/uploads`)
 export function getMailer(): Mailer; // Phase 7: resendMailer when RESEND_API_KEY+MAIL_FROM, else consoleMailer
+export function contactSettings(): {
+  to: string | null;
+  turnstileSiteKey: string | null;
+  turnstileSecret: string | null;
+}; // Phase 7
 export function siteUrl(): URL; // Phase 2
 ```
 
@@ -628,7 +633,7 @@ export function retryDelivery(
 ): Promise<"delivered" | "failed">;
 ```
 
-The message row is inserted as `pending` first; delivery then sets `delivered` + `deliveredAt` or `failed` + `lastError` (error class and message only, max 200 chars, never the body). `to` null → `failed` with "CONTACT_TO is not set". Honeypot field `website`: non-empty → respond as success without saving.
+The message row is inserted as `pending` first; delivery then sets `delivered` + `deliveredAt` or `failed` + `lastError` (error class and message only, max 200 chars, never the body). `to` null → `failed` with "CONTACT_TO is not set". The form posts a hidden `locale` field (the action reads it, not `context.params`). Honeypot field `website`: non-empty → respond as success without saving.
 
 ---
 
