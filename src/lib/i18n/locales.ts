@@ -26,8 +26,9 @@ export function pickLocale(cookie: string | undefined, acceptLanguage: string | 
     if (!isLocale(primary)) continue;
     let q = 1;
     for (const param of params) {
-      const [key, value = ""] = param.trim().split("=");
-      if (key === "q") q = Q_VALUE.test(value) ? Number(value) : 0;
+      const [key = "", raw = ""] = param.split("=");
+      const value = raw.trim();
+      if (key.trim().toLowerCase() === "q") q = Q_VALUE.test(value) ? Number(value) : 0;
     }
     if (q > 0) ranked.push({ locale: primary, q, index });
   }

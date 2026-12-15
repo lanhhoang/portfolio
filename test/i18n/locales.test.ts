@@ -49,6 +49,11 @@ describe("pickLocale", () => {
     expect(pickLocale(undefined, ";;, ,vi")).toBe("vi");
   });
 
+  test("the q parameter name is case-insensitive and may have spaces", () => {
+    expect(pickLocale(undefined, "fr;Q=0.5, vi;q=0.6")).toBe("vi");
+    expect(pickLocale(undefined, "fr;q = 0.5, vi;q=0.6")).toBe("vi");
+  });
+
   test("falls back to en without a supported language", () => {
     expect(pickLocale(undefined, null)).toBe("en");
     expect(pickLocale(undefined, "")).toBe("en");
