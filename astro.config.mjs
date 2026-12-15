@@ -19,6 +19,8 @@ export default defineConfig({
         access: "secret",
         default: "http://localhost:4321",
       }),
+      ADMIN_EMAIL: envField.string({ context: "server", access: "secret", optional: true }),
+      ADMIN_PASSWORD_HASH: envField.string({ context: "server", access: "secret", optional: true }),
     },
   },
 });
