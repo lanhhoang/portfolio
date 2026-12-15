@@ -203,8 +203,13 @@ Public UI strings live in typed per-locale dictionaries (`en` is the source of t
 
 ### Docker
 
-- `Dockerfile` (multi-stage, Node 24 slim, pnpm via corepack) produces the standalone Node server.
-- `compose.yaml`: `app` service with a bind/volume for `DATA_DIR` (SQLite + uploads); dev profile with source mount and `astro dev`; test profile running Vitest and Playwright (official Playwright image).
+Follows the owner's existing pattern (`~/Developer/french/alf`, `~/Developer/video-downloaders/yourtube`):
+
+- `Dockerfile`: three stages (`base` pins pnpm via corepack from `packageManager`, `build` runs `pnpm build`, `runtime` has prod deps + built output only), `node:24-*-slim`, runs as uid/gid 65532, `pnpm_config_verify_deps_before_run=false`, `CMD ["pnpm", "start"]`.
+- `compose.yaml`: single `app` service, `build: .` + `image: portfolio:latest`, `user: "${APP_UID:-65532}:${APP_GID:-65532}"`, `/data` from a fixed-name volume `portfolio-data` or `HOST_DATA_DIR` bind, healthcheck via `node -e fetch(.../healthz)`, `restart: unless-stopped`, header comment documenting setup, health, backup.
+- Dev runs on the host (`pnpm dev`); there is no dev compose profile.
+- `scripts/image-smoke.sh`: builds the image, boots it on a random port with a throwaway `/data` volume, checks `/healthz` 200, `/data` writable, uid 65532, migrations applied, a public page and `/admin/login` respond, then cleans up.
+- `scripts/e2e-docker.sh` (`pnpm e2e:docker`): runs the Playwright suite inside `mcr.microsoft.com/playwright:v<lockfile version>-noble`, Linux `node_modules` in named volumes, for the macOS host where Playwright has no Chromium. On Linux and CI, `pnpm e2e` runs directly.
 - Migrations run on container start (`drizzle-kit migrate` or the Drizzle runtime migrator) before the server listens.
 - `/healthz` returns 200 after a trivial DB query.
 
@@ -212,7 +217,19 @@ Public UI strings live in typed per-locale dictionaries (`en` is the source of t
 
 - `docker compose up -d` on the box; port bound to the LAN interface; plain HTTP is acceptable on LAN (cookie `Secure` flag follows the request protocol).
 - Config via `.env` (never committed): `DATA_DIR`, `SITE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `SESSION_SECRET` (if needed), `RESEND_API_KEY`, `CONTACT_TO`, optional `TURNSTILE_*`.
-- Deploy by building on the box from Git (or pulling an image the owner builds); builder picks the simpler path and documents it in `docs/operations.md`.
+- Deploy is manual, as in the owner's other apps: on the box, `git pull && docker compose up -d --build`, then `docker compose ps` shows healthy. No CD pipeline, registry, self-hosted runner, or inbound access from GitHub. Documented in `README.md` and the `compose.yaml` header.
+
+### CI (GitHub Actions)
+
+One workflow, `.github/workflows/quality.yml`, mirroring `alf`:
+
+- Triggers: push and PR to `master`, `workflow_dispatch`; `permissions: contents: read`; `concurrency` cancels superseded runs; `timeout-minutes: 20`; every action pinned by commit SHA with a version comment.
+- Job `quality`: checkout, `pnpm/action-setup`, `setup-node` with `node-version-file: .nvmrc` and pnpm cache, `pnpm install --frozen-lockfile`, `pnpm check`, then Playwright Chromium (browser cache keyed on runner image + Playwright version from the lockfile), `pnpm e2e`, upload `test-results` on failure.
+- Job `audit`: `pnpm audit --prod --audit-level high` (fix via `overrides` in `pnpm-workspace.yaml`, or a dated `audit.ignore` entry).
+- Job `image`: `bash scripts/image-smoke.sh`.
+- `.github/dependabot.yml`: weekly, grouped updates for `github-actions` and `npm`.
+- Root scripts: `format`, `format:check`, `lint`, `typecheck` (`astro check`), `test`, `check` (= format:check → lint → typecheck → test), `e2e`, `e2e:docker`, `build`, `start`.
+- Workers phase adds a job that builds with the Cloudflare adapter and runs the D1 tests via `wrangler`; deploying to Workers is decided in that phase.
 
 ### Backups (LAN phase)
 
@@ -247,7 +264,7 @@ Nightly host cron: `sqlite3 .backup` to a snapshot + copy of `uploads/` to a sec
 - upload validation
 - every public UI string key exists in all three locales
 
-**Playwright smoke** (in Docker, against the built Node server):
+**Playwright smoke** (against the built Node server; `pnpm e2e` on Linux/CI, `pnpm e2e:docker` on the macOS host; phone viewport):
 
 1. Owner logs in, creates an English post, adds a French translation, publishes both; both appear under their locales, and the French page is absent under `/vi`.
 2. Visitor submits contact form; owner sees it in the inbox.
@@ -260,13 +277,13 @@ Nightly host cron: `sqlite3 .backup` to a snapshot + copy of `uploads/` to a sec
 - All public and admin flows working on the LAN box from phone and desktop.
 - English profile, experience, skills, résumé PDF, at least one project and one post loaded.
 - Public UI strings complete in en/fr/vi; authored fr/vi content may come later.
-- Vitest + Playwright smoke green in Docker; Biome clean.
+- `Quality` workflow green on `master` (check, e2e, audit, image smoke).
 - Contact email delivery verified from the box.
 - Backup + restore exercised once.
 
 ## 15. Suggested Phase Order (for writing-plans)
 
-1. Scaffold: Astro + Svelte + Tailwind + Biome + Vitest + Playwright + Docker/compose, `/healthz`.
+1. Scaffold: Astro + Svelte + Tailwind + Biome + Vitest + Playwright, Dockerfile/compose, `image-smoke.sh`, `e2e-docker.sh`, `quality.yml`, Dependabot, `/healthz`.
 2. Data layer: Drizzle schema, migrations, adapter interfaces, published predicate, slug + markdown pipelines.
 3. Admin auth: password, sessions, throttling, middleware, CSRF/headers.
 4. Admin CMS: profile, experience, skills, projects, posts, tags, résumé, uploads, preview, scheduling.
