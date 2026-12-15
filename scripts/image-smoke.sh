@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Build the image, boot it on a random port with a throwaway /data volume, and
+# check /healthz answers 200, /data is writable, the container runs as uid
+# 65532, pnpm did not try to install anything at start, / redirects to a
+# locale, a locale page renders and an unknown locale is a 404. Then clean up.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+image="${1:-portfolio:smoke}"
+keep_image="${1:+yes}"
+name="portfolio-smoke-$$"
+data_volume="portfolio-smoke-data-$$"
+
+cleanup() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm -f "$data_volume" >/dev/null 2>&1 || true
+  # Drop the default throwaway tag; keep an image the caller named.
+  [ -n "$keep_image" ] || docker image rm -f "$image" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+fail() {
+  echo "image-smoke: $1" >&2
+  docker logs "$name" >&2 || true
+  exit 1
+}
+
+docker build -t "$image" .
+
+docker run -d --name "$name" \
+  -p 127.0.0.1::4321 \
+  -v "$data_volume":/data \
+  "$image" >/dev/null
+
+port=""
+status() {
+  curl -s --max-time 5 -o /dev/null -w '%{http_code}' "${@:2}" "http://127.0.0.1:$port$1" || true
+}
+
+port="$(docker port "$name" 4321/tcp | head -1 | sed 's/.*://')" \
+  || fail "container exited before its port could be read"
+healthy=""
+for _ in $(seq 1 30); do
+  if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || true)" != "true" ]; then
+    fail "container exited before /healthz answered"
+  fi
+  if [ "$(status /healthz)" = "200" ]; then
+    healthy=yes
+    break
+  fi
+  sleep 2
+done
+[ -n "$healthy" ] || fail "/healthz did not return 200 within 60 s"
+
+docker exec "$name" touch /data/.smoke || fail "/data is not writable"
+
+uid="$(docker exec "$name" id -u)"
+[ "$uid" = 65532 ] || fail "container runs as uid $uid, expected 65532"
+
+if grep -q 'install that runs before scripts failed' <<<"$(docker logs "$name" 2>&1)"; then
+  fail "pnpm tried to install at start"
+fi
+
+location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' \
+  -H 'Accept-Language: fr-FR,fr;q=0.9' "http://127.0.0.1:$port/")"
+[ "$location" = "http://127.0.0.1:$port/fr" ] || fail "/ redirected to '$location', expected /fr"
+[ "$(status /en)" = 200 ] || fail "/en did not return 200"
+[ "$(status /zz)" = 404 ] || fail "/zz did not return 404"
+
+# `image ls` reports the unpacked size; `image inspect` reports the compressed
+# size under Docker Desktop's containerd image store.
+size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
+
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404)"

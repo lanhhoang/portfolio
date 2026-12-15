@@ -1,0 +1,60 @@
+# Portfolio v5 on the home Linux box (LAN only).
+#
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID)
+# Run:     docker compose up -d --build
+# Deploy:  git pull && docker compose up -d --build
+# Health:  docker compose ps   (STATUS shows healthy / unhealthy)
+#
+# Data:    /data holds portfolio.db and uploads/. By default it is the named
+#          volume portfolio-data; set HOST_DATA_DIR in .env to bind a host
+#          folder instead.
+# Backup:  stop the app, copy /data out, start it again, e.g.
+#            docker compose stop
+#            docker run --rm -v portfolio-data:/data -v "$PWD:/out" alpine cp -a /data /out/portfolio-data-backup
+#            docker compose start
+#
+# One process per portfolio.db: never run `pnpm start` on the host, or a
+# second container, against the same data folder while this one is up.
+#
+# The image runs as uid/gid 65532. Docker Desktop on macOS maps bind-mount
+# ownership, so the default works. On a Linux host with HOST_DATA_DIR set,
+# also set APP_UID and APP_GID (`id -u`, `id -g`) in .env so the container can
+# write the host-owned folder. Leave them unset with the named volume: it is
+# created owned by 65532.
+services:
+  app:
+    build: .
+    image: portfolio:latest
+    container_name: portfolio
+    user: "${APP_UID:-65532}:${APP_GID:-65532}"
+    environment:
+      # Path inside the container; the host folder is the volume below.
+      DATA_DIR: /data
+      SITE_URL: ${SITE_URL:-http://localhost:4321}
+      HOST: 0.0.0.0
+      PORT: "4321"
+    ports:
+      # Set PORT_BIND to the box's LAN address (e.g. 192.168.1.20:4321) to
+      # keep it off other interfaces.
+      - "${PORT_BIND:-4321}:4321"
+    volumes:
+      - ${HOST_DATA_DIR:-portfolio-data}:/data
+    healthcheck:
+      # The image has no curl; node is already there.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4321/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  # Fixed name, so the commands above address this exact volume.
+  portfolio-data:
+    name: portfolio-data

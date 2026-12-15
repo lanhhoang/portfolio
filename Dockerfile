@@ -1,0 +1,38 @@
+# Three stages: `base` pins pnpm, `build` runs `astro build` with every dev
+# tool, `runtime` ships only prod deps plus the built server, run as a
+# non-root user.
+
+FROM node:24-trixie-slim AS base
+# Install pnpm (version from `packageManager`) into the image now, in a
+# world-readable place. Otherwise corepack downloads it on first use, which
+# the non-root runtime user can't do offline or without a writable home.
+ENV COREPACK_HOME=/opt/corepack COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /app
+# --chmod: pnpm 12 writes pnpm-lock.yaml as 0600 on the host, and `pnpm start`
+# reads it as the non-root user.
+COPY --chmod=644 package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack install
+
+# Full install and `astro build`; only dist/ leaves this stage.
+FROM base AS build
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+# What `pnpm start` needs, and nothing else.
+FROM base AS runtime
+RUN pnpm install --frozen-lockfile --prod && rm -rf /root/.cache /root/.local/share/pnpm
+COPY --from=build /app/dist dist
+# uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
+RUN groupadd --system --gid 65532 app \
+ && useradd --system --uid 65532 --gid app --home-dir /app --shell /usr/sbin/nologin app \
+ && mkdir -p /data && chown app:app /data
+USER app
+# pnpm 12 runs an install before every script when it thinks node_modules is
+# stale. The non-root user can't write node_modules, and the runtime must
+# never install, so turn the check off.
+ENV pnpm_config_verify_deps_before_run=false
+ENV NODE_ENV=production DATA_DIR=/data PORT=4321 HOST=0.0.0.0
+EXPOSE 4321
+CMD ["pnpm", "start"]
