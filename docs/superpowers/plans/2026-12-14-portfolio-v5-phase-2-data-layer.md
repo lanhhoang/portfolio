@@ -18,7 +18,7 @@
 
 **Branch:** `YYYYMMDD-v5-data-layer` (`date +%Y%m%d` at creation), from `master` after Phase 1 (`-v5-scaffold`) merges. One phase, one PR.
 
-**Depends on (Phase 1, by contract name):** `src/lib/i18n/locales.ts` (`LOCALES`, `Locale`); `astro.config.mjs` `env.schema` with `DATA_DIR` (default `"./data"`) and `SITE_URL` (default `"http://localhost:4321"`); `biome.json` with the `noNodejsModules`/`noProcessGlobal` override on `src/**` minus `src/lib/server/node/**` and `drizzle` in its ignore list; `vitest.config.ts` (`getViteConfig`, `test/**/*.test.ts`); `src/pages/healthz.ts` (static 200); `playwright.config.ts` with a `webServer` that runs the built server; `Dockerfile` (`base`/`build`/`runtime`, uid 65532, `CMD ["pnpm", "start"]`); `scripts/image-smoke.sh`; `package.json` scripts from the parent's Scripts contract with `start` = `node dist/server/entry.mjs`.
+**Depends on (Phase 1, by contract name):** `src/lib/i18n/locales.ts` (`LOCALES`, `Locale`); `astro.config.mjs` `env.schema` with `DATA_DIR` (default `"./data"`) and `SITE_URL` (default `"http://localhost:4321"`); `biome.json` with the `noNodejsModules`/`noProcessGlobal` override on `src/**` minus `src/lib/server/node/**` and `drizzle` in its ignore list; `vitest.config.ts` (`getViteConfig`, `test/**/*.test.ts`); `src/pages/healthz.ts` (static 200); `playwright.config.ts` with a `webServer` that runs the built server; `Dockerfile` (`base`/`build`/`runtime`, uid 65532, `ENTRYPOINT ["tini", "--"]`, `CMD ["node", "dist/server/entry.mjs"]`); `scripts/image-smoke.sh`; `package.json` scripts from the parent's Scripts contract with `start` = `node dist/server/entry.mjs`.
 
 ## Checked (spike, 2026-12-14)
 
@@ -34,7 +34,7 @@ Every code block in Tasks 2.1–2.7 was run in a throwaway copy of the spike app
 8. **Gotcha:** drizzle's `exists(sql\`select …\`)`renders`exists select …`without parentheses (SQLite syntax error). The tag filter writes`sql\`exists (select …)\`` directly.
 9. `astro check` reports `'test' does not exist in type 'UserConfig'` on `vitest.config.ts` unless the file starts with `/// <reference types="vitest/config" />`. Phase 1 must already pass `pnpm check`; if its config lacks the reference, add it in Task 2.1.
 10. `pnpm install` of these dependencies under pnpm 12 needs no new `allowBuilds` entry (libsql ships prebuilt binaries as optional dependencies).
-11. Docker: the `runtime` stage with prod dependencies plus `drizzle/` and `scripts/migrate.mjs` boots as uid 65532 on an empty volume, `pnpm start` logs `migrate: /data/portfolio.db is up to date`, creates `/data/uploads`, `/healthz` returns 200, `__drizzle_migrations` holds 1 row.
+11. Docker: the `runtime` stage with prod dependencies plus `drizzle/` and `scripts/migrate.mjs` boots as uid 65532 on an empty volume, the container's command logs `migrate: /data/portfolio.db is up to date`, creates `/data/uploads`, `/healthz` returns 200, `__drizzle_migrations` holds 1 row.
 12. Without migrations (`createDb(":memory:")`, or an unwritable `DATA_DIR`) `databaseReady` is false and `/healthz` returns 503.
 
 ## Global Constraints
@@ -1185,10 +1185,18 @@ Phase 1's e2e health test asserts 200; if it also asserts a body or content type
 - [ ] **Step 8: Ship migrations in the image.** In `Dockerfile`'s `runtime` stage, after the line that copies `dist` from the `build` stage, add:
 
 ```dockerfile
-# Applied by `pnpm start` (scripts/migrate.mjs) before the server listens.
+# Applied by the image CMD (scripts/migrate.mjs) before the server listens.
 COPY drizzle drizzle
 COPY scripts/migrate.mjs scripts/migrate.mjs
 ```
+
+Replace the Phase 1 `CMD` line with the migrate-then-serve command. `exec` makes node tini's direct child, so `docker stop`'s SIGTERM reaches it (exit 143):
+
+```dockerfile
+CMD ["sh", "-c", "node scripts/migrate.mjs && exec node dist/server/entry.mjs"]
+```
+
+The `package.json` `start` script stays `node scripts/migrate.mjs && node dist/server/entry.mjs`; the image does not use it because pnpm's watchdog would SIGKILL the process group.
 
 Confirm `.dockerignore` excludes neither `drizzle` nor `scripts`. In `scripts/image-smoke.sh`, after the `/data` writable check, add:
 
@@ -1203,7 +1211,7 @@ expected="$(grep -c '"tag"' drizzle/meta/_journal.json)"
 [ "$applied" = "$expected" ] || fail "applied $applied migrations, expected $expected"
 ```
 
-and add `migrations $applied/$expected` to the final `image-smoke: OK (…)` line.
+and add `migrations $applied/$expected` to the final `image-smoke: OK (…, stop 143)` line (Phase 1 asserts `docker stop` exits 143; keep that check).
 
 - [ ] **Step 9: Verify.**
 
