@@ -5,4 +5,5 @@ export default defineConfig({
   schema: "./src/lib/server/db/schema.ts",
   out: "./drizzle",
   casing: "snake_case",
+  migrations: { prefix: "timestamp" },
 });
