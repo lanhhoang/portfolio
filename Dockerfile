@@ -20,8 +20,13 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-# What `pnpm start` needs, and nothing else.
+# Prod deps plus the built server, and nothing else.
 FROM base AS runtime
+# tini as PID 1 forwards `docker stop`'s SIGTERM to node; node as PID 1 would
+# ignore it (no handler) and get SIGKILLed after the stop timeout.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tini \
+ && rm -rf /var/lib/apt/lists/*
 RUN pnpm install --frozen-lockfile --prod && rm -rf /root/.cache /root/.local/share/pnpm
 COPY --from=build /app/dist dist
 # uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
@@ -35,4 +40,7 @@ USER app
 ENV pnpm_config_verify_deps_before_run=false
 ENV NODE_ENV=production DATA_DIR=/data PORT=4321 HOST=0.0.0.0
 EXPOSE 4321
-CMD ["pnpm", "start"]
+# Same command as `pnpm start`, run directly: pnpm 12 wraps scripts in a
+# watchdog that SIGKILLs the process group, so node never shuts down cleanly.
+ENTRYPOINT ["tini", "--"]
+CMD ["node", "dist/server/entry.mjs"]

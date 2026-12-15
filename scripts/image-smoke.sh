@@ -2,7 +2,8 @@
 # Build the image, boot it on a random port with a throwaway /data volume, and
 # check /healthz answers 200, /data is writable, the container runs as uid
 # 65532, pnpm did not try to install anything at start, / redirects to a
-# locale, a locale page renders and an unknown locale is a 404. Then clean up.
+# locale, a locale page renders, an unknown locale is a 404 and `docker stop`
+# ends the server with SIGTERM. Then clean up.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -68,8 +69,14 @@ location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' \
 [ "$(status /en)" = 200 ] || fail "/en did not return 200"
 [ "$(status /zz)" = 404 ] || fail "/zz did not return 404"
 
+# `docker stop` sends SIGTERM; the server must end on it (143), not be
+# SIGKILLed after the timeout or by a wrapper (137).
+docker stop -t 10 "$name" >/dev/null
+exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
+[ "$exit_code" = 143 ] || fail "docker stop ended the server with $exit_code, expected 143 (SIGTERM)"
+
 # `image ls` reports the unpacked size; `image inspect` reports the compressed
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, / -> /fr, /en 200, /zz 404, stop 143)"
