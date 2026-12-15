@@ -35,7 +35,7 @@ Every phase relies on these; do not rediscover them.
 
 1. `typescript@~6` is required; TS 7 breaks `@astrojs/check` and `@astrojs/svelte` peers.
 2. pnpm 12 refuses unapproved build scripts: `pnpm-workspace.yaml` needs `allowBuilds: { esbuild: true }` (add others only if install fails naming them). pnpm 12's `minimumReleaseAge` may require a `minimumReleaseAgeExclude` entry for a just-released package; add it there, never lower the age globally.
-3. `astro.config.mjs`: `output: "server"`, `adapter: node({ mode: "standalone" })`, `integrations: [svelte()]`, `security: { checkOrigin: true, csp: true }`, `vite: { plugins: [tailwindcss()] }`, `env: { schema: {...} }`. `svelte.config.js` uses `vitePreprocess()`. `tsconfig.json` extends `astro/tsconfigs/strict`. `src/styles/global.css` starts with `@import "tailwindcss";`. Build output runs with `PORT=… HOST=… node dist/server/entry.mjs`.
+3. `astro.config.mjs`: `output: "server"`, `adapter: node({ mode: "standalone" })`, `integrations: [svelte()]`, `security: { checkOrigin: true, csp: true, actionBodySizeLimit: 12 * 1024 * 1024 }` (Astro's default 1 MB action body limit returns 413 on uploads), `vite: { plugins: [tailwindcss()] }`, `env: { schema: {...} }`. `svelte.config.js` uses `vitePreprocess()`. `tsconfig.json` extends `astro/tsconfigs/strict`. `src/styles/global.css` starts with `@import "tailwindcss";`. Build output runs with `PORT=… HOST=… node dist/server/entry.mjs`.
 4. `security.csp: true` emits a `content-security-policy` header with SHA-256 hashes for every inline and hydration script and style Astro renders, including `<script is:inline>`. No manual hash list.
 5. `checkOrigin: true`: same-origin form POST → 200; foreign `Origin` → 403.
 6. Astro Actions: `defineAction({ accept: "form", handler: async (formData, context) => … })` **without** an `input` schema receives raw `FormData`; returning `{ ok: false, errors, values }` lets the page re-render with preserved input via `Astro.getActionResult(actions.x)`; on success the page does `return Astro.redirect(...)` (302, Post/Redirect/Get). Forms use `method="POST" action={actions.x}`; uploads add `enctype="multipart/form-data"` and arrive as `File`.
@@ -545,8 +545,9 @@ export const server = {
       remove,
     },
     posts: { create, save, saveTranslation, removeTranslation, remove },
-    media: { upload }, // returns { key } for islands
-    markdown: { preview }, // returns { html } for MarkdownEditor
+    media: { upload }, // returns { ok: true, data: { key } }
+    markdown: { preview }, // returns { html }; BAD_REQUEST over 200 000 chars
+    // every admin form action is wrapped by adminForm (src/actions/admin/_form.ts), which calls requireAdmin
     messages: { setReadState, retry, remove }, // Phase 7
   },
   contact: { send }, // Phase 7
@@ -558,6 +559,8 @@ Every form action returns `FormResult`. Action names follow the tree (`admin.pos
 ### Admin routes and islands (Phase 4)
 
 Record edit pages take `?locale=en|fr|vi` (default `en`) and show locale tabs as links with each locale's display state (`missing | draft | scheduled | published`). Translation forms carry `intent` buttons (`draft`, `publish`, `schedule`, `unpublish`) and a `scheduledAt` hidden UTC ISO field filled by `ScheduleInput`; without JS the visible `datetime-local` input is labeled UTC and parsed as UTC.
+
+Preview route `type` is singular: `/admin/preview/project|post/:id/:locale`. The tag picker is plain checkboxes. Shared admin files: `src/lib/server/media.ts`, `src/lib/admin/{form-state,ui}.ts`, `src/components/admin/*` (Phase 4 Task 4.1).
 
 Islands (Svelte 5 runes, `client:visible` or `client:load`):
 
