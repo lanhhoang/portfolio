@@ -1,0 +1,78 @@
+---
+import { actions } from "astro:actions";
+import FormMessage from "../../../components/admin/FormMessage.astro";
+import MoveButtons from "../../../components/admin/MoveButtons.astro";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import StatusBadge from "../../../components/admin/StatusBadge.astro";
+import TextField from "../../../components/admin/TextField.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { afterSave, createdId, formErrors, wasOk } from "../../../lib/admin/form-state";
+import { primaryClass } from "../../../lib/admin/ui";
+import type { Locale } from "../../../lib/i18n/locales";
+import { listAdminExperience } from "../../../lib/server/content/admin/experience";
+import { getDb } from "../../../lib/server/context";
+
+const create = Astro.getActionResult(actions.admin.experience.create);
+const move = Astro.getActionResult(actions.admin.experience.move);
+const id = createdId(create);
+if (id !== null) return Astro.redirect(`/admin/experience/${id}`);
+if (wasOk(move)) return Astro.redirect(afterSave(Astro.url));
+const createFailed = formErrors(create);
+const moveFailed = formErrors(move);
+const rows = await listAdminExperience(getDb());
+const locales: Locale[] = ["en", "fr", "vi"];
+---
+
+<AdminLayout title="Experience">
+  <PageHeader title="Experience" />
+  <FormMessage error={moveFailed?.errors.form} />
+  {rows.length === 0 && <p class="mb-4 text-neutral-600">No experience yet.</p>}
+  <ul class="mb-8 grid gap-3">
+    {rows.map((row) => (
+      <li class="flex flex-wrap items-center gap-3 rounded border border-neutral-300 p-3">
+        <a href={`/admin/experience/${row.id}`} class="font-semibold underline underline-offset-4">
+          {row.role ?? "(no English role)"} · {row.organization}
+        </a>
+        <span class="text-sm text-neutral-600">
+          {row.startedOn} – {row.endedOn ?? "present"}
+        </span>
+        <span class="flex gap-1">
+          {locales.map((l) => (
+            <span data-locale={l}>
+              {l.toUpperCase()} <StatusBadge status={row.statuses[l]} />
+            </span>
+          ))}
+        </span>
+        <span class="ml-auto">
+          <MoveButtons action={actions.admin.experience.move} id={row.id} name={row.organization} />
+        </span>
+      </li>
+    ))}
+  </ul>
+  <h2 class="mb-3 text-xl font-semibold">Add experience</h2>
+  <form method="POST" action={actions.admin.experience.create} class="grid max-w-xl gap-4">
+    <FormMessage error={createFailed?.errors.form} />
+    <TextField
+      name="organization"
+      label="Organization"
+      value={createFailed?.values.organization}
+      error={createFailed?.errors.organization}
+      required
+    />
+    <TextField
+      name="role"
+      label="Role (English)"
+      value={createFailed?.values.role}
+      error={createFailed?.errors.role}
+      required
+    />
+    <TextField
+      name="startedOn"
+      label="Started (YYYY-MM)"
+      value={createFailed?.values.startedOn}
+      error={createFailed?.errors.startedOn}
+      required
+    />
+    <div><button type="submit" class={primaryClass}>Add experience</button></div>
+  </form>
+</AdminLayout>

@@ -1,0 +1,122 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../../components/admin/FormMessage.astro";
+import LocaleTabs from "../../../components/admin/LocaleTabs.astro";
+import MarkdownEditor from "../../../components/admin/MarkdownEditor.svelte";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import TextField from "../../../components/admin/TextField.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { actionUrl, afterSave, formErrors, wasOk } from "../../../lib/admin/form-state";
+import { primaryClass } from "../../../lib/admin/ui";
+import { isLocale } from "../../../lib/i18n/locales";
+import { getAdminExperience } from "../../../lib/server/content/admin/experience";
+import { getDb } from "../../../lib/server/context";
+
+const id = Number(Astro.params.id);
+const wanted = Astro.url.searchParams.get("locale");
+const locale = isLocale(wanted) ? wanted : "en";
+const save = Astro.getActionResult(actions.admin.experience.save);
+const saveTranslation = Astro.getActionResult(actions.admin.experience.saveTranslation);
+const remove = Astro.getActionResult(actions.admin.experience.remove);
+if (wasOk(remove)) return Astro.redirect("/admin/experience");
+if (wasOk(save) || wasOk(saveTranslation)) return Astro.redirect(afterSave(Astro.url));
+
+const row = Number.isInteger(id) ? await getAdminExperience(getDb(), id) : null;
+if (!row) return new Response(null, { status: 404 });
+const saveFailed = formErrors(save);
+const translationFailed = formErrors(saveTranslation);
+const removeFailed = formErrors(remove);
+const saved = Astro.url.searchParams.get("saved") === "1";
+const current = row.translations.find((t) => t.locale === locale) ?? null;
+const sv = saveFailed?.values;
+const val = (name: string, stored: string | null) => sv?.[name] ?? stored ?? "";
+const tv = translationFailed?.values;
+---
+
+<AdminLayout title={row.organization}>
+  <PageHeader title={row.organization} back={{ href: "/admin/experience", label: "Experience" }} />
+  <FormMessage error={removeFailed?.errors.form} saved={saved} />
+  <div class="grid gap-8">
+    <section aria-labelledby="shared-heading">
+      <h2 id="shared-heading" class="mb-4 text-xl font-semibold">Details</h2>
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.experience.save, { locale })}
+        class="grid gap-4"
+      >
+        <input type="hidden" name="id" value={row.id}>
+        <FormMessage error={saveFailed?.errors.form} />
+        <TextField
+          name="organization"
+          label="Organization"
+          value={val("organization", row.organization)}
+          error={saveFailed?.errors.organization}
+          required
+        />
+        <TextField
+          name="organizationUrl"
+          type="url"
+          label="Organization URL"
+          value={val("organizationUrl", row.organizationUrl)}
+          error={saveFailed?.errors.organizationUrl}
+        />
+        <TextField
+          name="location"
+          label="Location"
+          value={val("location", row.location)}
+          error={saveFailed?.errors.location}
+        />
+        <TextField
+          name="startedOn"
+          label="Started (YYYY-MM)"
+          value={val("startedOn", row.startedOn)}
+          error={saveFailed?.errors.startedOn}
+          required
+        />
+        <TextField
+          name="endedOn"
+          label="Ended (blank if current)"
+          value={val("endedOn", row.endedOn)}
+          error={saveFailed?.errors.endedOn}
+        />
+        <div><button type="submit" class={primaryClass}>Save details</button></div>
+      </form>
+    </section>
+    <section class="grid gap-4" aria-labelledby="text-heading">
+      <h2 id="text-heading" class="text-xl font-semibold">Role and summary</h2>
+      <LocaleTabs path={`/admin/experience/${row.id}`} current={locale} statuses={row.statuses} />
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.experience.saveTranslation, { locale })}
+        class="grid gap-4"
+      >
+        <input type="hidden" name="id" value={row.id}>
+        <input type="hidden" name="locale" value={locale}>
+        <FormMessage error={translationFailed?.errors.form} />
+        <TextField
+          name="role"
+          label="Role"
+          value={tv?.role ?? current?.role ?? ""}
+          error={translationFailed?.errors.role}
+          required
+        />
+        <MarkdownEditor
+          client:load
+          name="summaryMd"
+          label="Summary (Markdown)"
+          value={tv?.summaryMd ?? current?.summaryMd ?? ""}
+        />
+        <div>
+          <button type="submit" class={primaryClass}>Save {locale.toUpperCase()} text</button>
+        </div>
+      </form>
+    </section>
+    <DeleteConfirm
+      action={actions.admin.experience.remove}
+      label="Delete experience"
+      warning="This deletes the entry and every translation."
+      fields={{ id: row.id }}
+    />
+  </div>
+</AdminLayout>
