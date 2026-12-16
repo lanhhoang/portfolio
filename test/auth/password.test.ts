@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   hashPassword,
+  isPasswordHash,
   PASSWORD_ITERATIONS,
   verifyPassword,
 } from "../../src/lib/server/auth/password";
@@ -36,7 +37,9 @@ test("malformed stored hashes never verify", async () => {
     `pbkdf2_sha256:1000:${salt}:!!!`,
   ]) {
     expect(await verifyPassword("pw", stored), stored).toBe(false);
+    expect(isPasswordHash(stored), stored).toBe(false);
   }
+  expect(isPasswordHash(good)).toBe(true);
 });
 
 test("surrounding whitespace in the stored hash is ignored", async () => {

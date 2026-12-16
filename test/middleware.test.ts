@@ -1,18 +1,31 @@
 import type { APIContext, MiddlewareNext } from "astro";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
+import { validateSession } from "../src/lib/server/auth/session";
 import { onRequest } from "../src/middleware";
+
+vi.mock("../src/lib/server/context", () => ({ getDb: () => ({}) }));
+vi.mock("../src/lib/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/lib/server/auth/session")>()),
+  validateSession: vi.fn(),
+}));
+const lookup = vi.mocked(validateSession);
+beforeEach(() => {
+  lookup.mockReset();
+});
 
 interface FakeOptions {
   locale?: string;
   method?: string;
   path?: string;
   routePattern?: string;
+  token?: string;
 }
 function context({
   locale,
   method = "GET",
   path = "/",
   routePattern = "/",
+  token,
 }: FakeOptions = {}): APIContext {
   const url = new URL(path, "http://localhost:4321");
   return {
@@ -21,7 +34,11 @@ function context({
     url,
     request: new Request(url, { method }),
     routePattern,
-    cookies: { get: () => undefined, set: () => {}, delete: () => {} },
+    cookies: {
+      get: () => (token === undefined ? undefined : { value: token }),
+      set: vi.fn(),
+      delete: vi.fn(),
+    },
     redirect: (location: string, status = 302) =>
       new Response(null, { status, headers: { location } }),
   } as unknown as APIContext;
@@ -139,4 +156,40 @@ test("anonymous admin requests never reach the page or the action", async () => 
   expect(rpc.status).toBe(401);
   expect(await rpc.json()).toMatchObject({ type: "AstroActionError", code: "UNAUTHORIZED" });
   expect(reached).toBe(0);
+});
+
+test("responses that carry the session cookie or an action are never cached", async () => {
+  lookup.mockResolvedValue(null);
+  const withCookie = (await onRequest(
+    context({ path: "/healthz", routePattern: "/healthz", token: "stale" }),
+    ok,
+  )) as Response;
+  expect(withCookie.headers.get("cache-control")).toBe("no-store");
+  const rpc = (await onRequest(
+    context({
+      path: "/_actions/contact.send",
+      method: "POST",
+      routePattern: "/_actions/[...path]",
+    }),
+    ok,
+  )) as Response;
+  expect(rpc.headers.get("cache-control")).toBe("no-store");
+});
+
+test("a failed session lookup keeps public pages up but not admin pages", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    lookup.mockRejectedValue(new Error("database is locked"));
+    const ctx = context({ path: "/healthz", routePattern: "/healthz", token: "t" });
+    const page = (await onRequest(ctx, ok)) as Response;
+    expect(page.status).toBe(200);
+    expect(ctx.locals.adminSessionId).toBeNull();
+    // The cookie may still be valid, so it is kept for the next request.
+    expect(ctx.cookies.delete).not.toHaveBeenCalled();
+    await expect(
+      onRequest(context({ path: "/admin", routePattern: "/admin", token: "t" }), ok),
+    ).rejects.toThrow("database is locked");
+  } finally {
+    log.mockRestore();
+  }
 });

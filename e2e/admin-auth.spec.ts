@@ -159,6 +159,33 @@ test("signing out deletes the session and logout by GET is refused", async ({ pa
   await expect(page).toHaveURL(/\/admin\/login/);
 });
 
+test("logout without a session still reaches the endpoint", async ({ request }) => {
+  const get = await request.get("/admin/logout", { maxRedirects: 0 });
+  expect(get.status()).toBe(405);
+  const post = await request.post("/admin/logout", {
+    headers: { "sec-fetch-site": "same-origin" },
+    maxRedirects: 0,
+  });
+  expect(post.status()).toBe(303);
+  expect(post.headers().location).toBe("/admin/login");
+});
+
+test("signing in again while signed in replaces the old session", async ({ page }) => {
+  await login(page);
+  const [before] = await sql("select id from admin_sessions");
+  const again = await page.request.post("/admin/login?_action=auth.login", {
+    form: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, next: "" },
+    headers: { "sec-fetch-site": "same-origin" },
+    maxRedirects: 0,
+  });
+  expect(again.status()).toBeLessThan(400);
+  const rows = await sql("select id from admin_sessions");
+  expect(rows).toHaveLength(1);
+  expect(rows[0].id).not.toBe(before.id);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
 test("a cross-site admin action is rejected before it reaches the guard", async ({ request }) => {
   const response = await request.post("/en?_action=admin.ping", {
     form: { x: "1" },

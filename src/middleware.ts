@@ -15,7 +15,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** Adds the security headers; copies the response first if its headers are immutable. */
-function secure(response: Response, pathname: string): Response {
+function secure(response: Response, noStore: boolean): Response {
   let out = response;
   try {
     out.headers.set("X-Content-Type-Options", SECURITY_HEADERS["X-Content-Type-Options"]);
@@ -23,7 +23,7 @@ function secure(response: Response, pathname: string): Response {
     out = new Response(response.body, response);
   }
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
-  if (isAdminPath(pathname)) out.headers.set("Cache-Control", "no-store");
+  if (noStore) out.headers.set("Cache-Control", "no-store");
   return out;
 }
 
@@ -54,14 +54,36 @@ function isAdminPath(pathname: string): boolean {
 export const onRequest = defineMiddleware(async (context, next) => {
   const param = context.params.locale;
   if (param !== undefined && !isLocale(param)) {
-    return secure(new Response(null, { status: 404 }), context.url.pathname);
+    return secure(new Response(null, { status: 404 }), isAdminPath(context.url.pathname));
   }
   context.locals.locale = param ?? null;
 
+  const actionContext = getActionContext(context);
   const token = context.cookies.get(SESSION_COOKIE)?.value;
-  const session = token ? await validateSession(getDb(), token, new Date()) : null;
+  // Admin paths, any action, and anything sent with or setting the session cookie stay out of caches.
+  const noStore =
+    isAdminPath(context.url.pathname) || token !== undefined || !!actionContext.action;
+  const guard = (hasSession: boolean) =>
+    adminGuardDecision({
+      pathname: context.url.pathname,
+      actionName: actionContext.action?.name,
+      hasSession,
+    });
+
+  let session: Awaited<ReturnType<typeof validateSession>> = null;
+  let lookupFailed = false;
+  if (token) {
+    try {
+      session = await validateSession(getDb(), token, new Date());
+    } catch (error) {
+      // Public pages still render for a visitor holding the cookie; admin requests fail loudly.
+      if (guard(false) !== "allow") throw error;
+      console.error("Session lookup failed; continuing signed out.", error);
+      lookupFailed = true;
+    }
+  }
   context.locals.adminSessionId = session?.id ?? null;
-  if (token && !session) context.cookies.delete(SESSION_COOKIE, { path: "/" });
+  if (token && !session && !lookupFailed) context.cookies.delete(SESSION_COOKIE, { path: "/" });
   if (token && session?.renewedUntil) {
     context.cookies.set(
       SESSION_COOKIE,
@@ -70,23 +92,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     );
   }
 
-  const actionContext = getActionContext(context);
-  const decision = adminGuardDecision({
-    pathname: context.url.pathname,
-    actionName: actionContext.action?.name,
-    hasSession: session !== null,
-  });
+  const decision = guard(session !== null);
   if (decision === "redirect-login") {
     const back = context.url.pathname + context.url.search;
-    return secure(
-      context.redirect(`${LOGIN_PATH}?next=${encodeURIComponent(back)}`, 303),
-      context.url.pathname,
-    );
+    return secure(context.redirect(`${LOGIN_PATH}?next=${encodeURIComponent(back)}`, 303), noStore);
   }
   if (decision === "unauthorized") {
     return secure(
       unauthorized(actionContext.action?.calledFrom === "rpc", actionContext.serializeActionResult),
-      context.url.pathname,
+      noStore,
     );
   }
 
@@ -97,5 +111,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
       `${LOCALE_COOKIE}=${param}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax`,
     );
   }
-  return secure(response, context.url.pathname);
+  return secure(response, noStore);
 });

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   attemptLogin,
   DUMMY_HASH,
@@ -114,4 +114,30 @@ test("parallel guesses from one address cannot get past the failure limit", asyn
   expect(outcomes.filter((o) => !o.ok && o.error === LOGIN_FAILED)).toHaveLength(5);
   expect(outcomes.filter((o) => o.ok)).toHaveLength(0);
   expect(await db.select().from(loginAttempts)).toHaveLength(5);
+});
+
+test("signing in again replaces the session the browser already had", async () => {
+  const first = await attemptLogin(deps, input("owner@example.com", PASSWORD));
+  if (!first.ok) throw new Error("first login failed");
+  const second = await attemptLogin(deps, {
+    ...input("owner@example.com", PASSWORD),
+    previousToken: first.token,
+  });
+  expect(second.ok).toBe(true);
+  expect(await validateSession(db, first.token, T0)).toBeNull();
+  expect(await db.select().from(adminSessions)).toHaveLength(1);
+});
+
+test("a malformed password hash is logged and treated as unset", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const outcome = await attemptLogin(
+      { ...deps, adminPasswordHash: "pbkdf2_sha256$100000$salt$hash" },
+      input("owner@example.com", PASSWORD),
+    );
+    expect(outcome).toEqual({ ok: false, error: LOGIN_FAILED });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("ADMIN_PASSWORD_HASH is malformed"));
+  } finally {
+    log.mockRestore();
+  }
 });

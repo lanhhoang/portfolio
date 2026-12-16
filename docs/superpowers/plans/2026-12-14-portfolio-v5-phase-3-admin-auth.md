@@ -2149,3 +2149,14 @@ No push, PR or merge without the owner. PR title `YYYY.MM.DD - Portfolio v5 Admi
 3. **Actions tree:** add `ping` under `admin` (`admin: { ping, … }`): the guard's canary, `requireAdmin` then `{ ok: true }`. Phase 4 keeps it.
 4. **Directory layout:** add `src/lib/server/auth/login.ts` (`attemptLogin`, `safeNext`, `DUMMY_HASH`, error strings), `e2e/fixtures.ts` is already listed; `src/pages/admin/{index,login}.astro` and `logout.ts` belong to Phase 3 (the table says `src/pages/admin/**` is "3, 4": fine).
 5. **Middleware row (Locale guard, locale cookie, admin guard, security headers):** security headers are exactly `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, plus `Cache-Control: no-store` on `/admin/**`.
+
+## Post-review fixes
+
+These changes followed the final review. The code blocks above show the code as it was first built; the repository is the source of truth.
+
+- **Re-login:** `attemptLogin` takes an optional `previousToken` (the action passes the current `portfolio_session` cookie) and deletes that session once the new one is created.
+- **Malformed `ADMIN_PASSWORD_HASH`:** `password.ts` exports `isPasswordHash`. `attemptLogin` logs a malformed hash and treats it as unset, so the dummy hash still runs and timing does not reveal the email.
+- **`no-store`:** besides `/admin/**`, it is set on any action request and on any request that carries the session cookie (which covers renewal and deletion).
+- **Session lookup failure:** if the database throws while validating the cookie, a request the guard would allow anyway renders signed out (the cookie is kept and the error logged). A guarded request rethrows.
+- **Logout:** `/admin/logout` is outside the page guard, alongside `/admin/login`. It handles a missing session itself, so anonymous `GET` gets 405 and `POST` gets 303 to `/admin/login`.
+- **`admin:hash` prompt:** one raw-mode reader serves both prompts and is always closed in `finally`. Pasted lines answer the prompts in order, `CRLF` counts as one Enter, and escape sequences (arrow keys and similar) are ignored.

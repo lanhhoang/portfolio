@@ -31,7 +31,11 @@ export const login = defineAction({
         adminEmail: ADMIN_EMAIL,
         adminPasswordHash: ADMIN_PASSWORD_HASH,
       },
-      { ...parsed.data, ipHash: await hashIp(context.clientAddress) },
+      {
+        ...parsed.data,
+        ipHash: await hashIp(context.clientAddress),
+        previousToken: context.cookies.get(SESSION_COOKIE)?.value,
+      },
     );
     if (!outcome.ok)
       return {

@@ -8,12 +8,14 @@ test("admin guard covers admin pages and admin actions on any path", () => {
   const signedIn = (pathname: string, actionName?: string) =>
     adminGuardDecision({ pathname, actionName, hasSession: true });
 
-  for (const path of ["/admin", "/admin/", "/admin/posts", "/admin/posts/3", "/admin/logout"]) {
+  for (const path of ["/admin", "/admin/", "/admin/posts", "/admin/posts/3"]) {
     expect(anon(path), path).toBe("redirect-login");
     expect(signedIn(path), path).toBe("allow");
   }
   expect(anon("/admin/login")).toBe("allow");
   expect(anon("/admin/login/")).toBe("allow");
+  // Logout handles a missing session itself, so GET still gets its 405.
+  expect(anon("/admin/logout")).toBe("allow");
   expect(anon("/administrator")).toBe("allow");
   expect(anon("/en/admin")).toBe("allow");
 

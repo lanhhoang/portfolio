@@ -1,6 +1,6 @@
 import type { Db } from "../db/client";
-import { verifyPassword } from "./password";
-import { createSession } from "./session";
+import { isPasswordHash, verifyPassword } from "./password";
+import { createSession, deleteSession } from "./session";
 import { claimLoginAttempt, clearLoginFailures } from "./throttle";
 
 export const LOGIN_FAILED = "Email or password is incorrect.";
@@ -21,13 +21,18 @@ export type LoginOutcome =
 
 export async function attemptLogin(
   deps: LoginDeps,
-  input: { email: string; password: string; ipHash: string },
+  input: { email: string; password: string; ipHash: string; previousToken?: string },
 ): Promise<LoginOutcome> {
   const { db, now } = deps;
   // The attempt row is written before hashing; a wrong password simply leaves it as the failure.
   if (!(await claimLoginAttempt(db, input.ipHash, now))) return { ok: false, error: LOGIN_BLOCKED };
   const adminEmail = deps.adminEmail?.trim().toLowerCase();
-  const stored = deps.adminPasswordHash?.trim();
+  let stored = deps.adminPasswordHash?.trim();
+  if (stored && !isPasswordHash(stored)) {
+    // Treated as unset, so the dummy hash still runs and timing does not reveal the email.
+    console.error("ADMIN_PASSWORD_HASH is malformed; generate a new one with `pnpm admin:hash`.");
+    stored = undefined;
+  }
   const emailMatches =
     Boolean(adminEmail && stored) && input.email.trim().toLowerCase() === adminEmail;
   const passwordMatches = await verifyPassword(
@@ -36,6 +41,8 @@ export async function attemptLogin(
   );
   if (!emailMatches || !passwordMatches) return { ok: false, error: LOGIN_FAILED };
   await clearLoginFailures(db, input.ipHash);
+  // Signing in again while signed in replaces the old session instead of leaving it alive.
+  if (input.previousToken) await deleteSession(db, input.previousToken);
   const session = await createSession(db, now);
   return { ok: true, ...session };
 }

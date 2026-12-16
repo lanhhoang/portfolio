@@ -32,13 +32,18 @@ export async function hashPassword(
   return `${PREFIX}:${iterations}:${toBase64Url(salt)}:${toBase64Url(hash)}`;
 }
 
-/** Constant-time compare; false for any malformed stored value. */
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+interface ParsedHash {
+  iterations: number;
+  salt: Uint8Array;
+  expected: Uint8Array;
+}
+
+function parseHash(stored: string): ParsedHash | null {
   const parts = stored.trim().split(":");
-  if (parts.length !== 4 || parts[0] !== PREFIX) return false;
+  if (parts.length !== 4 || parts[0] !== PREFIX) return null;
   const iterations = Number(parts[1]);
   if (!Number.isInteger(iterations) || iterations < 1 || iterations > PASSWORD_ITERATIONS) {
-    return false;
+    return null;
   }
   let salt: Uint8Array;
   let expected: Uint8Array;
@@ -46,8 +51,20 @@ export async function verifyPassword(password: string, stored: string): Promise<
     salt = fromBase64Url(parts[2]);
     expected = fromBase64Url(parts[3]);
   } catch {
-    return false;
+    return null;
   }
-  if (salt.length === 0 || expected.length !== HASH_BITS / 8) return false;
-  return timingSafeEqual(await derive(password, salt, iterations), expected);
+  if (salt.length === 0 || expected.length !== HASH_BITS / 8) return null;
+  return { iterations, salt, expected };
+}
+
+/** True when `stored` is a hash this module can verify against. */
+export function isPasswordHash(stored: string): boolean {
+  return parseHash(stored) !== null;
+}
+
+/** Constant-time compare; false for any malformed stored value. */
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parsed = parseHash(stored);
+  if (!parsed) return false;
+  return timingSafeEqual(await derive(password, parsed.salt, parsed.iterations), parsed.expected);
 }
