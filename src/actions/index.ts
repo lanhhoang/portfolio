@@ -2,6 +2,7 @@ import { defineAction } from "astro:actions";
 import { requireAdmin } from "../lib/server/auth/guard";
 import { markdown } from "./admin/markdown";
 import { media } from "./admin/media";
+import { profile } from "./admin/profile";
 import { login } from "./auth";
 
 /** Smallest guarded action. Keep it as the guard's canary. */
@@ -15,5 +16,5 @@ const ping = defineAction({
 
 export const server = {
   auth: { login },
-  admin: { ping, media, markdown },
+  admin: { ping, media, markdown, profile },
 };

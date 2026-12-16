@@ -1,0 +1,146 @@
+---
+import { actions } from "astro:actions";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import ImageField from "../../components/admin/ImageField.astro";
+import LocaleTabs from "../../components/admin/LocaleTabs.astro";
+import MarkdownEditor from "../../components/admin/MarkdownEditor.svelte";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import TextArea from "../../components/admin/TextArea.astro";
+import TextField from "../../components/admin/TextField.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { actionUrl, afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { inputClass, primaryClass } from "../../lib/admin/ui";
+import { isLocale } from "../../lib/i18n/locales";
+import { getAdminProfile, MAX_LINKS } from "../../lib/server/content/admin/profile";
+import { getDb } from "../../lib/server/context";
+
+const wanted = Astro.url.searchParams.get("locale");
+const locale = isLocale(wanted) ? wanted : "en";
+const saveShared = Astro.getActionResult(actions.admin.profile.save);
+const saveTranslation = Astro.getActionResult(actions.admin.profile.saveTranslation);
+if (wasOk(saveShared) || wasOk(saveTranslation)) return Astro.redirect(afterSave(Astro.url));
+
+const profile = await getAdminProfile(getDb());
+const sharedFailed = formErrors(saveShared);
+const translationFailed = formErrors(saveTranslation);
+const saved = Astro.url.searchParams.get("saved") === "1";
+const current = profile.translations.find((t) => t.locale === locale) ?? null;
+const tv = translationFailed?.values;
+const text = (name: "displayName" | "headline" | "intro" | "availability" | "bioMd") =>
+  tv?.[name] ?? current?.[name] ?? "";
+
+// Link rows: after a failed save show what was submitted (kept as JSON in values.links).
+let rows = profile.links;
+if (sharedFailed?.values.links) {
+  try {
+    rows = JSON.parse(sharedFailed.values.links);
+  } catch {}
+}
+const blanks = Math.max(0, Math.min(MAX_LINKS, rows.length + 1) - rows.length);
+const linkRows = [...rows, ...Array.from({ length: blanks }, () => ({ label: "", url: "" }))];
+---
+
+<AdminLayout title="Profile">
+  <PageHeader title="Profile" />
+  <FormMessage saved={saved} />
+  <div class="grid gap-8">
+    <section class="grid gap-4" aria-labelledby="text-heading">
+      <h2 id="text-heading" class="text-xl font-semibold">Text</h2>
+      <LocaleTabs path="/admin/profile" current={locale} statuses={profile.statuses} />
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.profile.saveTranslation, { locale })}
+        class="grid gap-4"
+      >
+        <input type="hidden" name="locale" value={locale}>
+        <FormMessage error={translationFailed?.errors.form} />
+        <TextField
+          name="displayName"
+          label="Display name"
+          value={text("displayName")}
+          error={translationFailed?.errors.displayName}
+          required
+        />
+        <TextField
+          name="headline"
+          label="Headline"
+          value={text("headline")}
+          error={translationFailed?.errors.headline}
+          required
+        />
+        <TextArea
+          name="intro"
+          label="Short intro"
+          value={text("intro")}
+          error={translationFailed?.errors.intro}
+          rows={3}
+        />
+        <TextField
+          name="availability"
+          label="Availability label"
+          value={text("availability")}
+          error={translationFailed?.errors.availability}
+        />
+        <MarkdownEditor
+          client:load
+          name="bioMd"
+          label="Biography (Markdown)"
+          value={text("bioMd")}
+        />
+        <div>
+          <button type="submit" class={primaryClass}>Save {locale.toUpperCase()} text</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="shared-heading">
+      <h2 id="shared-heading" class="mb-4 text-xl font-semibold">Email, links and portrait</h2>
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.profile.save, { locale })}
+        enctype="multipart/form-data"
+        class="grid gap-4"
+      >
+        <FormMessage error={sharedFailed?.errors.form} />
+        <TextField
+          name="email"
+          type="email"
+          label="Public email"
+          value={sharedFailed?.values.email ?? profile.email}
+          error={sharedFailed?.errors.email}
+        />
+        <fieldset class="grid gap-2">
+          <legend class="font-medium">Links</legend>
+          {linkRows.map((row, i) => (
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="grid gap-1">
+                Label {i + 1}
+                <input name="linkLabel" value={row.label} class={inputClass}>
+              </label>
+              <label class="grid gap-1">
+                URL {i + 1}
+                <input name="linkUrl" type="url" value={row.url} class={inputClass}>
+              </label>
+            </div>
+          ))}
+          <p class="text-sm text-neutral-600">
+            Blank rows are ignored. Save to get another blank row (up to {MAX_LINKS}).
+          </p>
+          {sharedFailed?.errors.links && (
+            <p class="text-sm text-red-700">{sharedFailed.errors.links}</p>
+          )}
+        </fieldset>
+        <ImageField
+          name="portrait"
+          label="Portrait"
+          currentKey={profile.portraitKey}
+          error={sharedFailed?.errors.portrait}
+          removeName="removePortrait"
+        />
+        <div>
+          <button type="submit" class={primaryClass}>Save email, links and portrait</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</AdminLayout>
