@@ -4,6 +4,7 @@ import { experience } from "./admin/experience";
 import { markdown } from "./admin/markdown";
 import { media } from "./admin/media";
 import { profile } from "./admin/profile";
+import { resume } from "./admin/resume";
 import { skills } from "./admin/skills";
 import { login } from "./auth";
 
@@ -18,5 +19,5 @@ const ping = defineAction({
 
 export const server = {
   auth: { login },
-  admin: { ping, media, markdown, profile, experience, skills },
+  admin: { ping, media, markdown, profile, experience, skills, resume },
 };
