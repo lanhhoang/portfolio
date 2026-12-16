@@ -1,6 +1,6 @@
 # Portfolio v5 on the home Linux box (LAN only).
 #
-# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID)
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -31,6 +31,9 @@ services:
       # Path inside the container; the host folder is the volume below.
       DATA_DIR: /data
       SITE_URL: ${SITE_URL:-http://localhost:4321}
+      # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
       HOST: 0.0.0.0
       PORT: "4321"
     ports:

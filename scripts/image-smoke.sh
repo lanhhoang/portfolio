@@ -76,6 +76,10 @@ location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' \
 [ "$location" = "http://127.0.0.1:$port/fr" ] || fail "/ redirected to '$location', expected /fr"
 [ "$(status /en)" = 200 ] || fail "/en did not return 200"
 [ "$(status /zz)" = 404 ] || fail "/zz did not return 404"
+[ "$(status /admin/login)" = 200 ] || fail "/admin/login did not return 200"
+admin_location="$(curl -s --max-time 5 -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:$port/admin")"
+[ "$admin_location" = "http://127.0.0.1:$port/admin/login?next=%2Fadmin" ] \
+  || fail "/admin redirected to '$admin_location', expected the login page"
 
 # `docker stop` sends SIGTERM; the server must end on it (143), not be
 # SIGKILLed after the timeout or by a wrapper (137).
@@ -87,4 +91,4 @@ exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143, /admin/login 200, /admin -> login)"

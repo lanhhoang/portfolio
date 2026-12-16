@@ -1,10 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
+import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH } from "./e2e/fixtures";
 
 const PORT = 4399;
 
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
+  // One worker: the auth specs share one database and one client address (throttling is per address).
+  workers: 1,
   // Phone viewport and touch on Chromium: Playwright has no WebKit build for every host OS.
   use: {
     ...devices["iPhone 13"],
@@ -21,6 +24,8 @@ export default defineConfig({
       HOST: "127.0.0.1",
       DATA_DIR: "tmp/e2e-data",
       SITE_URL: `http://127.0.0.1:${PORT}`,
+      ADMIN_EMAIL,
+      ADMIN_PASSWORD_HASH,
     },
   },
 });

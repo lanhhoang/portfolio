@@ -480,6 +480,12 @@ export function recordLoginFailure(
   ipHash: string,
   now: Date,
 ): Promise<void>;
+/** Login path: inserts the attempt before the password check (no parallel-guess race); false + row removed when past the limit. */
+export function claimLoginAttempt(
+  db: Db,
+  ipHash: string,
+  now: Date,
+): Promise<boolean>;
 export function clearLoginFailures(db: Db, ipHash: string): Promise<void>;
 
 // guard.ts
