@@ -14,9 +14,9 @@
 
 **Phase index:** `docs/superpowers/plans/2026-12-14-portfolio-v5-phases.md`
 
-**Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts this phase implements (Actions tree, Admin routes and islands, Uploads, Publishing, Forms). The parent wins on conflict; edit both in one commit. Differences are listed under "Parent plan changes needed".
+**Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts this phase implements (Actions tree, Admin routes and islands, Uploads, Publishing, Forms). The parent wins on conflict; edit both in one commit. Differences are listed under "Parent plan changes".
 
-**Branch:** `YYYYMMDD-v5-admin-cms` (`date +%Y%m%d` at creation), from `master` after Phase 3 (`-v5-admin-auth`) merges. One phase, one PR.
+**Branch:** `$(date +%Y%m%d)-portfolio-v5-phase-4-admin-cms`, from `master` after Phase 3 (`-portfolio-v5-phase-3-admin-auth`) merges. One phase, one PR.
 
 **Depends on (earlier phases, by contract name):**
 
@@ -26,7 +26,7 @@
 
 ## Global Constraints
 
-- Every phase starts from `master` after the previous phase merged, on branch `$(date +%Y%m%d)-v5-<phase-slug>`. Reverify paths against `master` before starting; earlier phases may have drifted from this plan.
+- Every phase starts from `master` after the previous phase merged, on branch `$(date +%Y%m%d)-portfolio-v5-phase-<n>-<slug>`. Reverify paths against `master` before starting; earlier phases may have drifted from this plan.
 - **Portability rule (spec §3).** Files under `src/` use only Web-standard APIs (`fetch`, `Request`/`Response`, `crypto.subtle`, `crypto.getRandomValues`, `URL`, `TextEncoder`, `File`/`Blob`). Node built-ins (`node:fs`, `node:path`, `process`, `Buffer`) are allowed only in `src/lib/server/node/**`, `scripts/**`, `test/**`, `e2e/**` and config files. Biome enforces this with `noNodejsModules` + `noProcessGlobal` on `src/**` minus `src/lib/server/node/**`.
 - **No `db.transaction`.** D1 has no interactive transactions. Multi-statement writes that must be atomic use `db.batch([...])`.
 - **No silent English fallback** under `/fr` or `/vi` (spec §6). Every public query takes an explicit `locale`.
@@ -66,6 +66,7 @@ Phase 4 additions:
 | `src/lib/admin/form-state.ts`, `ui.ts`                                                                                                                                   | Page-side helpers: result → errors/redirect, action URLs, class names                                                                                                                     | 4.1  |
 | `src/components/admin/{TextField,TextArea,Select,FormMessage,StatusBadge,LocaleTabs,DeleteConfirm,MoveButtons,PageHeader,TagPicker,NewRecordForm,PublishableList}.astro` | Shared form and list components                                                                                                                                                           | 4.1  |
 | `src/actions/admin/_form.ts`, `media.ts`, `markdown.ts`, `src/actions/index.ts`, `src/pages/media/[key].ts`, `astro.config.mjs`                                          | `adminForm` helper, `media.upload`, `markdown.preview`, `/media/<key>`, action body limit                                                                                                 | 4.1  |
+| `src/middleware.ts`, `test/middleware.test.ts`                                                                                                                           | `/media` reads skip the session lookup so signed-in requests keep the immutable cache headers                                                                                             | 4.1  |
 | `src/components/admin/{MarkdownEditor,ScheduleInput,ImagePreview}.svelte`, `ImageField.astro`, `PublishableForm.astro`                                                   | The three islands and the components that host them                                                                                                                                       | 4.2  |
 | `src/lib/server/content/admin/profile.ts`, `src/actions/admin/profile.ts`, `src/pages/admin/profile.astro`, `test/admin/profile.test.ts`                                 | Profile                                                                                                                                                                                   | 4.3  |
 | `.../experience.ts`, `src/actions/admin/experience.ts`, `src/pages/admin/experience/{index,[id]}.astro`, `test/admin/experience.test.ts`                                 | Experience                                                                                                                                                                                | 4.4  |
@@ -86,24 +87,26 @@ Phase 4 additions:
 - **`skills.saveGroup` and `skills.saveGroupTranslation` are the same function.** A group's only shared field is its position (changed by `moveGroup`), so "save group" is naming it in one locale. Both names exist because the parent tree lists both.
 - **Upload body limit.** Astro's default action body limit is 1 MB (a 3 MB multipart post got `413` in the spike), which would reject legal 5 MB images. `astro.config.mjs` sets `security.actionBodySizeLimit: 12 * 1024 * 1024` (10 MB PDF cap plus form overhead). An e2e test uploads a 3 MB portrait.
 - **`ScheduleInput` without and with JavaScript.** Server-rendered (and with JS off) it is one visible `datetime-local` input named `scheduledAt` labelled "Publish at (UTC)", parsed as UTC on save. After hydration it swaps to "Publish at (your local time)" plus a hidden `scheduledAt` carrying the UTC ISO instant. `parseScheduledAt` accepts both formats (unit-tested).
+- **`/media` skips the session lookup (middleware).** The session cookie has `path: "/"`, so without this every `/media/<key>` request from the signed-in owner would run a session query and the middleware would overwrite `Cache-Control` with `no-store` (cookie-bearing responses are `no-store` by design). For a `GET`/`HEAD` whose path starts with `/media/` and that carries no action, `src/middleware.ts` ignores the cookie: no database hit, no cookie renewal or deletion on a cacheable response, no token-driven `no-store`. `adminSessionId` stays `null`, so an admin action posted to a `/media/...` path still fails closed (`unauthorized`). Task 4.1 owns it because it owns `/media`; the e2e check that a signed-in `page.request` sees `immutable` is in Task 4.11.
+- **Expired session on an admin page form.** The middleware redirects `/admin/**` to the login page before the action runs, so a form posted with an expired session loses the typed input (accepted; the "Your session ended" message only appears for island calls and non-admin paths).
 - **Dates are shown in UTC** in admin lists and the dashboard (`2026-12-14 09:30 UTC`); only the schedule input uses the browser's zone.
 - **Post/Redirect/Get with `?saved=1`.** Every page that handles an action result calls `Astro.getActionResult(...)`; on success it redirects to the same page (without `_action`, keeping `?locale=`) plus `saved=1`, which shows a "Saved." status. Form `action` URLs are built with `actionUrl(action, { locale })` so the language tab survives a failed save (verified: Astro runs the named action on the page that received the POST and the page query string stays).
 - **Locale tabs are links**, each showing that language's display state: `missing | draft | scheduled | published` for projects and posts (scheduled-and-due shows as `published`, via `displayState`) and `missing | saved` for records without publication state (profile, experience, skills, résumé, tags).
 - **English is required and cannot be deleted alone.** `removeProjectTranslation` / `removePostTranslation` refuse `en`; the page only offers "Delete the FR translation" on non-English tabs. A new record is created from an English title (a draft).
 - **Slugs.** Blank slug on the first save → `uniqueSlug(slugify(title))` per locale (`-2`, `-3`…); blank on a later save → keep the stored slug; typed slug → slugified and rejected when another record in that locale has it. Changing the slug of a translation whose display state is `published` is refused until the form's "Change the published slug" box is ticked (`confirmSlugChange`). Unpublishing keeps the slug (spec §7).
-- **Intents.** Four submit buttons (`name="intent"`: `draft`, `publish`, `schedule`, `unpublish`) share one form; Unpublish only appears once the translation is not a draft. `applyIntent` plus `checkPublishOrder` decide; the parent's two messages are used verbatim (`ENGLISH_BLOCKED`, `OTHER_BLOCKED` in `publishable.ts`).
+- **Intents.** Up to three submit buttons (`name="intent"`: `draft`, `publish`, `schedule`, `unpublish`) share one form. The buttons shown depend on the display state (`displayState(translation, now)`, so a due schedule counts as published): a draft or missing translation shows Save as draft / Publish / Schedule; a published one shows "Save changes" (`intent=publish`, which keeps `publishedAt` per `applyIntent`) and Unpublish, with Schedule hidden; a scheduled-not-due one shows "Save changes" (`intent=schedule`), Publish now and Unpublish. "Save as draft" is never offered on a non-draft translation, because `applyIntent("draft")` would silently unpublish it and erase `publishedAt`. `applyIntent` plus `checkPublishOrder` decide; the parent's two messages are used verbatim (`ENGLISH_BLOCKED`, `OTHER_BLOCKED` in `publishable.ts`).
 - **Tags** have one English name at creation, per-locale names afterwards. A tag's slug follows its name in each locale (a clash in a locale is a field error); public tag URLs therefore change when a tag is renamed, which the single owner accepts. Tag pickers are checkboxes (no JS needed); the parent's "tag picker" island is not built because checkboxes meet the need.
 - **Profile links** are repeated `linkLabel`/`linkUrl` rows (max 8, blank rows ignored, one spare blank row shown after each save), stored as the schema's JSON string. A failed save re-renders the submitted rows from `values.links` (JSON).
-- **Ordering** (experience, skill groups, skills, gallery images) uses `position` with an up/down form per row. `moveByPosition` swaps the two `position` values in one `db.batch`; a move past either end is a no-op; a deleted row is a field error. Positions are not renumbered, so gaps are fine. New rows go at `max(position) + 1`.
+- **Ordering** (experience, skill groups, skills, gallery images) uses `position` with an up/down form per row. `moveByPosition` swaps the two `position` values in one `db.batch`; a move past either end is a no-op; a deleted row is a field error. Positions are not renumbered, so gaps are fine, except when the two positions tie (fixtures, seeds): then the whole scope is renumbered 0..n in its current order and the pair swapped, in the same `db.batch`. New rows go at `max(position) + 1`.
 - **Featured position** is a `<select>` (Not featured, 1–6, plus the stored number if higher).
 - **Files are never deleted from storage** when a record, image or PDF link is removed: keys are content-addressed and may be shared. A cleanup command is a later concern.
 - **Preview route** is `/admin/preview/<project|post>/<id>/<locale>` (singular type). It renders stored HTML with `set:html` inside `AdminLayout` (safe: sanitized at save time). Phase 6 swaps the body for the public components. A missing translation is a 404.
 - **Dashboard** counts drafts per translation (not per record), lists scheduled translations whose time has not come (due ones count as published and are omitted), unread messages (`read_state = 'unread'`) and failed deliveries that are not archived. It reads `contact_messages`, which Phase 2 already created, so it works before Phase 7 builds the inbox. The nav's Messages link 404s until Phase 7.
 - **Admin styling** is restrained Tailwind utilities from `src/lib/admin/ui.ts` (class strings), no design tokens (Phase 5 owns tokens).
 
-## Checked (spike, 2026-12-14, `/tmp/v5spike/p4`)
+## Checked (spike, 2026-12-14, `/tmp/v5spike/p4`; re-verified on master `fc04dd7`)
 
-The code blocks below are the spike's files, Biome-formatted. The spike used the Phase 2 schema, `test/helpers/db.ts`, `uploads.ts`, `markdown.ts`, `slug.ts`, `publishing.ts`, `forms.ts`, `guard.ts` and the Phase 3 `AdminLayout.astro` (copied from the Phase 3 plan), a middleware that fakes `adminSessionId = 1`, and a stub `auth.login`. Results:
+The code blocks below started as the spike's files, Biome-formatted, and were then re-verified against the merged repo (see the last bullet). The spike used the Phase 2 schema, `test/helpers/db.ts`, `uploads.ts`, `markdown.ts`, `slug.ts`, `publishing.ts`, `forms.ts`, `guard.ts` and the Phase 3 `AdminLayout.astro` (copied from the Phase 3 plan), a middleware that faked `adminSessionId = 1`, and a stub `auth.login`. Results of the spike:
 
 - Vitest: 16 files, 74 tests green; `astro check` 0 errors, 0 warnings, 0 hints on 105 files; `biome check` clean.
 - RED run: with `profile.ts` moved away, `test/admin/profile.test.ts` fails with `Cannot find module '../../src/lib/server/content/admin/profile'`.
@@ -112,7 +115,8 @@ The code blocks below are the spike's files, Biome-formatted. The spike used the
 - **Query string on action posts.** A form whose `action` is `?_action=admin.media.upload&locale=fr` runs the action and the page still sees `locale=fr` in `Astro.url.searchParams` (basis of `actionUrl`).
 - **Docker e2e** (`mcr.microsoft.com/playwright:v1.66.0-noble`, built server, iPhone 13 profile): 10 specs passed (`e2e/admin-cms.spec.ts` ×5, `e2e/admin-records.spec.ts` ×5). Failures on the way were test bugs only: ambiguous `getByText`/`getByLabel` locators (fixed in the code below) and an assertion that a whitespace-only tag name shows the field error (an empty input is stopped by the browser's `required`, so the spec types spaces).
 - **Actions are importable in Vitest.** `import { server } from "../../src/actions"` works when the `astro:env` variables resolve (the spike set `ADMIN_EMAIL`; the real schema makes it optional), each defined action is a function with `.orThrow`, and calling it with `this = { locals: { adminSessionId: null } }` throws `UNAUTHORIZED` (used by the tree test).
-- **Not run in the spike:** the real Phase 3 middleware and login (the guard is covered by Phase 3's tests plus Task 4.11's tree test), `pnpm check` as a whole on the real repo, and `scripts/image-smoke.sh` (no Docker image changes in this phase).
+- **Not run in the spike:** the real Phase 3 middleware and login, `pnpm check` on the real repo and `scripts/image-smoke.sh` (no Docker image changes in this phase).
+- **Re-verified on master `fc04dd7` (Phase 3 merged), 2026-12-15.** Every code block was applied to a scratch copy of master (never inside the repo) with the real Phase 3 middleware, `AdminLayout` and login. The first run found that the real middleware sets `Cache-Control: no-store` on every response to a request carrying the session cookie, which made the `/media` immutable e2e assertion fail (`Received: "no-store"`); Task 4.1 now changes the middleware (see Builder calls). Review passes also found and fixed: the published-slug checkbox and the intent buttons ignoring a due schedule, `ScheduleInput` reading a bare value as local time, ties in `position`, `YYYY-MM` vs `YYYY-MM-DD` end dates, a tag's unchanged English name clashing with its own auto-numbered slug, and silent skill-row and tag errors. After the fixes: `pnpm check` exit 0 (Biome format and lint clean, `astro check` 135 files with 0 errors, 0 warnings, 0 hints, Vitest 37 files, 176 tests passed); `pnpm e2e:docker` (`mcr.microsoft.com/playwright:v1.66.0-noble`) 30 passed (12 auth, 8 smoke, 10 new), exit 0. Per-file test counts match the "Expected" lines below. Not run: a manual browser session by the owner (Task 4.12 Step 3).
 
 ---
 
@@ -123,12 +127,12 @@ The code blocks below are the spike's files, Biome-formatted. The spike used the
 **Files:**
 
 - Create: `src/lib/server/content/admin/shared.ts`, `src/lib/server/content/admin/publishable.ts`, `src/lib/server/content/admin/media.ts`, `src/lib/server/media.ts`, `src/lib/admin/form-state.ts`, `src/lib/admin/ui.ts`, `src/actions/admin/_form.ts`, `src/actions/admin/media.ts`, `src/actions/admin/markdown.ts`, `src/pages/media/[key].ts`, `src/components/admin/{TextField,TextArea,Select,FormMessage,StatusBadge,LocaleTabs,DeleteConfirm,MoveButtons,PageHeader,TagPicker,NewRecordForm,PublishableList}.astro`
-- Modify: `src/actions/index.ts`, `astro.config.mjs`
-- Test: `test/admin/helpers.ts`, `test/admin/publishable.test.ts`, `test/admin/media.test.ts`, `test/admin/form-state.test.ts`, `test/pages/locale-tabs.test.ts`
+- Modify: `src/actions/index.ts`, `astro.config.mjs`, `src/middleware.ts`
+- Test: `test/admin/helpers.ts`, `test/admin/publishable.test.ts`, `test/admin/media.test.ts`, `test/admin/form-state.test.ts`, `test/pages/locale-tabs.test.ts`, `test/middleware.test.ts` (modify)
 
 **Interfaces:**
 
-- Consumes: `Db`, `tags`, `PublicationState` (Phase 2 schema); `validateUpload`, `contentKey`, `MEDIA_KEY` (`uploads.ts`); `Storage`, `memoryStorage()`; `slugify`, `uniqueSlug`; `renderMarkdown`; `applyIntent`, `checkPublishOrder`, `displayState`, `TranslationTiming`, `Intent` (`publishing.ts`); `parseForm`, `FormResult` (Phase 3 `forms.ts`); `requireAdmin` (Phase 3 `guard.ts`); `getDb()`, `getStorage()`; `createTestDb`, `T0`, `days`.
+- Consumes: `Db`, `tags`, `PublicationState` (Phase 2 schema); `validateUpload`, `contentKey`, `MEDIA_KEY` (`uploads.ts`); `Storage`, `memoryStorage()`; `slugify`, `uniqueSlug`; `renderMarkdown`; `applyIntent`, `checkPublishOrder`, `displayState`, `TranslationTiming`, `Intent` (`publishing.ts`); `parseForm`, `FormResult` (Phase 3 `forms.ts`); `requireAdmin` (Phase 3 `guard.ts`); Phase 3's `onRequest` middleware and `test/middleware.test.ts` (fake `context()` helper, mocked `validateSession`); `LOCALES`, `LOCALE_LABELS` (`locales.ts`); `getDb()`, `getStorage()`; `createTestDb`, `T0`, `days`.
 - Produces (`shared.ts`): `AdminDeps { db, storage, now }`, `Failure`, `fail(fd, errors, extra?)`, `formValues(fd)`, `MISSING_RECORD`, zod fields `idField`, `localeField`, `intentField`, `directionField`, `requiredText`, `optionalText`, `optionalUrl`, `optionalCalendarDate`, `calendarDate`, `checkbox`, `isHttpUrl`, `parseScheduledAt`, `storeUpload`, `idList`, `existingTagIds`, `publishableStatuses`, `presenceStatuses`, `neighbor`, `swapPositions`, `moveByPosition`, `LANGUAGE_NAMES`, types `TranslationStatus`, `PresenceStatus`.
 - Produces (`publishable.ts`): `planPublication`, `resolveSlug`, `prepareTranslation`, `ENGLISH_BLOCKED`, `OTHER_BLOCKED`, `SLUG_CHANGE_WARNING`. This is the parent's "publishable translation save helper": every project and post translation save goes through `prepareTranslation`.
 - Produces (`media.ts`, `server/media.ts`): `uploadMedia(deps, fd): FormResult<{ key }>`, `previewMarkdown(fd)`, `serveMedia(storage, key): Promise<Response>` (parent **Uploads** `/media/[key].ts` contract).
@@ -314,14 +318,14 @@ describe("admin media", () => {
     expect(png.headers.get("content-disposition")).toBeNull();
     const doc = await serveMedia(deps.storage, pdf.data?.key ?? "");
     expect(doc.headers.get("content-disposition")).toBe("inline");
-    expect((await serveMedia(deps.storage, "0".repeat(32) + ".png")).status).toBe(404);
+    expect((await serveMedia(deps.storage, `${"0".repeat(32)}.png`)).status).toBe(404);
     expect((await serveMedia(deps.storage, "../secret.png")).status).toBe(404);
     expect((await serveMedia(deps.storage, "index.html")).status).toBe(404);
   });
 });
 ```
 
-`test/admin/form-state.test.ts` and `test/pages/locale-tabs.test.ts`:
+`test/admin/form-state.test.ts`:
 
 <!-- prettier-ignore -->
 ```ts
@@ -339,6 +343,9 @@ test("action results become page state", () => {
   expect(formErrors({ error: { code: "INTERNAL_SERVER_ERROR", message: "x" } })?.errors.form).toBe(
     "Something went wrong. Try again.",
   );
+  expect(formErrors({ error: { code: "CONTENT_TOO_LARGE", message: "x" } })?.errors.form).toBe(
+    "The upload is too large (images 5 MB, PDFs 10 MB).",
+  );
   expect(wasOk({ data: { ok: true } })).toBe(true);
   expect(wasOk({ data: failure })).toBe(false);
   expect(createdId({ data: { ok: true, data: { id: 7 } } })).toBe(7);
@@ -355,6 +362,8 @@ test("form actions keep the language tab and saved pages drop the action", () =>
   expect(afterSave(url, { locale: "en" })).toBe("/admin/posts/3?locale=en&saved=1");
 });
 ```
+
+`test/pages/locale-tabs.test.ts`:
 
 <!-- prettier-ignore -->
 ```ts
@@ -386,7 +395,7 @@ test("locale tabs link to each language, show its state and mark the current one
 pnpm vitest run test/admin test/pages/locale-tabs.test.ts
 ```
 
-Expected: 5 failed files, each `Cannot find module` for `src/lib/server/content/admin/shared`, `.../publishable`, `.../media`, `src/lib/server/media`, `src/lib/admin/form-state` or `src/components/admin/LocaleTabs.astro`.
+Expected: 4 failed files (`publishable`, `media`, `form-state`, `locale-tabs`), each `Cannot find module` for `src/lib/server/content/admin/shared`, `.../publishable`, `.../media`, `src/lib/server/media`, `src/lib/admin/form-state` or `src/components/admin/LocaleTabs.astro`.
 
 - [ ] **Step 3: Implement the shared domain helpers.**
 
@@ -585,16 +594,30 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   vi: "Vietnamese",
 };
 
-/** Writes the two positions of a `neighbor` pair in one batch. */
+/**
+ * Swaps the two positions of a `neighbor` pair in one batch. When they tie (fixtures, seeds,
+ * hand-inserted rows) a swap would change nothing, so the whole scope is renumbered 0..n in its
+ * current order first and the pair is swapped within that numbering, in the same batch.
+ */
 export async function swapPositions<T extends { id: number; position: number }>(
   db: Db,
   pair: { current: T; other: T },
   write: (id: number, position: number) => BatchItem<"sqlite">,
+  siblings: T[],
 ): Promise<void> {
-  await db.batch([
-    write(pair.current.id, pair.other.position),
-    write(pair.other.id, pair.current.position),
-  ]);
+  if (pair.current.position !== pair.other.position) {
+    await db.batch([
+      write(pair.current.id, pair.other.position),
+      write(pair.other.id, pair.current.position),
+    ]);
+    return;
+  }
+  const order = [...siblings].sort((a, b) => a.position - b.position || a.id - b.id);
+  const from = order.findIndex((row) => row.id === pair.current.id);
+  const to = order.findIndex((row) => row.id === pair.other.id);
+  [order[from], order[to]] = [order[to], order[from]];
+  const [first, ...rest] = order.map((row, index) => write(row.id, index));
+  await db.batch([first, ...rest]);
 }
 
 const moveSchema = z.object({ id: idField, direction: directionField });
@@ -617,7 +640,7 @@ export async function moveByPosition(
   const siblings = await a.siblings(id);
   const pair = neighbor(siblings, id, direction);
   if (siblings.length === 0) return fail(fd, { form: MISSING_RECORD });
-  if (pair !== null) await swapPositions(db, pair, a.write);
+  if (pair !== null) await swapPositions(db, pair, a.write, siblings);
   return { ok: true };
 }
 ```
@@ -878,7 +901,9 @@ export function formErrors(result: Outcome): FormErrors | null {
     const message =
       result.error.code === "UNAUTHORIZED"
         ? "Your session ended. Sign in again."
-        : "Something went wrong. Try again.";
+        : result.error.code === "CONTENT_TOO_LARGE"
+          ? "The upload is too large (images 5 MB, PDFs 10 MB)."
+          : "Something went wrong. Try again.";
     return { errors: { form: message }, values: {} };
   }
   const data = asRecord(result.data);
@@ -924,14 +949,6 @@ export function afterSave(url: URL, overrides: Record<string, string> = {}): str
 
 <!-- prettier-ignore -->
 ```ts
-import type { Locale } from "../i18n/locales";
-
-export const LOCALE_NAMES: Record<Locale, string> = {
-  en: "English",
-  fr: "Français",
-  vi: "Tiếng Việt",
-};
-
 export const STATUS_LABELS: Record<string, string> = {
   missing: "Missing",
   saved: "Saved",
@@ -1142,8 +1159,7 @@ const tone: Record<string, string> = {
 <!-- prettier-ignore -->
 ```astro
 ---
-import { LOCALE_NAMES } from "../../lib/admin/ui";
-import type { Locale } from "../../lib/i18n/locales";
+import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
 import StatusBadge from "./StatusBadge.astro";
 
 interface Props {
@@ -1154,18 +1170,17 @@ interface Props {
 }
 
 const { path, current, statuses } = Astro.props;
-const locales = Object.keys(LOCALE_NAMES) as Locale[];
 ---
 
 <nav aria-label="Language" class="flex flex-wrap gap-2">
-  {locales.map((l) => (
+  {LOCALES.map((l) => (
     <a
       href={`${path}?locale=${l}`}
       class={`flex items-center gap-2 rounded border px-3 py-2 ${l === current ? "border-neutral-900 bg-neutral-100 font-semibold" : "border-neutral-300"}`}
       aria-current={l === current ? "page" : undefined}
       data-locale={l}
     >
-      {LOCALE_NAMES[l]}
+      {LOCALE_LABELS[l]}
       <StatusBadge status={statuses[l]} />
     </a>
   ))}
@@ -1198,7 +1213,9 @@ const { action, label, warning, fields } = Astro.props;
       <input type="hidden" name={name} value={String(value)}>
     ))}
     <p>{warning}</p>
-    <button type="submit" class={dangerClass}>Yes, {label.toLowerCase()}</button>
+    <button type="submit" class={dangerClass}>
+      Yes, {label.charAt(0).toLowerCase() + label.slice(1)}
+    </button>
   </form>
 </details>
 ```
@@ -1344,8 +1361,8 @@ const { action, noun, errors = {}, values = {} } = Astro.props;
 <!-- prettier-ignore -->
 ```astro
 ---
-import { LOCALE_NAMES, primaryClass } from "../../lib/admin/ui";
-import type { Locale } from "../../lib/i18n/locales";
+import { primaryClass } from "../../lib/admin/ui";
+import { LOCALES, type Locale } from "../../lib/i18n/locales";
 import StatusBadge from "./StatusBadge.astro";
 
 interface Props {
@@ -1361,7 +1378,6 @@ interface Props {
 }
 
 const { basePath, noun, rows } = Astro.props;
-const locales = Object.keys(LOCALE_NAMES) as Locale[];
 ---
 
 <p class="mb-4"><a href={`${basePath}/new`} class={primaryClass}>New {noun}</a></p>
@@ -1374,7 +1390,7 @@ const locales = Object.keys(LOCALE_NAMES) as Locale[];
       </a>
       {row.extra && <span class="ml-2 text-sm text-neutral-600">{row.extra}</span>}
       <ul class="mt-2 flex flex-wrap gap-2" aria-label="Languages">
-        {locales.map((l) => (
+        {LOCALES.map((l) => (
           <li class="flex items-center gap-1 text-sm" data-locale={l}>
             <span>{l.toUpperCase()}</span> <StatusBadge status={row.statuses[l]} />
           </li>
@@ -1496,6 +1512,61 @@ export const server = {
   security: { checkOrigin: true, csp: true, actionBodySizeLimit: 12 * 1024 * 1024 },
 ```
 
+`src/middleware.ts`: keep `/media` reads out of the session machinery. Replace the `const token = ...` line (keep the `noStore` comment and expression below it as they are):
+
+<!-- prettier-ignore -->
+```ts
+  // Cacheable /media reads never touch the session: no DB lookup, no cookie renewal, no no-store.
+  // An action (or any other method) still takes the normal path, so admin actions posted here fail closed.
+  const mediaRead =
+    (context.request.method === "GET" || context.request.method === "HEAD") &&
+    context.url.pathname.startsWith("/media/") &&
+    !actionContext.action;
+  const token = mediaRead ? undefined : context.cookies.get(SESSION_COOKIE)?.value;
+```
+
+`test/middleware.test.ts`: append these two tests at the end of the file (they use the file's existing `context()`, `lookup` and `onRequest`):
+
+<!-- prettier-ignore -->
+```ts
+test("a signed-in /media read keeps its immutable cache header and never touches the session", async () => {
+  const immutable = "public, max-age=31536000, immutable";
+  const ctx = context({
+    path: `/media/${"a".repeat(32)}.png`,
+    routePattern: "/media/[key]",
+    token: "t",
+  });
+  const response = (await onRequest(
+    ctx,
+    async () => new Response("png", { headers: { "Cache-Control": immutable } }),
+  )) as Response;
+  expect(response.headers.get("cache-control")).toBe(immutable);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(ctx.locals.adminSessionId).toBeNull();
+  expect(ctx.cookies.set).not.toHaveBeenCalled();
+  expect(ctx.cookies.delete).not.toHaveBeenCalled();
+});
+
+test("an admin action posted to a /media path without a session is still rejected", async () => {
+  lookup.mockResolvedValue(null);
+  let reached = 0;
+  const response = (await onRequest(
+    context({
+      path: "/media/x?_action=admin.posts.remove",
+      method: "POST",
+      routePattern: "/media/[key]",
+      token: "t",
+    }),
+    async () => {
+      reached++;
+      return new Response("png");
+    },
+  )) as Response;
+  expect(response.status).toBe(401);
+  expect(reached).toBe(0);
+});
+```
+
 - [ ] **Step 6: Run the gate.**
 
 <!-- prettier-ignore -->
@@ -1503,13 +1574,13 @@ export const server = {
 pnpm format && pnpm check; echo EXIT=$?
 ```
 
-Expected: `astro check` 0 errors; Vitest passes (`publishable` 4, `media` 4, `form-state` 2, `locale-tabs` 1 new tests); `EXIT=0`. If Biome flags a spacing difference after pasting, `pnpm format` fixes it; commit the formatted result.
+Expected: `astro check` 0 errors; Vitest passes (`publishable` 4, `media` 4, `form-state` 2, `locale-tabs` 1 new tests, and 2 new tests in `middleware.test.ts`, which then has 10); `EXIT=0`. If Biome flags a spacing difference after pasting, `pnpm format` fixes it; commit the formatted result.
 
 - [ ] **Step 7: Commit.**
 
 <!-- prettier-ignore -->
 ```bash
-git add src/lib/server/content/admin src/lib/server/media.ts src/lib/admin src/actions src/pages/media src/components/admin astro.config.mjs test/admin test/pages/locale-tabs.test.ts
+git add src/lib/server/content/admin src/lib/server/media.ts src/lib/admin src/actions src/pages/media src/components/admin astro.config.mjs src/middleware.ts test/admin test/pages/locale-tabs.test.ts test/middleware.test.ts
 git commit -m "feat(admin): shared admin helpers, components, media upload, markdown preview and /media"
 ```
 
@@ -1522,8 +1593,8 @@ git commit -m "feat(admin): shared admin helpers, components, media upload, mark
 
 **Interfaces:**
 
-- Consumes: `actions.admin.markdown.preview` (Task 4.1), `LOCALE_NAMES`, `buttonClass`, `primaryClass` (`src/lib/admin/ui.ts`), `TextField`, `TextArea`, `FormMessage`.
-- Produces (parent **Admin routes and islands**, exactly): `MarkdownEditor.svelte` `{ name: string; value: string; label: string }`; `ScheduleInput.svelte` `{ name: string; value: string | null }`; `ImagePreview.svelte` `{ name: string; currentKey: string | null }`. Plus `ImageField.astro` `{ name, label, currentKey, error?, removeName? }` and `PublishableForm.astro` `{ kind: "project" | "post", id, locale, translation | null, action, errors?, values? }`, the one translation form both record types use.
+- Consumes: `actions.admin.markdown.preview` (Task 4.1), `LOCALE_LABELS` (`src/lib/i18n/locales.ts`), `buttonClass`, `primaryClass` (`src/lib/admin/ui.ts`), `displayState` (`publishing.ts`), `TextField`, `TextArea`, `FormMessage`.
+- Produces (parent **Admin routes and islands**, exactly): `MarkdownEditor.svelte` `{ name: string; value: string; label: string }`; `ScheduleInput.svelte` `{ name: string; value: string | null }`; `ImagePreview.svelte` `{ name: string; currentKey: string | null }`. Plus `ImageField.astro` `{ name, label, currentKey, error?, removeName? }` and `PublishableForm.astro` `{ kind: "project" | "post", id, locale, translation | null (with `state`, `scheduledAt`, `publishedAt`), now, action, errors?, values? }`, the one translation form both record types use.
 
 - [ ] **Step 1: The markdown editor.** It is a labelled `<textarea name=…>` that posts with the form either way; with JavaScript a Write / Preview toggle appears and Preview sends the text to `actions.admin.markdown.preview` and shows the returned HTML (the same pipeline as saving). The preview HTML is sanitized server-side, which is why `{@html}` is acceptable here. Spike-verified: the island calls the action and renders its result.
 
@@ -1533,6 +1604,7 @@ git commit -m "feat(admin): shared admin helpers, components, media upload, mark
 ```svelte
 <script lang="ts">
   import { actions } from "astro:actions";
+  import { untrack } from "svelte";
 
   interface Props {
     name: string;
@@ -1540,7 +1612,8 @@ git commit -m "feat(admin): shared admin helpers, components, media upload, mark
     label: string;
   }
   let { name, value, label }: Props = $props();
-  let text = $state(value);
+  // Only the initial value seeds the textarea on purpose; later prop changes do not reset typing.
+  let text = $state(untrack(() => value));
   let tab = $state<"write" | "preview">("write");
   let html = $state("");
   let message = $state("");
@@ -1620,6 +1693,8 @@ Without JavaScript the island's server-rendered output still contains the textar
 <!-- prettier-ignore -->
 ```svelte
 <script lang="ts">
+  import { untrack } from "svelte";
+
   interface Props {
     name: string;
     /** UTC ISO instant, or null. */
@@ -1631,7 +1706,8 @@ Without JavaScript the island's server-rendered output still contains the textar
   /** `datetime-local` text for an instant in the browser's zone. */
   function toLocal(iso: string | null): string {
     if (!iso) return "";
-    const date = new Date(iso);
+    // A value without a zone (a bare datetime-local after a failed no-JS save) is UTC, not local.
+    const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`);
     if (Number.isNaN(date.getTime())) return "";
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
@@ -1640,7 +1716,10 @@ Without JavaScript the island's server-rendered output still contains the textar
   // After hydration: the input shows local time and a hidden field carries the UTC instant.
   let mounted = $state(false);
   let local = $state("");
-  const utcText = value && !Number.isNaN(new Date(value).getTime()) ? value.slice(0, 16) : "";
+  // Only the initial value seeds the field on purpose; later prop changes do not reset typing.
+  const utcText = untrack(() =>
+    value && !Number.isNaN(new Date(value).getTime()) ? value.slice(0, 16) : "",
+  );
   let text = $state(utcText);
   const utc = $derived(local ? new Date(local).toISOString() : "");
   $effect(() => {
@@ -1743,15 +1822,16 @@ const { name, label, currentKey, error, removeName } = Astro.props;
 </div>
 ```
 
-- [ ] **Step 4: The translation form** shared by projects and posts. Four intent buttons, the slug field with its confirm box for published slugs, the lead field (`summary` for projects, `excerpt` for posts) and both islands:
+- [ ] **Step 4: The translation form** shared by projects and posts. Intent buttons that depend on the display state (see Builder calls), the slug field with its confirm box whenever the server will demand it (display state published), the lead field (`summary` for projects, `excerpt` for posts) and both islands:
 
 `src/components/admin/PublishableForm.astro`:
 
 <!-- prettier-ignore -->
 ```astro
 ---
-import { buttonClass, LOCALE_NAMES, primaryClass } from "../../lib/admin/ui";
-import type { Locale } from "../../lib/i18n/locales";
+import { buttonClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, type Locale } from "../../lib/i18n/locales";
+import { displayState } from "../../lib/server/content/publishing";
 import FormMessage from "./FormMessage.astro";
 import MarkdownEditor from "./MarkdownEditor.svelte";
 import ScheduleInput from "./ScheduleInput.svelte";
@@ -1770,7 +1850,10 @@ interface Props {
     bodyMd: string;
     state: "draft" | "scheduled" | "published";
     scheduledAt: Date | null;
+    publishedAt: Date | null;
   } | null;
+  /** The request time; decides whether a due schedule already counts as published. */
+  now: Date;
   /** `?_action=…&locale=…` of the translation action. */
   action: string;
   errors?: Record<string, string>;
@@ -1778,10 +1861,13 @@ interface Props {
   values?: Record<string, string>;
 }
 
-const { kind, id, locale, translation, action, errors = {}, values } = Astro.props;
+const { kind, id, locale, translation, now, action, errors = {}, values } = Astro.props;
 const leadName = kind === "project" ? "summary" : "excerpt";
 const v = (name: string, stored: string) => values?.[name] ?? stored;
-const published = translation?.state === "published";
+// What the server will treat the translation as: a due schedule counts as published.
+const shown = translation ? displayState(translation, now) : "draft";
+const published = shown === "published";
+const scheduled = shown === "scheduled";
 ---
 
 <form method="POST" action={action} class="grid gap-4" data-testid="translation-form">
@@ -1790,7 +1876,7 @@ const published = translation?.state === "published";
   <FormMessage error={errors.form} />
   <TextField
     name="title"
-    label={`Title (${LOCALE_NAMES[locale]})`}
+    label={`Title (${LOCALE_LABELS[locale]})`}
     value={v("title", translation?.title ?? "")}
     error={errors.title}
     required
@@ -1839,14 +1925,37 @@ const published = translation?.state === "published";
     {errors.scheduledAt && <p class="text-sm text-red-700">{errors.scheduledAt}</p>}
   </div>
   <div class="flex flex-wrap gap-2">
-    <button type="submit" name="intent" value="draft" class={buttonClass}>Save as draft</button>
-    <button type="submit" name="intent" value="publish" class={primaryClass}>Publish</button>
-    <button type="submit" name="intent" value="schedule" class={buttonClass}>Schedule</button>
-    {translation && translation.state !== "draft" && (
+    {published ? (
+      <button type="submit" name="intent" value="publish" class={primaryClass}>
+        Save changes
+      </button>
+    ) : scheduled ? (
+      <>
+        <button type="submit" name="intent" value="schedule" class={primaryClass}>
+          Save changes
+        </button>
+        <button type="submit" name="intent" value="publish" class={buttonClass}>
+          Publish now
+        </button>
+      </>
+    ) : (
+      <>
+        <button type="submit" name="intent" value="draft" class={buttonClass}>
+          Save as draft
+        </button>
+        <button type="submit" name="intent" value="publish" class={primaryClass}>
+          Publish
+        </button>
+        <button type="submit" name="intent" value="schedule" class={buttonClass}>
+          Schedule
+        </button>
+      </>
+    )}
+    {published || scheduled ? (
       <button type="submit" name="intent" value="unpublish" class={buttonClass}>
         Unpublish
       </button>
-    )}
+    ) : null}
   </div>
 </form>
 ```
@@ -2133,7 +2242,7 @@ const saveSchema = z.object({
   email: z
     .string()
     .trim()
-    .max(200)
+    .max(200, "Keep this under 200 characters.")
     .default("")
     .refine((v) => v === "" || EMAIL.test(v), "Enter a valid email address."),
   removePortrait: checkbox,
@@ -2376,7 +2485,7 @@ const linkRows = [...rows, ...Array.from({ length: blanks }, () => ({ label: "",
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `profile` from `./admin/profile` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `profile` from `./admin/profile` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -2408,7 +2517,7 @@ git commit -m "feat(admin): profile with links, portrait and per-language text"
 - Consumes: `moveByPosition`, `calendarDate`, `optionalCalendarDate`, `optionalUrl`, `presenceStatuses` (Task 4.1); `experiences`, `experienceTranslations`; `renderMarkdown`.
 - Produces: `listAdminExperience(db)`, `getAdminExperience(db, id)`, `createExperience`, `saveExperience`, `saveExperienceTranslation`, `moveExperience`, `removeExperience` (all `(deps, fd)`); actions `actions.admin.experience.{create,save,saveTranslation,move,remove}`; pages `/admin/experience` (list, add form, move buttons) and `/admin/experience/[id]?locale=`.
 
-- [ ] **Step 1: Write the failing test.** A blank end date means "current"; moves swap neighbours and ignore the ends.
+- [ ] **Step 1: Write the failing test.** A blank end date means "current"; `YYYY-MM` and `YYYY-MM-DD` dates compare by month; moves swap neighbours (renumbering first when positions tie) and ignore the ends.
 
 <!-- prettier-ignore -->
 ```ts
@@ -2422,6 +2531,7 @@ import {
   saveExperience,
   saveExperienceTranslation,
 } from "../../src/lib/server/content/admin/experience";
+import { makeExperience } from "../helpers/db";
 import { adminDeps, form } from "./helpers";
 
 async function seed(deps: Awaited<ReturnType<typeof adminDeps>>) {
@@ -2471,6 +2581,42 @@ describe("admin experience", () => {
       },
       values: { organizationUrl: "ftp://x" },
     });
+  });
+
+  test("YYYY-MM and YYYY-MM-DD dates compare by month when one side has no day", async () => {
+    const deps = await adminDeps();
+    await seed(deps);
+    const save = (startedOn: string, endedOn: string) =>
+      saveExperience(deps, form({ id: "1", organization: "Acme", startedOn, endedOn }));
+    expect(await save("2021-05-10", "2021-05")).toEqual({ ok: true });
+    expect(await save("2021-05", "2021-05-10")).toEqual({ ok: true });
+    expect(await save("2021-05-10", "2021-04")).toMatchObject({
+      ok: false,
+      errors: { endedOn: "End date must be after the start date." },
+    });
+  });
+
+  test("moves renumber the scope when positions tie", async () => {
+    const deps = await adminDeps();
+    for (const organization of ["A", "B", "C"]) {
+      await makeExperience(deps.db, {
+        organization,
+        startedOn: "2020-01",
+        translations: [{ locale: "en", role: "R" }],
+      });
+    }
+    expect(await moveExperience(deps, form({ id: "2", direction: "up" }))).toEqual({ ok: true });
+    expect((await listAdminExperience(deps.db)).map((r) => r.organization)).toEqual([
+      "B",
+      "A",
+      "C",
+    ]);
+    expect(await moveExperience(deps, form({ id: "3", direction: "up" }))).toEqual({ ok: true });
+    expect((await listAdminExperience(deps.db)).map((r) => r.organization)).toEqual([
+      "B",
+      "C",
+      "A",
+    ]);
   });
 
   test("a blank end date means current and saves nulls for blank optionals", async () => {
@@ -2687,7 +2833,7 @@ const saveSchema = z
     startedOn: calendarDate,
     endedOn: optionalCalendarDate,
   })
-  .refine((v) => v.endedOn === "" || v.endedOn >= v.startedOn, {
+  .refine((v) => v.endedOn === "" || v.endedOn.padEnd(10, "-99") >= v.startedOn.padEnd(10, "-00"), {
     path: ["endedOn"],
     message: "End date must be after the start date.",
   });
@@ -2773,7 +2919,7 @@ export async function removeExperience(deps: AdminDeps, fd: FormData): Promise<F
 pnpm vitest run test/admin/experience.test.ts
 ```
 
-Expected: `Tests  6 passed (6)` for `experience.test.ts`.
+Expected: `Tests  8 passed (8)` for `experience.test.ts`.
 
 - [ ] **Step 5: Add the actions and the pages.**
 
@@ -3011,7 +3157,7 @@ const tv = translationFailed?.values;
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `experience` from `./admin/experience` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `experience` from `./admin/experience` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -3386,8 +3532,8 @@ import PageHeader from "../../components/admin/PageHeader.astro";
 import TextField from "../../components/admin/TextField.astro";
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
-import { buttonClass, inputClass, LOCALE_NAMES, primaryClass } from "../../lib/admin/ui";
-import type { Locale } from "../../lib/i18n/locales";
+import { buttonClass, inputClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
 import { listAdminSkillGroups } from "../../lib/server/content/admin/skills";
 import { getDb } from "../../lib/server/context";
 
@@ -3408,8 +3554,14 @@ const failures = Object.fromEntries(
   Object.entries(outcomes).map(([name, result]) => [name, formErrors(result)]),
 );
 const anyFormError = Object.values(failures).find((f) => f?.errors.form)?.errors.form;
+/** Error of the rename, move or remove form that just failed for this skill (matched by submitted id). */
+const rowError = (skillId: number) => {
+  for (const failed of [failures.saveSkill, failures.moveSkill, failures.removeSkill]) {
+    if (failed?.values.id === String(skillId)) return failed.errors.name ?? failed.errors.form;
+  }
+  return undefined;
+};
 const groups = await listAdminSkillGroups(getDb());
-const locales = Object.keys(LOCALE_NAMES) as Locale[];
 const saved = Astro.url.searchParams.get("saved") === "1";
 ---
 
@@ -3429,7 +3581,7 @@ const saved = Astro.url.searchParams.get("saved") === "1";
             />
           </span>
         </div>
-        {locales.map((l) => {
+        {LOCALES.map((l) => {
           const failed =
             failures.saveGroupTranslation?.values.id === String(group.id) &&
             failures.saveGroupTranslation.values.locale === l
@@ -3446,14 +3598,14 @@ const saved = Astro.url.searchParams.get("saved") === "1";
               <TextField
                 name="name"
                 id={`group-${group.id}-${l}`}
-                label={`Group name (${LOCALE_NAMES[l]})`}
+                label={`Group name (${LOCALE_LABELS[l]})`}
                 value={failed?.values.name ?? group.names[l] ?? ""}
                 error={failed?.errors.name}
               />
               <button
                 type="submit"
                 class={buttonClass}
-                aria-label={`Save ${LOCALE_NAMES[l]} group name`}
+                aria-label={`Save ${LOCALE_LABELS[l]} group name`}
               >
                 Save
               </button>
@@ -3475,6 +3627,11 @@ const saved = Astro.url.searchParams.get("saved") === "1";
                   Rename
                 </button>
               </form>
+              {rowError(skill.id) && (
+                <p role="alert" class="w-full text-sm text-red-700">
+                  {rowError(skill.id)}
+                </p>
+              )}
               <MoveButtons
                 action={actions.admin.skills.moveSkill}
                 id={skill.id}
@@ -3536,7 +3693,7 @@ const saved = Astro.url.searchParams.get("saved") === "1";
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `skills` from `./admin/skills` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `skills` from `./admin/skills` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -3839,7 +3996,7 @@ const sv = saveFailed?.values;
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `resume` from `./admin/resume` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `resume` from `./admin/resume` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -3871,7 +4028,7 @@ git commit -m "feat(admin): resume title, description and PDF per language"
 - Consumes: `presenceStatuses`, `LANGUAGE_NAMES` (Task 4.1); `slugify`, `uniqueSlug`; `tags`, `tagTranslations`, `projectTags`, `postTags`; `makePost` fixture.
 - Produces: `listAdminTags(db)` (with usage counts), `listTagChoices(db)` (`{ id, name }[]` for the pickers in Tasks 4.8–4.9), `createTag`, `saveTagTranslation`, `removeTag`; actions `actions.admin.tags.{create,saveTranslation,remove}`; page `/admin/tags`.
 
-- [ ] **Step 1: Write the failing test.** Tags are listed A to Z by English name; a name that clashes in a language is a field error.
+- [ ] **Step 1: Write the failing test.** Tags are listed A to Z by English name; a name that clashes in a language is a field error; re-saving an unchanged name keeps its slug.
 
 <!-- prettier-ignore -->
 ```ts
@@ -3914,6 +4071,19 @@ describe("admin tags", () => {
     });
     const web = (await listAdminTags(deps.db)).find((t) => t.id === 1);
     expect(web?.names).toEqual({ en: "Web", vi: "Nền tảng web" });
+  });
+
+  test("saving an unchanged English name keeps the stored slug", async () => {
+    const deps = await adminDeps();
+    await createTag(deps, form({ name: "Design" }));
+    await createTag(deps, form({ name: "Design" }));
+    expect(await saveTagTranslation(deps, form({ id: "2", locale: "en", name: "Design" }))).toEqual(
+      { ok: true },
+    );
+    expect((await listAdminTags(deps.db)).find((t) => t.id === 2)?.names.en).toBe("Design");
+    expect(
+      await saveTagTranslation(deps, form({ id: "2", locale: "en", name: "Design 2" })),
+    ).toEqual({ ok: true });
   });
 
   test("an empty name keeps the input", async () => {
@@ -4057,8 +4227,14 @@ export async function saveTagTranslation(deps: AdminDeps, fd: FormData): Promise
   const { id, locale, name } = parsed.data;
   const [tag] = await db.select({ id: tags.id }).from(tags).where(eq(tags.id, id));
   if (!tag) return fail(fd, { form: MISSING_RECORD });
-  const slug = slugify(name);
-  if (await slugTaken(db, locale, id)(slug)) {
+  const [stored] = await db
+    .select({ name: tagTranslations.name, slug: tagTranslations.slug })
+    .from(tagTranslations)
+    .where(and(eq(tagTranslations.tagId, id), eq(tagTranslations.locale, locale)));
+  // Re-saving an unchanged name keeps its slug (an auto-numbered "design-2" would otherwise clash).
+  const unchanged = stored !== undefined && stored.name === name;
+  const slug = unchanged ? stored.slug : slugify(name);
+  if (!unchanged && (await slugTaken(db, locale, id)(slug))) {
     return fail(fd, {
       name: `Another tag in ${LANGUAGE_NAMES[locale]} already uses this name.`,
     });
@@ -4091,7 +4267,7 @@ export async function removeTag(deps: AdminDeps, fd: FormData): Promise<FormResu
 pnpm vitest run test/admin/tags.test.ts
 ```
 
-Expected: `Tests  4 passed (4)` for `tags.test.ts`.
+Expected: `Tests  5 passed (5)` for `tags.test.ts`.
 
 - [ ] **Step 5: Add the actions and the pages.**
 
@@ -4121,8 +4297,8 @@ import PageHeader from "../../components/admin/PageHeader.astro";
 import TextField from "../../components/admin/TextField.astro";
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
-import { buttonClass, LOCALE_NAMES, primaryClass } from "../../lib/admin/ui";
-import type { Locale } from "../../lib/i18n/locales";
+import { buttonClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
 import { listAdminTags } from "../../lib/server/content/admin/tags";
 import { getDb } from "../../lib/server/context";
 
@@ -4136,13 +4312,12 @@ const createFailed = formErrors(create);
 const translateFailed = formErrors(translate);
 const removeFailed = formErrors(remove);
 const tags = await listAdminTags(getDb());
-const locales = Object.keys(LOCALE_NAMES) as Locale[];
 const saved = Astro.url.searchParams.get("saved") === "1";
 ---
 
 <AdminLayout title="Tags">
   <PageHeader title="Tags" />
-  <FormMessage error={removeFailed?.errors.form} saved={saved} />
+  <FormMessage error={removeFailed?.errors.form ?? translateFailed?.errors.form} saved={saved} />
   <form method="POST" action={actions.admin.tags.create} class="mb-6 grid max-w-md gap-3">
     <FormMessage error={createFailed?.errors.form} />
     <TextField
@@ -4165,7 +4340,7 @@ const saved = Astro.url.searchParams.get("saved") === "1";
             {tag.projectCount} projects, {tag.postCount} posts
           </span>
         </h2>
-        {locales.map((l) => {
+        {LOCALES.map((l) => {
           const failed =
             translateFailed?.values.id === String(tag.id) && translateFailed.values.locale === l
               ? translateFailed
@@ -4181,11 +4356,15 @@ const saved = Astro.url.searchParams.get("saved") === "1";
               <TextField
                 name="name"
                 id={`name-${tag.id}-${l}`}
-                label={LOCALE_NAMES[l]}
+                label={LOCALE_LABELS[l]}
                 value={failed?.values.name ?? tag.names[l] ?? ""}
                 error={failed?.errors.name}
               />
-              <button type="submit" class={buttonClass} aria-label={`Save ${LOCALE_NAMES[l]} name`}>
+              <button
+                type="submit"
+                class={buttonClass}
+                aria-label={`Save ${LOCALE_LABELS[l]} name`}
+              >
                 Save
               </button>
             </form>
@@ -4203,7 +4382,7 @@ const saved = Astro.url.searchParams.get("saved") === "1";
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `tags` from `./admin/tags` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `tags` from `./admin/tags` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -4862,8 +5041,12 @@ export async function moveProjectImage(deps: AdminDeps, fd: FormData): Promise<F
     .where(eq(projectImages.projectId, image.projectId));
   const pair = neighbor(siblings, image.id, parsed.data.direction);
   if (pair === null) return { ok: true };
-  await swapPositions(db, pair, (imageId, position) =>
-    db.update(projectImages).set({ position }).where(eq(projectImages.id, imageId)),
+  await swapPositions(
+    db,
+    pair,
+    (imageId, position) =>
+      db.update(projectImages).set({ position }).where(eq(projectImages.id, imageId)),
+    siblings,
   );
   return { ok: true };
 }
@@ -5006,6 +5189,7 @@ import { getAdminProject } from "../../../lib/server/content/admin/projects";
 import { listTagChoices } from "../../../lib/server/content/admin/tags";
 import { getDb } from "../../../lib/server/context";
 
+const now = new Date();
 const id = Number(Astro.params.id);
 const wanted = Astro.url.searchParams.get("locale");
 const locale = isLocale(wanted) ? wanted : "en";
@@ -5025,7 +5209,7 @@ for (const ok of [saveShared, saveTranslation, addImage, saveImage, moveImage, r
 }
 
 const db = getDb();
-const project = Number.isInteger(id) ? await getAdminProject(db, id, new Date()) : null;
+const project = Number.isInteger(id) ? await getAdminProject(db, id, now) : null;
 if (!project) return new Response(null, { status: 404 });
 const tagChoices = await listTagChoices(db);
 const sharedFailed = formErrors(saveShared);
@@ -5070,7 +5254,9 @@ const featuredOptions = [
           bodyMd: current.bodyMd,
           state: current.state,
           scheduledAt: current.scheduledAt,
+          publishedAt: current.publishedAt,
         }}
+        now={now}
         action={actionUrl(actions.admin.projects.saveTranslation, { locale })}
         errors={translationFailed?.errors}
         values={translationFailed?.values}
@@ -5230,7 +5416,7 @@ const featuredOptions = [
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `projects` from `./admin/projects` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `projects` from `./admin/projects` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -5465,7 +5651,7 @@ describe("admin posts", () => {
   test("a disguised cover is rejected and nothing changes", async () => {
     const deps = await adminDeps();
     const id = await makePost(deps.db, {
-      coverKey: "a".repeat(32) + ".png",
+      coverKey: `${"a".repeat(32)}.png`,
       translations: [{ locale: "en", title: "Hello" }],
     });
     const svg = new File(["<svg onload=alert(1)>"], "x.png", { type: "image/png" });
@@ -5473,13 +5659,13 @@ describe("admin posts", () => {
       ok: false,
       errors: { cover: "File must be JPEG, PNG, WebP or AVIF." },
     });
-    expect((await getAdminPost(deps.db, id, T0))?.coverKey).toBe("a".repeat(32) + ".png");
+    expect((await getAdminPost(deps.db, id, T0))?.coverKey).toBe(`${"a".repeat(32)}.png`);
   });
 
   test("remove cover clears the key", async () => {
     const deps = await adminDeps();
     const id = await makePost(deps.db, {
-      coverKey: "a".repeat(32) + ".png",
+      coverKey: `${"a".repeat(32)}.png`,
       translations: [{ locale: "en", title: "Hello" }],
     });
     await savePost(deps, form({ id: String(id), removeCover: "on" }));
@@ -5936,6 +6122,7 @@ import { getAdminPost } from "../../../lib/server/content/admin/posts";
 import { listTagChoices } from "../../../lib/server/content/admin/tags";
 import { getDb } from "../../../lib/server/context";
 
+const now = new Date();
 const id = Number(Astro.params.id);
 const wanted = Astro.url.searchParams.get("locale");
 const locale = isLocale(wanted) ? wanted : "en";
@@ -5949,7 +6136,7 @@ if (wasOk(saveShared) || wasOk(saveTranslation)) return Astro.redirect(afterSave
 if (wasOk(removeTranslation)) return Astro.redirect(afterSave(Astro.url, { locale: "en" }));
 
 const db = getDb();
-const post = Number.isInteger(id) ? await getAdminPost(db, id, new Date()) : null;
+const post = Number.isInteger(id) ? await getAdminPost(db, id, now) : null;
 if (!post) return new Response(null, { status: 404 });
 const tagChoices = await listTagChoices(db);
 const sharedFailed = formErrors(saveShared);
@@ -5980,7 +6167,9 @@ const path = `/admin/posts/${post.id}`;
           bodyMd: current.bodyMd,
           state: current.state,
           scheduledAt: current.scheduledAt,
+          publishedAt: current.publishedAt,
         }}
+        now={now}
         action={actionUrl(actions.admin.posts.saveTranslation, { locale })}
         errors={translationFailed?.errors}
         values={translationFailed?.values}
@@ -6034,7 +6223,7 @@ const path = `/admin/posts/${post.id}`;
 </AdminLayout>
 ```
 
-`src/actions/index.ts`: import `posts` from `./admin/posts` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects, posts }`; the imports are sorted by Biome's `organizeImports`).
+`src/actions/index.ts`: import `posts` from `./admin/posts` and add it to `admin` (the tree is now `admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects, posts }`; keep imports sorted: run `pnpm biome check --write src/actions/index.ts`).
 
 - [ ] **Step 6: Run the gate.**
 
@@ -6468,7 +6657,7 @@ git commit -m "feat(admin): preview pages for any translation and a dashboard of
 **Files:**
 
 - Create: `test/admin/english-first.test.ts`, `test/actions/tree.test.ts`, `e2e/admin-cms.spec.ts`, `e2e/admin-records.spec.ts`
-- Modify: none (Phase 3's `e2e/fixtures.ts` and `workers: 1` config are used as they are).
+- Modify: none (Phase 3's `e2e/fixtures.ts` and `workers: 1` config are used as they are; the `/media` middleware change is in Task 4.1).
 
 **Interfaces:**
 
@@ -6679,6 +6868,12 @@ test("owner creates an English post, adds French, publishes both and previews th
     "Missing",
   );
 
+  // A published translation offers Save changes and Unpublish, never Save as draft.
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save as draft" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Schedule" })).toHaveCount(0);
+
   // French: a different slug, published.
   await page.locator('nav[aria-label="Language"] a[data-locale="fr"]').click();
   await expect(page).toHaveURL(/locale=fr/);
@@ -6726,6 +6921,8 @@ test("a post can be scheduled from the local-time input", async ({ page }) => {
   await expect(page.locator('nav[aria-label="Language"] a[data-locale="en"]')).toContainText(
     "Scheduled",
   );
+  await expect(page.getByRole("button", { name: "Publish now" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save as draft" })).toHaveCount(0);
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Scheduled" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Coming later" })).toBeVisible();
@@ -6773,6 +6970,7 @@ test("a profile portrait uploads through a multipart form and is served from /me
   const response = await page.request.get(src as string);
   expect(response.status()).toBe(200);
   expect(response.headers()["content-type"]).toBe("image/png");
+  // page.request carries the signed-in cookie: /media must still be cacheable (middleware skips the session).
   expect(response.headers()["cache-control"]).toContain("immutable");
   expect((await page.request.get("/media/not-a-key.png")).status()).toBe(404);
 });
@@ -6934,7 +7132,7 @@ pnpm e2e        # Linux or CI
 pnpm e2e:docker # macOS host
 ```
 
-Expected: Phase 3's auth specs plus 10 new specs pass (`admin-cms.spec.ts` 5, `admin-records.spec.ts` 5). The specs share one database and one client address with the auth specs (`workers: 1`), and `resetAuthState()` clears sessions before each test. Do not run them against installed Chrome on the macOS host.
+Expected: `30 passed`: Phase 3's 12 auth specs, Phase 1's 8 smoke specs and 10 new specs (`admin-cms.spec.ts` 5, `admin-records.spec.ts` 5). The specs share one database and one client address with the auth specs (`workers: 1`), and `resetAuthState()` clears sessions before each test. Do not run them against installed Chrome on the macOS host.
 
 - [ ] **Step 6: Run the gate and commit.**
 
@@ -6953,7 +7151,7 @@ Expected: `EXIT=0`.
 
 - Modify: `README.md`
 
-- [ ] **Step 1: Update `README.md`.** In "What works today", append (document only what works):
+- [ ] **Step 1: Update `README.md`.** Reword line 3: replace "with a single-owner admin (coming in later phases)" by "with a single-owner admin (the public pages come in later phases)". In the bullet that says "`/admin` is a placeholder dashboard in an English admin shell", replace that sentence with "`/admin` is the dashboard of the English admin shell (see the admin bullets below)". Then, in "What works today", append (document only what works):
 
 <!-- prettier-ignore -->
 ```markdown
@@ -6972,14 +7170,14 @@ pnpm format && pnpm check; echo EXIT=$?
 pnpm e2e         # Linux/CI; on the macOS host: pnpm e2e:docker
 ```
 
-Expected: `EXIT=0`; the e2e run ends `passed` with no failures. `bash scripts/image-smoke.sh` is not needed: this phase changes no Dockerfile, compose file or startup script (the data folder already contains `uploads/` from Phase 2).
+Expected: `EXIT=0`; the full Vitest run is 37 files, 176 tests; the e2e run ends `30 passed` with no failures. `bash scripts/image-smoke.sh` is not needed: this phase changes no Dockerfile, compose file or startup script (the data folder already contains `uploads/` from Phase 2).
 
-- [ ] **Step 3: Owner checks** (once, by hand, with the real data folder: `pnpm build`, `pnpm admin:hash`, set `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, `pnpm migrate-and-start` equivalent `pnpm start`):
+- [ ] **Step 3: Owner checks** (once, by hand, with the real data folder: `pnpm build`, `pnpm --silent admin:hash`, set `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` in `.env`, then `pnpm start`):
 
 - Sign in on a phone-width window; create a post, write markdown with a code block, press Preview, save as draft, then Publish. Check the list badges and the preview page.
 - Add a French translation with its own title; publish it; try Unpublish on English and read the error.
 - Schedule a post from the local-time input; check the dashboard shows it with a UTC time and the post edit page shows the date back in your zone.
-- Upload a portrait (a real photo under 5 MB), a project cover and two gallery images; reorder them; open `/media/<key>` directly.
+- Upload a portrait (a real photo under 5 MB), a project cover and two gallery images; reorder them; open `/media/<key>` directly while signed in (it is cached, not `no-store`).
 - Upload a résumé PDF for English; open it from the admin; remove it.
 - With JavaScript disabled in the browser, repeat "create a post and publish it": it still works (the editor is a plain textarea, the schedule input is labelled UTC).
 
@@ -6998,14 +7196,24 @@ No push, PR or merge without the owner. PR title `YYYY.MM.DD - Portfolio v5 Admi
 - **Spec coverage (this phase).** §6 admin routes: dashboard, projects, posts (list/new/edit), tags, profile, experience, skills, résumé and the preview route (Tasks 4.3–4.10); messages are Phase 7. §7 content model: every record type with translations; projects' cover, gallery (ordered), tags, featured position; slugs auto-generated and warned on change; English required; English-first after later edits (4.1 plan, 4.11 tests); unpublish keeps the slug; scheduled stored as UTC with a local-time input and a UTC-labelled fallback. §7 markdown: rendered, sanitized and highlighted on save and in preview through one pipeline. §10: English-only, mobile-first stacked forms, works without JS, islands only where useful (editor + preview, schedule input, image preview; the tag picker is plain checkboxes), dashboard of drafts/scheduled/unread/failed, destructive actions confirm via `<details>`, validation errors preserve input, uploads allow-listed and byte-checked with size caps. §5 adapter: all file access through `Storage`; `/media/:key` with long cache headers. §13: Vitest for every domain write, Playwright smoke item 1.
 - **Deliberately not here.** Deleting stored files, an image library, a tag-picker island, TOTP, the public pages (Phases 5–6), the messages inbox and `admin.messages.*` actions (Phase 7), swapping the preview to the public components (Phase 6).
 - **Required tests present verbatim.** `saving an English unpublish is rejected while French is published` (Task 4.11, `english-first.test.ts`); `every admin action refuses a request without a session` and `the admin action tree has exactly the parent contract's names` (4.11); A2 and A3 tests as listed in Review Focus.
-- **Placeholder scan.** Every code block is a file that ran in the spike (`/tmp/v5spike/p4`); every command has an expected result. The only conditional step is the optional RED demonstration in Task 4.11 Step 3.
+- **Placeholder scan.** Every code block is a file that ran in the re-verification on master `fc04dd7` (see Checked); every command has an expected result. The only conditional step is the optional RED demonstration in Task 4.11 Step 3.
 - **Contract names.** The `server.admin` tree matches the parent exactly (verified by a test); `FormResult`, `parseForm`, `requireAdmin`, `applyIntent`, `checkPublishOrder`, `displayState`, `validateUpload`, `contentKey`, `MEDIA_KEY`, `renderMarkdown`, `slugify`, `uniqueSlug`, `getStorage`, `getDb`, `createTestDb` and the three island props are used as the parent and Phases 2–3 define them. Deviations are listed below.
 - **Size.** This is the largest phase because it carries complete code for eight record types. Repetition is limited by sharing `publishable.ts`, `PublishableForm`/`PublishableList`/`LocaleTabs`/`DeleteConfirm`/`MoveButtons`/`TextField` and `adminForm`.
 
-## Parent plan changes needed
+## Parent plan changes
 
-1. **Actions tree, `media.upload`:** returns a `FormResult<{ key: string }>` (`{ ok: true, data: { key } }`), not a bare `{ key }`, so pages and islands read one shape. `markdown.preview` returns `{ html }` and throws `ActionError` `BAD_REQUEST` when the text is over 200,000 characters.
-2. **Environment / Astro config:** add `security.actionBodySizeLimit: 12 * 1024 * 1024` to Verified toolchain fact 3 (the config line). Astro's default action body limit is 1 MB, which rejects uploads the Uploads contract allows (spike: a 3 MB multipart post returned `413`).
-3. **Actions tree:** note that `skills.saveGroup` and `skills.saveGroupTranslation` are the same function (naming a group in one locale), and that every admin form action is built with `adminForm` in `src/actions/admin/_form.ts`.
-4. **Admin routes and islands:** the preview route's `type` segment is `project` or `post` (singular). The `ScheduleInput` renders a UTC-labelled `datetime-local` named `scheduledAt` before hydration and a local-time input plus hidden UTC field after it. The "tag picker" in spec §10 is plain checkboxes (`TagPicker.astro`), not an island.
-5. **Directory layout:** add `src/lib/server/media.ts` (`serveMedia`), `src/lib/admin/{form-state,ui}.ts`, `src/actions/admin/_form.ts`, `test/admin/helpers.ts`, and the new `src/components/admin/*.astro` helpers; Phase 7's inbox pages reuse `PageHeader`, `FormMessage`, `StatusBadge` and `adminForm`.
+Already in the parent (`docs/superpowers/plans/2026-12-14-portfolio-v5.md`), nothing to do:
+
+1. `media.upload` returns `{ ok: true, data: { key } }` and `markdown.preview` returns `{ html }` with `BAD_REQUEST` over 200 000 characters (Actions tree, lines 567–568).
+2. `security.actionBodySizeLimit: 12 * 1024 * 1024` (Verified toolchain fact 3, line 38).
+3. The `adminForm` comment in the Actions tree (line 569).
+4. The singular preview `type`, the checkbox tag picker and the UTC-labelled no-JS schedule input (Admin routes and islands, lines 580–582).
+5. `src/lib/server/media.ts`, `src/lib/admin/{form-state,ui}.ts` and `src/components/admin/*` (line 582).
+
+Applied together with this revision (same commit as the plan):
+
+6. The `saveGroup` ≡ `saveGroupTranslation` note in the Actions tree (line 544).
+7. `src/actions/admin/_form.ts` and `test/admin/helpers.ts` in the directory layout (line 97).
+8. One sentence under **Uploads** (line 268): `/media` skips the session lookup, so signed-in requests keep the immutable cache headers, and an action posted to a `/media/` path still needs a session. The branch-name pattern in Global Constraints is now `-portfolio-v5-phase-<n>-<slug>`.
+
+Nothing else remains.
