@@ -1,0 +1,24 @@
+---
+import ImagePreview from "./ImagePreview.svelte";
+
+interface Props {
+  name: string;
+  label: string;
+  currentKey: string | null;
+  error?: string;
+  removeName?: string;
+}
+
+const { name, label, currentKey, error, removeName } = Astro.props;
+---
+
+<div class="grid gap-1">
+  <label for={name} class="font-medium">{label}</label>
+  <ImagePreview client:visible name={name} currentKey={currentKey} />
+  {removeName && currentKey && (
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name={removeName}> Remove the current image
+    </label>
+  )}
+  {error && <p class="text-sm text-red-700">{error}</p>}
+</div>
