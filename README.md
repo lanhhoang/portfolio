@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with a single-owner admin (coming in later phases). Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
+Personal portfolio and blog in English, French and Vietnamese, with a single-owner admin (the public pages come in later phases). Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`.
 
@@ -12,9 +12,14 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/healthz` answers `200 ok` once the migrated database answers a query, `503` otherwise.
 - Every page has one URL: a trailing slash (`/en/`) answers `301` to the bare path (`trailingSlash: "never"`).
 - Every HTML page carries a `Content-Security-Policy` header with hashes for Astro's own scripts and styles; cross-origin form posts are rejected with 403.
-- `/admin/login` signs the owner in (one account: `ADMIN_EMAIL` plus a password checked against `ADMIN_PASSWORD_HASH`). A 14-day session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) slides forward with use; Sign out deletes it. `/admin` is a placeholder dashboard in an English admin shell.
+- `/admin/login` signs the owner in (one account: `ADMIN_EMAIL` plus a password checked against `ADMIN_PASSWORD_HASH`). A 14-day session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) slides forward with use; Sign out deletes it. `/admin` is the dashboard of the English admin shell (see the admin bullets below).
 - Anonymous requests to `/admin/**` redirect to `/admin/login`; anonymous admin actions are refused with 401 on any URL. Five failed logins from one address block it for 15 minutes.
 - Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy`; `/admin` responses are `Cache-Control: no-store`.
+- The admin (`/admin`, English, behind the sign-in) manages all content: profile (email, links, portrait, text per language), experience and skills (ordered), résumé (title, description, PDF per language), tags (names per language), projects (details, tags, cover, gallery, featured position) and posts. Each project and post has per-language tabs showing Missing / Draft / Scheduled / Published.
+- Saving a translation can draft, publish, schedule or unpublish it. A French or Vietnamese translation cannot be public or scheduled before the English one, and English cannot be unpublished or pushed later while another language depends on it; the error names the languages to fix first. Slugs are generated from titles (diacritics stripped) and changing a published slug needs a confirmation.
+- Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state.
+- Images (JPEG, PNG, WebP, AVIF, up to 5 MB) and résumé PDFs (up to 10 MB) are checked by content, stored under unguessable content-addressed names in `DATA_DIR/uploads` and served from `/media/<name>`. Removing a record or link does not delete the file.
+- The dashboard lists drafts, scheduled items, unread messages and failed email deliveries (messages arrive with the contact form in a later phase).
 
 ## Requirements
 
