@@ -3,6 +3,7 @@ import { requireAdmin } from "../lib/server/auth/guard";
 import { experience } from "./admin/experience";
 import { markdown } from "./admin/markdown";
 import { media } from "./admin/media";
+import { posts } from "./admin/posts";
 import { profile } from "./admin/profile";
 import { projects } from "./admin/projects";
 import { resume } from "./admin/resume";
@@ -21,5 +22,5 @@ const ping = defineAction({
 
 export const server = {
   auth: { login },
-  admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects },
+  admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects, posts },
 };

@@ -1,0 +1,116 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../../components/admin/FormMessage.astro";
+import ImageField from "../../../components/admin/ImageField.astro";
+import LocaleTabs from "../../../components/admin/LocaleTabs.astro";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import PublishableForm from "../../../components/admin/PublishableForm.astro";
+import TagPicker from "../../../components/admin/TagPicker.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { actionUrl, afterSave, formErrors, wasOk } from "../../../lib/admin/form-state";
+import { primaryClass } from "../../../lib/admin/ui";
+import { isLocale } from "../../../lib/i18n/locales";
+import { getAdminPost } from "../../../lib/server/content/admin/posts";
+import { listTagChoices } from "../../../lib/server/content/admin/tags";
+import { getDb } from "../../../lib/server/context";
+
+const now = new Date();
+const id = Number(Astro.params.id);
+const wanted = Astro.url.searchParams.get("locale");
+const locale = isLocale(wanted) ? wanted : "en";
+
+const saveShared = Astro.getActionResult(actions.admin.posts.save);
+const saveTranslation = Astro.getActionResult(actions.admin.posts.saveTranslation);
+const removeTranslation = Astro.getActionResult(actions.admin.posts.removeTranslation);
+const remove = Astro.getActionResult(actions.admin.posts.remove);
+if (wasOk(remove)) return Astro.redirect("/admin/posts");
+if (wasOk(saveShared) || wasOk(saveTranslation)) return Astro.redirect(afterSave(Astro.url));
+if (wasOk(removeTranslation)) return Astro.redirect(afterSave(Astro.url, { locale: "en" }));
+
+const db = getDb();
+const post = Number.isInteger(id) ? await getAdminPost(db, id, now) : null;
+if (!post) return new Response(null, { status: 404 });
+const tagChoices = await listTagChoices(db);
+const sharedFailed = formErrors(saveShared);
+const translationFailed = formErrors(saveTranslation);
+const removeFailed = formErrors(removeTranslation) ?? formErrors(remove);
+const saved = Astro.url.searchParams.get("saved") === "1";
+const current = post.translations.find((t) => t.locale === locale) ?? null;
+const title = post.translations.find((t) => t.locale === "en")?.title ?? "Post";
+const path = `/admin/posts/${post.id}`;
+---
+
+<AdminLayout title={title}>
+  <PageHeader title={title} back={{ href: "/admin/posts", label: "Posts" }} />
+  <FormMessage error={removeFailed?.errors.form} saved={saved} />
+
+  <div class="grid gap-8">
+    <section class="grid gap-4" aria-labelledby="translation-heading">
+      <h2 id="translation-heading" class="text-xl font-semibold">Text</h2>
+      <LocaleTabs path={path} current={locale} statuses={post.statuses} />
+      <PublishableForm
+        kind="post"
+        id={post.id}
+        locale={locale}
+        translation={current && {
+          title: current.title,
+          slug: current.slug,
+          lead: current.excerpt,
+          bodyMd: current.bodyMd,
+          state: current.state,
+          scheduledAt: current.scheduledAt,
+          publishedAt: current.publishedAt,
+        }}
+        now={now}
+        action={actionUrl(actions.admin.posts.saveTranslation, { locale })}
+        errors={translationFailed?.errors}
+        values={translationFailed?.values}
+      />
+      <p class="flex flex-wrap gap-4">
+        {current && (
+          <a href={`/admin/preview/post/${post.id}/${locale}`} class="underline underline-offset-4">
+            Preview {locale.toUpperCase()}
+          </a>
+        )}
+      </p>
+      {current && locale !== "en" && (
+        <DeleteConfirm
+          action={actionUrl(actions.admin.posts.removeTranslation, { locale: "en" })}
+          label={`Delete the ${locale.toUpperCase()} translation`}
+          warning="This removes the translation and its address. English stays."
+          fields={{ id: post.id, locale }}
+        />
+      )}
+    </section>
+
+    <section aria-labelledby="shared-heading">
+      <h2 id="shared-heading" class="mb-4 text-xl font-semibold">Cover and tags</h2>
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.posts.save, { locale })}
+        enctype="multipart/form-data"
+        class="grid gap-4"
+      >
+        <input type="hidden" name="id" value={post.id}>
+        <FormMessage error={sharedFailed?.errors.form} />
+        <ImageField
+          name="cover"
+          label="Cover image"
+          currentKey={post.coverKey}
+          error={sharedFailed?.errors.cover}
+          removeName="removeCover"
+        />
+        <TagPicker tags={tagChoices} selected={post.tagIds} />
+        <div><button type="submit" class={primaryClass}>Save cover and tags</button></div>
+      </form>
+    </section>
+
+    <DeleteConfirm
+      action={actions.admin.posts.remove}
+      label="Delete post"
+      warning="This deletes the post and every translation. It cannot be undone."
+      fields={{ id: post.id }}
+    />
+  </div>
+</AdminLayout>
