@@ -1,0 +1,245 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../../components/admin/FormMessage.astro";
+import ImageField from "../../../components/admin/ImageField.astro";
+import LocaleTabs from "../../../components/admin/LocaleTabs.astro";
+import MoveButtons from "../../../components/admin/MoveButtons.astro";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import PublishableForm from "../../../components/admin/PublishableForm.astro";
+import Select from "../../../components/admin/Select.astro";
+import TagPicker from "../../../components/admin/TagPicker.astro";
+import TextField from "../../../components/admin/TextField.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { actionUrl, afterSave, formErrors, wasOk } from "../../../lib/admin/form-state";
+import { buttonClass, inputClass, primaryClass } from "../../../lib/admin/ui";
+import { isLocale } from "../../../lib/i18n/locales";
+import { getAdminProject } from "../../../lib/server/content/admin/projects";
+import { listTagChoices } from "../../../lib/server/content/admin/tags";
+import { getDb } from "../../../lib/server/context";
+
+const now = new Date();
+const id = Number(Astro.params.id);
+const wanted = Astro.url.searchParams.get("locale");
+const locale = isLocale(wanted) ? wanted : "en";
+
+const saveShared = Astro.getActionResult(actions.admin.projects.save);
+const saveTranslation = Astro.getActionResult(actions.admin.projects.saveTranslation);
+const removeTranslation = Astro.getActionResult(actions.admin.projects.removeTranslation);
+const addImage = Astro.getActionResult(actions.admin.projects.addImage);
+const saveImage = Astro.getActionResult(actions.admin.projects.saveImage);
+const moveImage = Astro.getActionResult(actions.admin.projects.moveImage);
+const removeImage = Astro.getActionResult(actions.admin.projects.removeImage);
+const remove = Astro.getActionResult(actions.admin.projects.remove);
+if (wasOk(remove)) return Astro.redirect("/admin/projects");
+if (wasOk(removeTranslation)) return Astro.redirect(afterSave(Astro.url, { locale: "en" }));
+for (const ok of [saveShared, saveTranslation, addImage, saveImage, moveImage, removeImage]) {
+  if (wasOk(ok)) return Astro.redirect(afterSave(Astro.url));
+}
+
+const db = getDb();
+const project = Number.isInteger(id) ? await getAdminProject(db, id, now) : null;
+if (!project) return new Response(null, { status: 404 });
+const tagChoices = await listTagChoices(db);
+const sharedFailed = formErrors(saveShared);
+const translationFailed = formErrors(saveTranslation);
+const galleryFailed =
+  formErrors(addImage) ?? formErrors(saveImage) ?? formErrors(moveImage) ?? formErrors(removeImage);
+const removeFailed = formErrors(removeTranslation) ?? formErrors(remove);
+const saved = Astro.url.searchParams.get("saved") === "1";
+const current = project.translations.find((t) => t.locale === locale) ?? null;
+const title = project.translations.find((t) => t.locale === "en")?.title ?? "Project";
+const path = `/admin/projects/${project.id}`;
+const sv = sharedFailed?.values;
+const val = (name: string, stored: string | number | null) =>
+  sv?.[name] ?? (stored === null ? "" : String(stored));
+const featuredNumbers = new Set([1, 2, 3, 4, 5, 6]);
+const featuredNow = val("featuredPosition", project.featuredPosition);
+if (/^\d+$/.test(featuredNow)) featuredNumbers.add(Number(featuredNow));
+const featuredOptions = [
+  { value: "", label: "Not featured" },
+  ...[...featuredNumbers]
+    .sort((a, b) => a - b)
+    .map((n) => ({ value: String(n), label: `Position ${n}` })),
+];
+---
+
+<AdminLayout title={title}>
+  <PageHeader title={title} back={{ href: "/admin/projects", label: "Projects" }} />
+  <FormMessage error={removeFailed?.errors.form} saved={saved} />
+
+  <div class="grid gap-8">
+    <section class="grid gap-4" aria-labelledby="translation-heading">
+      <h2 id="translation-heading" class="text-xl font-semibold">Text</h2>
+      <LocaleTabs path={path} current={locale} statuses={project.statuses} />
+      <PublishableForm
+        kind="project"
+        id={project.id}
+        locale={locale}
+        translation={current && {
+          title: current.title,
+          slug: current.slug,
+          lead: current.summary,
+          bodyMd: current.bodyMd,
+          state: current.state,
+          scheduledAt: current.scheduledAt,
+          publishedAt: current.publishedAt,
+        }}
+        now={now}
+        action={actionUrl(actions.admin.projects.saveTranslation, { locale })}
+        errors={translationFailed?.errors}
+        values={translationFailed?.values}
+      />
+      {current && (
+        <a
+          href={`/admin/preview/project/${project.id}/${locale}`}
+          class="underline underline-offset-4"
+        >
+          Preview {locale.toUpperCase()}
+        </a>
+      )}
+      {current && locale !== "en" && (
+        <DeleteConfirm
+          action={actionUrl(actions.admin.projects.removeTranslation, { locale: "en" })}
+          label={`Delete the ${locale.toUpperCase()} translation`}
+          warning="This removes the translation and its address. English stays."
+          fields={{ id: project.id, locale }}
+        />
+      )}
+    </section>
+
+    <section aria-labelledby="shared-heading">
+      <h2 id="shared-heading" class="mb-4 text-xl font-semibold">Details, cover and tags</h2>
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.projects.save, { locale })}
+        enctype="multipart/form-data"
+        class="grid gap-4"
+      >
+        <input type="hidden" name="id" value={project.id}>
+        <FormMessage error={sharedFailed?.errors.form} />
+        <TextField
+          name="role"
+          label="Role"
+          value={val("role", project.role)}
+          error={sharedFailed?.errors.role}
+        />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <TextField
+            name="startedOn"
+            label="Started (YYYY-MM)"
+            value={val("startedOn", project.startedOn)}
+            error={sharedFailed?.errors.startedOn}
+          />
+          <TextField
+            name="endedOn"
+            label="Ended (blank if ongoing)"
+            value={val("endedOn", project.endedOn)}
+            error={sharedFailed?.errors.endedOn}
+          />
+        </div>
+        <TextField
+          name="liveUrl"
+          type="url"
+          label="Live URL"
+          value={val("liveUrl", project.liveUrl)}
+          error={sharedFailed?.errors.liveUrl}
+        />
+        <TextField
+          name="sourceUrl"
+          type="url"
+          label="Source URL"
+          value={val("sourceUrl", project.sourceUrl)}
+          error={sharedFailed?.errors.sourceUrl}
+        />
+        <Select
+          name="featuredPosition"
+          label="Featured position"
+          options={featuredOptions}
+          value={val("featuredPosition", project.featuredPosition)}
+          error={sharedFailed?.errors.featuredPosition}
+        />
+        <ImageField
+          name="cover"
+          label="Cover image"
+          currentKey={project.coverKey}
+          error={sharedFailed?.errors.cover}
+          removeName="removeCover"
+        />
+        <TagPicker tags={tagChoices} selected={project.tagIds} />
+        <div><button type="submit" class={primaryClass}>Save details</button></div>
+      </form>
+    </section>
+
+    <section aria-labelledby="gallery-heading" class="grid gap-4">
+      <h2 id="gallery-heading" class="text-xl font-semibold">Gallery</h2>
+      <FormMessage error={galleryFailed?.errors.form} />
+      {project.images.length === 0 && <p class="text-neutral-600">No gallery images yet.</p>}
+      <ul class="grid gap-4">
+        {project.images.map((image) => (
+          <li class="grid gap-2 rounded border border-neutral-300 p-3 sm:grid-cols-[8rem_1fr]">
+            <img src={`/media/${image.key}`} alt="" class="max-h-32 rounded object-contain">
+            <div class="grid gap-2">
+              <form
+                method="POST"
+                action={actionUrl(actions.admin.projects.saveImage, { locale })}
+                class="grid gap-2"
+              >
+                <input type="hidden" name="imageId" value={image.id}>
+                <label class="grid gap-1">
+                  Alt text
+                  <input name="alt" value={image.alt} class={inputClass}>
+                </label>
+                <div>
+                  <button type="submit" class={buttonClass}>
+                    Save alt text
+                  </button>
+                </div>
+              </form>
+              <div class="flex flex-wrap gap-2">
+                <MoveButtons
+                  action={actionUrl(actions.admin.projects.moveImage, { locale })}
+                  id={image.id}
+                  name="image"
+                  idName="imageId"
+                />
+                <DeleteConfirm
+                  action={actionUrl(actions.admin.projects.removeImage, { locale })}
+                  label="Remove image"
+                  warning="The image leaves the gallery."
+                  fields={{ imageId: image.id }}
+                />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <form
+        method="POST"
+        action={actionUrl(actions.admin.projects.addImage, { locale })}
+        enctype="multipart/form-data"
+        class="grid gap-2 rounded border border-neutral-300 p-3"
+      >
+        <input type="hidden" name="id" value={project.id}>
+        <ImageField
+          name="image"
+          label="Add an image"
+          currentKey={null}
+          error={galleryFailed?.errors.image}
+        />
+        <label class="grid gap-1"
+          >Alt text
+          <input name="alt" class={inputClass}>
+        </label>
+        <div><button type="submit" class={buttonClass}>Add image</button></div>
+      </form>
+    </section>
+
+    <DeleteConfirm
+      action={actions.admin.projects.remove}
+      label="Delete project"
+      warning="This deletes the project, its gallery links and every translation. It cannot be undone."
+      fields={{ id: project.id }}
+    />
+  </div>
+</AdminLayout>

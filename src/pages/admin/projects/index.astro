@@ -1,0 +1,18 @@
+---
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import PublishableList from "../../../components/admin/PublishableList.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { listAdminProjects } from "../../../lib/server/content/admin/projects";
+import { getDb } from "../../../lib/server/context";
+
+const projects = await listAdminProjects(getDb(), new Date());
+const rows = projects.map((p) => ({
+  ...p,
+  extra: p.featuredPosition === null ? undefined : `Featured #${p.featuredPosition}`,
+}));
+---
+
+<AdminLayout title="Projects">
+  <PageHeader title="Projects" />
+  <PublishableList basePath="/admin/projects" noun="project" rows={rows} />
+</AdminLayout>
