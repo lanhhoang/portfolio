@@ -1,0 +1,29 @@
+---
+interface Props {
+  tags: { id: number; name: string }[];
+  selected: number[];
+}
+
+const { tags, selected } = Astro.props;
+---
+
+<fieldset class="grid gap-2">
+  <legend class="font-medium">Tags</legend>
+  {tags.length === 0 && (
+    <p class="text-sm text-neutral-600">
+      No tags yet.{" "}
+      <a href="/admin/tags" class="underline">
+        Create one
+      </a>
+      .
+    </p>
+  )}
+  <div class="flex flex-wrap gap-3">
+    {tags.map((t) => (
+      <label class="flex items-center gap-2">
+        <input type="checkbox" name="tagIds" value={t.id} checked={selected.includes(t.id)}>
+        {t.name}
+      </label>
+    ))}
+  </div>
+</fieldset>

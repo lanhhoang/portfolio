@@ -1,0 +1,30 @@
+---
+import { primaryClass } from "../../lib/admin/ui";
+import FormMessage from "./FormMessage.astro";
+import TextField from "./TextField.astro";
+
+interface Props {
+  action: string;
+  noun: string;
+  errors?: Record<string, string>;
+  values?: Record<string, string>;
+}
+
+const { action, noun, errors = {}, values = {} } = Astro.props;
+---
+
+<form method="POST" action={action} class="grid max-w-xl gap-4">
+  <FormMessage error={errors.form} />
+  <TextField
+    name="title"
+    label={`English title of the new ${noun}`}
+    value={values.title}
+    error={errors.title}
+    required
+    maxlength={200}
+  />
+  <p class="text-sm text-neutral-600">
+    It starts as an English draft. Add the text, other languages, tags and images on the next page.
+  </p>
+  <div><button type="submit" class={primaryClass}>Create {noun}</button></div>
+</form>

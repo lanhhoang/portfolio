@@ -1,0 +1,22 @@
+---
+import { actions } from "astro:actions";
+import NewRecordForm from "../../../components/admin/NewRecordForm.astro";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { createdId, formErrors } from "../../../lib/admin/form-state";
+
+const result = Astro.getActionResult(actions.admin.projects.create);
+const id = createdId(result);
+if (id !== null) return Astro.redirect(`/admin/projects/${id}`);
+const failed = formErrors(result);
+---
+
+<AdminLayout title="New project">
+  <PageHeader title="New project" back={{ href: "/admin/projects", label: "Projects" }} />
+  <NewRecordForm
+    action={actions.admin.projects.create}
+    noun="project"
+    errors={failed?.errors}
+    values={failed?.values}
+  />
+</AdminLayout>

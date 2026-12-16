@@ -1,0 +1,83 @@
+---
+import { actions } from "astro:actions";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import LocaleTabs from "../../components/admin/LocaleTabs.astro";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import TextArea from "../../components/admin/TextArea.astro";
+import TextField from "../../components/admin/TextField.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { actionUrl, afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { buttonClass, primaryClass } from "../../lib/admin/ui";
+import { isLocale } from "../../lib/i18n/locales";
+import { getAdminResume } from "../../lib/server/content/admin/resume";
+import { getDb } from "../../lib/server/context";
+
+const wanted = Astro.url.searchParams.get("locale");
+const locale = isLocale(wanted) ? wanted : "en";
+const save = Astro.getActionResult(actions.admin.resume.saveTranslation);
+const removePdf = Astro.getActionResult(actions.admin.resume.removePdf);
+if (wasOk(save) || wasOk(removePdf)) return Astro.redirect(afterSave(Astro.url));
+
+const resume = await getAdminResume(getDb());
+const saveFailed = formErrors(save);
+const removeFailed = formErrors(removePdf);
+const saved = Astro.url.searchParams.get("saved") === "1";
+const current = resume.translations.find((t) => t.locale === locale) ?? null;
+const sv = saveFailed?.values;
+---
+
+<AdminLayout title="Résumé">
+  <PageHeader title="Résumé" />
+  <FormMessage error={removeFailed?.errors.form} saved={saved} />
+  <div class="grid gap-4">
+    <LocaleTabs path="/admin/resume" current={locale} statuses={resume.statuses} />
+    <form
+      method="POST"
+      action={actionUrl(actions.admin.resume.saveTranslation, { locale })}
+      enctype="multipart/form-data"
+      class="grid gap-4"
+    >
+      <input type="hidden" name="locale" value={locale}>
+      <FormMessage error={saveFailed?.errors.form} />
+      <TextField
+        name="title"
+        label="Title"
+        value={sv?.title ?? current?.title ?? ""}
+        error={saveFailed?.errors.title}
+        required
+      />
+      <TextArea
+        name="description"
+        label="Short description"
+        value={sv?.description ?? current?.description ?? ""}
+        error={saveFailed?.errors.description}
+        rows={3}
+      />
+      <div class="grid gap-1">
+        <label for="pdf" class="font-medium">PDF (up to 10 MB)</label>
+        <input id="pdf" name="pdf" type="file" accept="application/pdf">
+        {saveFailed?.errors.pdf && <p class="text-sm text-red-700">{saveFailed.errors.pdf}</p>}
+        {current?.pdfKey && (
+          <p class="text-sm">
+            Current file:{" "}
+            <a href={`/media/${current.pdfKey}`} class="underline">
+              open PDF
+            </a>
+            . Choosing a new file replaces it.
+          </p>
+        )}
+      </div>
+      <div>
+        <button type="submit" class={primaryClass}>Save {locale.toUpperCase()} résumé</button>
+      </div>
+    </form>
+    {current?.pdfKey && (
+      <form method="POST" action={actionUrl(actions.admin.resume.removePdf, { locale })}>
+        <input type="hidden" name="locale" value={locale}>
+        <button type="submit" class={buttonClass}>
+          Remove the {locale.toUpperCase()} PDF
+        </button>
+      </form>
+    )}
+  </div>
+</AdminLayout>

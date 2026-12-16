@@ -1,0 +1,20 @@
+---
+import { STATUS_LABELS } from "../../lib/admin/ui";
+
+interface Props {
+  status: string;
+}
+
+const { status } = Astro.props;
+const tone: Record<string, string> = {
+  missing: "border-neutral-400 text-neutral-600 border-dashed",
+  saved: "border-neutral-700 text-neutral-900",
+  draft: "border-amber-700 text-amber-900",
+  scheduled: "border-blue-700 text-blue-900",
+  published: "border-green-700 text-green-900",
+};
+---
+
+<span class={`inline-block rounded border px-2 py-0.5 text-sm ${tone[status] ?? tone.saved}`}
+  >{STATUS_LABELS[status] ?? status}</span
+>

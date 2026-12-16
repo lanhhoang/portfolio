@@ -1,0 +1,14 @@
+---
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import PublishableList from "../../../components/admin/PublishableList.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { listAdminPosts } from "../../../lib/server/content/admin/posts";
+import { getDb } from "../../../lib/server/context";
+
+const rows = await listAdminPosts(getDb(), new Date());
+---
+
+<AdminLayout title="Posts">
+  <PageHeader title="Posts" />
+  <PublishableList basePath="/admin/posts" noun="post" rows={rows} />
+</AdminLayout>

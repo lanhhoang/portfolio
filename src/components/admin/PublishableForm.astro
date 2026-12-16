@@ -1,0 +1,130 @@
+---
+import { buttonClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, type Locale } from "../../lib/i18n/locales";
+import { displayState } from "../../lib/server/content/publishing";
+import FormMessage from "./FormMessage.astro";
+import MarkdownEditor from "./MarkdownEditor.svelte";
+import ScheduleInput from "./ScheduleInput.svelte";
+import TextArea from "./TextArea.astro";
+import TextField from "./TextField.astro";
+
+interface Props {
+  kind: "project" | "post";
+  id: number;
+  locale: Locale;
+  /** The stored translation, or null while the locale is still missing. */
+  translation: {
+    title: string;
+    slug: string;
+    lead: string;
+    bodyMd: string;
+    state: "draft" | "scheduled" | "published";
+    scheduledAt: Date | null;
+    publishedAt: Date | null;
+  } | null;
+  /** The request time; decides whether a due schedule already counts as published. */
+  now: Date;
+  /** `?_action=…&locale=…` of the translation action. */
+  action: string;
+  errors?: Record<string, string>;
+  /** Submitted values to show instead of the stored ones after a failed save. */
+  values?: Record<string, string>;
+}
+
+const { kind, id, locale, translation, now, action, errors = {}, values } = Astro.props;
+const leadName = kind === "project" ? "summary" : "excerpt";
+const v = (name: string, stored: string) => values?.[name] ?? stored;
+// What the server will treat the translation as: a due schedule counts as published.
+const shown = translation ? displayState(translation, now) : "draft";
+const published = shown === "published";
+const scheduled = shown === "scheduled";
+---
+
+<form method="POST" action={action} class="grid gap-4" data-testid="translation-form">
+  <input type="hidden" name="id" value={id}>
+  <input type="hidden" name="locale" value={locale}>
+  <FormMessage error={errors.form} />
+  <TextField
+    name="title"
+    label={`Title (${LOCALE_LABELS[locale]})`}
+    value={v("title", translation?.title ?? "")}
+    error={errors.title}
+    required
+    maxlength={200}
+  />
+  <TextField
+    name="slug"
+    label="Slug"
+    value={v("slug", translation?.slug ?? "")}
+    error={errors.slug}
+    hint={translation
+      ? "Leave blank to keep the current slug."
+      : "Leave blank to build it from the title."}
+  />
+  {published && (
+    <label class="flex items-center gap-2">
+      <input
+        type="checkbox"
+        name="confirmSlugChange"
+        checked={values?.confirmSlugChange !== undefined}
+      >
+      Change the published slug (links to the old address will break)
+    </label>
+  )}
+  <TextArea
+    name={leadName}
+    label={kind === "project" ? "Summary" : "Excerpt"}
+    value={v(leadName, translation?.lead ?? "")}
+    error={errors[leadName]}
+    rows={3}
+  />
+  <MarkdownEditor
+    client:load
+    name="bodyMd"
+    label="Body (Markdown)"
+    value={v("bodyMd", translation?.bodyMd ?? "")}
+  />
+  {errors.bodyMd && <p class="text-sm text-red-700">{errors.bodyMd}</p>}
+  <div class="grid gap-1">
+    <ScheduleInput
+      client:load
+      name="scheduledAt"
+      value={values?.scheduledAt ||
+        (translation?.scheduledAt ? translation.scheduledAt.toISOString() : null)}
+    />
+    {errors.scheduledAt && <p class="text-sm text-red-700">{errors.scheduledAt}</p>}
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {published ? (
+      <button type="submit" name="intent" value="publish" class={primaryClass}>
+        Save changes
+      </button>
+    ) : scheduled ? (
+      <>
+        <button type="submit" name="intent" value="schedule" class={primaryClass}>
+          Save changes
+        </button>
+        <button type="submit" name="intent" value="publish" class={buttonClass}>
+          Publish now
+        </button>
+      </>
+    ) : (
+      <>
+        <button type="submit" name="intent" value="draft" class={buttonClass}>
+          Save as draft
+        </button>
+        <button type="submit" name="intent" value="publish" class={primaryClass}>
+          Publish
+        </button>
+        <button type="submit" name="intent" value="schedule" class={buttonClass}>
+          Schedule
+        </button>
+      </>
+    )}
+    {published || scheduled ? (
+      <button type="submit" name="intent" value="unpublish" class={buttonClass}>
+        Unpublish
+      </button>
+    ) : null}
+  </div>
+</form>

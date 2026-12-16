@@ -1,0 +1,42 @@
+---
+import { primaryClass } from "../../lib/admin/ui";
+import { LOCALES, type Locale } from "../../lib/i18n/locales";
+import StatusBadge from "./StatusBadge.astro";
+
+interface Props {
+  basePath: string;
+  noun: string;
+  rows: {
+    id: number;
+    title: string;
+    statuses: Record<Locale, string>;
+    updatedAt: Date;
+    extra?: string;
+  }[];
+}
+
+const { basePath, noun, rows } = Astro.props;
+---
+
+<p class="mb-4"><a href={`${basePath}/new`} class={primaryClass}>New {noun}</a></p>
+{rows.length === 0 && <p class="text-neutral-600">No {noun}s yet.</p>}
+<ul class="grid gap-3">
+  {rows.map((row) => (
+    <li class="rounded border border-neutral-300 p-3">
+      <a href={`${basePath}/${row.id}`} class="font-semibold underline underline-offset-4">
+        {row.title}
+      </a>
+      {row.extra && <span class="ml-2 text-sm text-neutral-600">{row.extra}</span>}
+      <ul class="mt-2 flex flex-wrap gap-2" aria-label="Languages">
+        {LOCALES.map((l) => (
+          <li class="flex items-center gap-1 text-sm" data-locale={l}>
+            <span>{l.toUpperCase()}</span> <StatusBadge status={row.statuses[l]} />
+          </li>
+        ))}
+      </ul>
+      <p class="mt-1 text-sm text-neutral-600">
+        Changed {row.updatedAt.toISOString().slice(0, 16).replace("T", " ")} UTC
+      </p>
+    </li>
+  ))}
+</ul>

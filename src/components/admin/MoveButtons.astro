@@ -1,0 +1,36 @@
+---
+import { buttonClass } from "../../lib/admin/ui";
+
+interface Props {
+  action: string;
+  id: number;
+  /** What is moved, for the buttons' accessible names. */
+  name: string;
+  /** The hidden field carrying the id; most move actions read `id`. */
+  idName?: string;
+}
+
+const { action, id, name, idName = "id" } = Astro.props;
+---
+
+<form method="POST" action={action} class="flex gap-1">
+  <input type="hidden" name={idName} value={id}>
+  <button
+    type="submit"
+    name="direction"
+    value="up"
+    class={buttonClass}
+    aria-label={`Move ${name} up`}
+  >
+    ↑
+  </button>
+  <button
+    type="submit"
+    name="direction"
+    value="down"
+    class={buttonClass}
+    aria-label={`Move ${name} down`}
+  >
+    ↓
+  </button>
+</form>

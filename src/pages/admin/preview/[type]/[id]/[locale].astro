@@ -1,0 +1,30 @@
+---
+import StatusBadge from "../../../../../components/admin/StatusBadge.astro";
+import AdminLayout from "../../../../../layouts/AdminLayout.astro";
+import { isLocale } from "../../../../../lib/i18n/locales";
+import { loadPreview } from "../../../../../lib/server/content/admin/preview";
+import { getDb } from "../../../../../lib/server/context";
+
+const { type, id, locale } = Astro.params;
+const kind = type === "project" || type === "post" ? type : null;
+const numericId = Number(id);
+if (!kind || !isLocale(locale) || !Number.isInteger(numericId)) {
+  return new Response(null, { status: 404 });
+}
+const content = await loadPreview(getDb(), { type: kind, id: numericId, locale, now: new Date() });
+if (!content) return new Response(null, { status: 404 });
+const editHref = `/admin/${kind}s/${content.id}?locale=${locale}`;
+---
+
+<AdminLayout title={`Preview: ${content.title}`}>
+  <p class="mb-4 flex flex-wrap items-center gap-3 rounded border border-amber-700 bg-amber-50 p-3">
+    Preview of the {locale.toUpperCase()} {kind}, shown whatever its state.
+    <StatusBadge status={content.status} />
+    <a href={editHref} class="underline underline-offset-4">Back to editing</a>
+  </p>
+  <article lang={locale} class="mx-auto max-w-2xl">
+    <h1 class="text-3xl font-semibold" data-testid="preview-title">{content.title}</h1>
+    {content.lead && <p class="mt-2 text-lg text-neutral-700">{content.lead}</p>}
+    <div class="mt-6 grid gap-4" data-testid="preview-body" set:html={content.bodyHtml} />
+  </article>
+</AdminLayout>

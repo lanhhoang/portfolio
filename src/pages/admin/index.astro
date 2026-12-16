@@ -1,8 +1,66 @@
 ---
+import PageHeader from "../../components/admin/PageHeader.astro";
 import AdminLayout from "../../layouts/AdminLayout.astro";
+import { type DashboardItem, loadDashboard } from "../../lib/server/content/admin/dashboard";
+import { getDb } from "../../lib/server/context";
+
+const dashboard = await loadDashboard(getDb(), new Date());
+const href = (item: DashboardItem) => `/admin/${item.kind}s/${item.id}?locale=${item.locale}`;
+const when = (date: Date | null) =>
+  date ? `${date.toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
 ---
 
 <AdminLayout title="Dashboard">
-  <h1 class="text-2xl font-semibold">Dashboard</h1>
-  <p class="mt-2 text-neutral-600">Content management arrives in the next phase.</p>
+  <PageHeader title="Dashboard" />
+  <div class="mb-6 grid gap-3 sm:grid-cols-2">
+    <a
+      href="/admin/messages"
+      class="rounded border border-neutral-300 p-4"
+      data-testid="unread-messages"
+    >
+      <span class="block text-3xl font-semibold">{dashboard.unreadMessages}</span> unread messages
+    </a>
+    <a
+      href="/admin/messages"
+      class="rounded border border-neutral-300 p-4"
+      data-testid="failed-deliveries"
+    >
+      <span class="block text-3xl font-semibold">{dashboard.failedDeliveries}</span> failed email
+      deliveries
+    </a>
+  </div>
+  <div class="grid gap-6 md:grid-cols-2">
+    <section aria-labelledby="drafts-heading">
+      <h2 id="drafts-heading" class="mb-2 text-xl font-semibold">Drafts</h2>
+      {dashboard.drafts.length === 0 && <p class="text-neutral-600">No drafts.</p>}
+      <ul class="grid gap-2">
+        {dashboard.drafts.map((item) => (
+          <li>
+            <a href={href(item)} class="underline underline-offset-4">
+              {item.title}
+            </a>{" "}
+            <span class="text-sm text-neutral-600">
+              {item.kind} · {item.locale.toUpperCase()}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+    <section aria-labelledby="scheduled-heading">
+      <h2 id="scheduled-heading" class="mb-2 text-xl font-semibold">Scheduled</h2>
+      {dashboard.scheduled.length === 0 && <p class="text-neutral-600">Nothing scheduled.</p>}
+      <ul class="grid gap-2">
+        {dashboard.scheduled.map((item) => (
+          <li>
+            <a href={href(item)} class="underline underline-offset-4">
+              {item.title}
+            </a>{" "}
+            <span class="text-sm text-neutral-600">
+              {item.kind} · {item.locale.toUpperCase()} · {when(item.at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  </div>
 </AdminLayout>
