@@ -6,6 +6,7 @@ import { media } from "./admin/media";
 import { profile } from "./admin/profile";
 import { resume } from "./admin/resume";
 import { skills } from "./admin/skills";
+import { tags } from "./admin/tags";
 import { login } from "./auth";
 
 /** Smallest guarded action. Keep it as the guard's canary. */
@@ -19,5 +20,5 @@ const ping = defineAction({
 
 export const server = {
   auth: { login },
-  admin: { ping, media, markdown, profile, experience, skills, resume },
+  admin: { ping, media, markdown, profile, experience, skills, resume, tags },
 };

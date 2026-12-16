@@ -1,0 +1,91 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import TextField from "../../components/admin/TextField.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { buttonClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
+import { listAdminTags } from "../../lib/server/content/admin/tags";
+import { getDb } from "../../lib/server/context";
+
+const create = Astro.getActionResult(actions.admin.tags.create);
+const translate = Astro.getActionResult(actions.admin.tags.saveTranslation);
+const remove = Astro.getActionResult(actions.admin.tags.remove);
+for (const ok of [create, translate, remove]) {
+  if (wasOk(ok)) return Astro.redirect(afterSave(Astro.url));
+}
+const createFailed = formErrors(create);
+const translateFailed = formErrors(translate);
+const removeFailed = formErrors(remove);
+const tags = await listAdminTags(getDb());
+const saved = Astro.url.searchParams.get("saved") === "1";
+---
+
+<AdminLayout title="Tags">
+  <PageHeader title="Tags" />
+  <FormMessage error={removeFailed?.errors.form ?? translateFailed?.errors.form} saved={saved} />
+  <form method="POST" action={actions.admin.tags.create} class="mb-6 grid max-w-md gap-3">
+    <FormMessage error={createFailed?.errors.form} />
+    <TextField
+      name="name"
+      label="New tag (English name)"
+      value={createFailed?.values.name}
+      error={createFailed?.errors.name}
+      required
+      maxlength={40}
+    />
+    <div><button type="submit" class={primaryClass}>Create tag</button></div>
+  </form>
+  {tags.length === 0 && <p class="text-neutral-600">No tags yet.</p>}
+  <ul class="grid gap-4">
+    {tags.map((tag) => (
+      <li class="grid gap-3 rounded border border-neutral-300 p-3">
+        <h2 class="font-semibold">
+          {tag.names.en}{" "}
+          <span class="text-sm font-normal text-neutral-600">
+            {tag.projectCount} projects, {tag.postCount} posts
+          </span>
+        </h2>
+        {LOCALES.map((l) => {
+          const failed =
+            translateFailed?.values.id === String(tag.id) && translateFailed.values.locale === l
+              ? translateFailed
+              : null;
+          return (
+            <form
+              method="POST"
+              action={actions.admin.tags.saveTranslation}
+              class="grid items-end gap-2 sm:grid-cols-[1fr_auto]"
+            >
+              <input type="hidden" name="id" value={tag.id}>
+              <input type="hidden" name="locale" value={l}>
+              <TextField
+                name="name"
+                id={`name-${tag.id}-${l}`}
+                label={LOCALE_LABELS[l]}
+                value={failed?.values.name ?? tag.names[l] ?? ""}
+                error={failed?.errors.name}
+              />
+              <button
+                type="submit"
+                class={buttonClass}
+                aria-label={`Save ${LOCALE_LABELS[l]} name`}
+              >
+                Save
+              </button>
+            </form>
+          );
+        })}
+        <DeleteConfirm
+          action={actions.admin.tags.remove}
+          label="Delete tag"
+          warning="The tag is removed from every project and post."
+          fields={{ id: tag.id }}
+        />
+      </li>
+    ))}
+  </ul>
+</AdminLayout>
