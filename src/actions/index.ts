@@ -1,8 +1,10 @@
 import { defineAction } from "astro:actions";
 import { requireAdmin } from "../lib/server/auth/guard";
+import { markdown } from "./admin/markdown";
+import { media } from "./admin/media";
 import { login } from "./auth";
 
-/** Smallest guarded action. Phase 4 adds the real admin tree next to it; keep it as the guard's canary. */
+/** Smallest guarded action. Keep it as the guard's canary. */
 const ping = defineAction({
   accept: "form",
   handler: async (_fd, context) => {
@@ -13,5 +15,5 @@ const ping = defineAction({
 
 export const server = {
   auth: { login },
-  admin: { ping },
+  admin: { ping, media, markdown },
 };

@@ -1,0 +1,25 @@
+---
+import { inputClass } from "../../lib/admin/ui";
+
+interface Props {
+  name: string;
+  label: string;
+  options: { value: string; label: string }[];
+  value?: string;
+  error?: string;
+}
+
+const { name, label, options, value = "", error } = Astro.props;
+---
+
+<div class="grid gap-1">
+  <label for={name} class="font-medium">{label}</label>
+  <select id={name} name={name} class={inputClass} aria-invalid={error ? "true" : undefined}>
+    {options.map((o) => (
+      <option value={o.value} selected={o.value === value}>
+        {o.label}
+      </option>
+    ))}
+  </select>
+  {error && <p class="text-sm text-red-700">{error}</p>}
+</div>

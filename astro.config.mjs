@@ -9,7 +9,7 @@ export default defineConfig({
   trailingSlash: "never",
   adapter: node({ mode: "standalone" }),
   integrations: [svelte()],
-  security: { checkOrigin: true, csp: true },
+  security: { checkOrigin: true, csp: true, actionBodySizeLimit: 12 * 1024 * 1024 },
   vite: { plugins: [tailwindcss()] },
   env: {
     schema: {

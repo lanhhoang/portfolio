@@ -193,3 +193,40 @@ test("a failed session lookup keeps public pages up but not admin pages", async 
     log.mockRestore();
   }
 });
+
+test("a signed-in /media read keeps its immutable cache header and never touches the session", async () => {
+  const immutable = "public, max-age=31536000, immutable";
+  const ctx = context({
+    path: `/media/${"a".repeat(32)}.png`,
+    routePattern: "/media/[key]",
+    token: "t",
+  });
+  const response = (await onRequest(
+    ctx,
+    async () => new Response("png", { headers: { "Cache-Control": immutable } }),
+  )) as Response;
+  expect(response.headers.get("cache-control")).toBe(immutable);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(ctx.locals.adminSessionId).toBeNull();
+  expect(ctx.cookies.set).not.toHaveBeenCalled();
+  expect(ctx.cookies.delete).not.toHaveBeenCalled();
+});
+
+test("an admin action posted to a /media path without a session is still rejected", async () => {
+  lookup.mockResolvedValue(null);
+  let reached = 0;
+  const response = (await onRequest(
+    context({
+      path: "/media/x?_action=admin.posts.remove",
+      method: "POST",
+      routePattern: "/media/[key]",
+      token: "t",
+    }),
+    async () => {
+      reached++;
+      return new Response("png");
+    },
+  )) as Response;
+  expect(response.status).toBe(401);
+  expect(reached).toBe(0);
+});

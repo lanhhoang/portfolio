@@ -59,7 +59,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.locale = param ?? null;
 
   const actionContext = getActionContext(context);
-  const token = context.cookies.get(SESSION_COOKIE)?.value;
+  // Cacheable /media reads never touch the session: no DB lookup, no cookie renewal, no no-store.
+  // An action (or any other method) still takes the normal path, so admin actions posted here fail closed.
+  const mediaRead =
+    (context.request.method === "GET" || context.request.method === "HEAD") &&
+    context.url.pathname.startsWith("/media/") &&
+    !actionContext.action;
+  const token = mediaRead ? undefined : context.cookies.get(SESSION_COOKIE)?.value;
   // Admin paths, any action, and anything sent with or setting the session cookie stay out of caches.
   const noStore =
     isAdminPath(context.url.pathname) || token !== undefined || !!actionContext.action;

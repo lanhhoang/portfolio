@@ -1,0 +1,20 @@
+---
+interface Props {
+  /** The form-level error of the form that just failed. */
+  error?: string;
+  saved?: boolean;
+}
+
+const { error, saved } = Astro.props;
+---
+
+{error && (
+  <p role="alert" class="rounded border border-red-700 bg-red-50 p-3 text-red-800">
+    {error}
+  </p>
+)}
+{saved && !error && (
+  <p role="status" class="rounded border border-green-700 bg-green-50 p-3 text-green-900">
+    Saved.
+  </p>
+)}

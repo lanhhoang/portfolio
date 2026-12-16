@@ -1,0 +1,27 @@
+---
+import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
+import StatusBadge from "./StatusBadge.astro";
+
+interface Props {
+  /** Path of the edit page; each tab links to `<path>?locale=<l>`. */
+  path: string;
+  current: Locale;
+  statuses: Record<Locale, string>;
+}
+
+const { path, current, statuses } = Astro.props;
+---
+
+<nav aria-label="Language" class="flex flex-wrap gap-2">
+  {LOCALES.map((l) => (
+    <a
+      href={`${path}?locale=${l}`}
+      class={`flex items-center gap-2 rounded border px-3 py-2 ${l === current ? "border-neutral-900 bg-neutral-100 font-semibold" : "border-neutral-300"}`}
+      aria-current={l === current ? "page" : undefined}
+      data-locale={l}
+    >
+      {LOCALE_LABELS[l]}
+      <StatusBadge status={statuses[l]} />
+    </a>
+  ))}
+</nav>

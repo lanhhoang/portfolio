@@ -1,0 +1,58 @@
+---
+import { inputClass } from "../../lib/admin/ui";
+
+interface Props {
+  name: string;
+  /** Element id when several forms on a page share a field name. */
+  id?: string;
+  label: string;
+  value?: string | null;
+  error?: string;
+  type?: "text" | "email" | "url" | "number";
+  required?: boolean;
+  hint?: string;
+  maxlength?: number;
+  placeholder?: string;
+}
+
+const {
+  name,
+  id = name,
+  label,
+  value = "",
+  error,
+  type = "text",
+  required,
+  hint,
+  maxlength,
+  placeholder,
+} = Astro.props;
+const hintId = hint ? `${id}-hint` : undefined;
+const errorId = error ? `${id}-error` : undefined;
+---
+
+<div class="grid gap-1">
+  <label for={id} class="font-medium">{label}</label>
+  <input
+    id={id}
+    name={name}
+    type={type}
+    value={value ?? ""}
+    required={required}
+    maxlength={maxlength}
+    placeholder={placeholder}
+    class={inputClass}
+    aria-invalid={error ? "true" : undefined}
+    aria-describedby={[hintId, errorId].filter(Boolean).join(" ") || undefined}
+  >
+  {hint && (
+    <p id={hintId} class="text-sm text-neutral-600">
+      {hint}
+    </p>
+  )}
+  {error && (
+    <p id={errorId} class="text-sm text-red-700">
+      {error}
+    </p>
+  )}
+</div>
