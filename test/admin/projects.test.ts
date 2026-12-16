@@ -69,6 +69,33 @@ describe("admin projects", () => {
     ).toMatchObject({ ok: false, errors: { endedOn: "End date must be after the start date." } });
   });
 
+  test("an end date in YYYY-MM form is compared by month against a full start date", async () => {
+    const deps = await adminDeps();
+    const id = await makeProject(deps.db, { translations: [{ locale: "en", title: "P" }] });
+    expect(
+      await saveProject(deps, shared(id, { startedOn: "2024-05-15", endedOn: "2024-05" })),
+    ).toEqual({ ok: true });
+  });
+
+  test("a failed save carries the submitted tag ids and remove-cover choice", async () => {
+    const deps = await adminDeps();
+    const tag = await makeTag(deps.db, [{ locale: "en", name: "Svelte" }]);
+    const other = await makeTag(deps.db, [{ locale: "en", name: "Other" }]);
+    const id = await makeProject(deps.db, { translations: [{ locale: "en", title: "P" }] });
+    const result = await saveProject(
+      deps,
+      shared(id, {
+        cover: new File(["not an image"], "cover.png", { type: "image/png" }),
+        removeCover: "on",
+        tagIds: [String(tag), String(other)],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      values: { tagIds: `${tag},${other}`, removeCover: "on" },
+    });
+  });
+
   test("save stores fields, cover, featured position and tags", async () => {
     const deps = await adminDeps();
     const tag = await makeTag(deps.db, [{ locale: "en", name: "Svelte" }]);

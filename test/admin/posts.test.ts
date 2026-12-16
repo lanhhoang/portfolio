@@ -194,6 +194,26 @@ describe("admin posts", () => {
     expect(post?.tagIds).toEqual([keep]);
   });
 
+  test("a failed save carries the submitted tag ids and remove-cover choice", async () => {
+    const deps = await adminDeps();
+    const tag = await makeTag(deps.db, [{ locale: "en", name: "Keep" }]);
+    const other = await makeTag(deps.db, [{ locale: "en", name: "Other" }]);
+    const id = await makePost(deps.db, { translations: [{ locale: "en", title: "Hello" }] });
+    const result = await savePost(
+      deps,
+      form({
+        id: String(id),
+        cover: new File(["not an image"], "cover.png", { type: "image/png" }),
+        removeCover: "on",
+        tagIds: [String(tag), String(other)],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      values: { tagIds: `${tag},${other}`, removeCover: "on" },
+    });
+  });
+
   test("a disguised cover is rejected and nothing changes", async () => {
     const deps = await adminDeps();
     const id = await makePost(deps.db, {

@@ -20,6 +20,7 @@ import {
   requiredText,
   storeUpload,
   type TranslationStatus,
+  tagIdValues,
 } from "./shared";
 
 export interface AdminPostRow {
@@ -164,7 +165,7 @@ export async function savePost(deps: AdminDeps, fd: FormData): Promise<FormResul
   const [post] = await db.select().from(posts).where(eq(posts.id, id));
   if (!post) return fail(fd, { form: MISSING_RECORD });
   const upload = await storeUpload(storage, fd.get("cover"), "image");
-  if (!upload.ok) return fail(fd, { cover: upload.error });
+  if (!upload.ok) return fail(fd, { cover: upload.error }, tagIdValues(fd));
   const coverKey = upload.key ?? (removeCover ? null : post.coverKey);
   const tagIds = await existingTagIds(db, idList(fd, "tagIds"));
   await db.batch([

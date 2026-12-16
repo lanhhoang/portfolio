@@ -26,6 +26,12 @@ export function formValues(fd: FormData): Record<string, string> {
   return values;
 }
 
+/** Submitted tag ids as one comma-separated value (`formValues` keeps only the first of a repeated field). */
+export function tagIdValues(fd: FormData): Record<string, string> {
+  const ids = idList(fd, "tagIds");
+  return ids.length > 0 ? { tagIds: ids.join(",") } : {};
+}
+
 /** `extra` adds values that `formValues` cannot carry, such as repeated rows serialized as JSON. */
 export function fail(
   fd: FormData,
@@ -74,6 +80,11 @@ export const optionalUrl = z
   .trim()
   .default("")
   .refine((v) => v === "" || isHttpUrl(v), "Enter a full URL starting with http:// or https://.");
+
+/** Whether `end` is not before `start` (YYYY-MM or YYYY-MM-DD); a month-only end is its last day, a month-only start its first. */
+export function endsOnOrAfter(end: string, start: string): boolean {
+  return end.padEnd(10, "-99") >= start.padEnd(10, "-00");
+}
 
 const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/;
 /** "" or YYYY-MM or YYYY-MM-DD (experience and project dates). */

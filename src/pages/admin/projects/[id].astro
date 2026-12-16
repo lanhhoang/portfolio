@@ -53,6 +53,8 @@ const path = `/admin/projects/${project.id}`;
 const sv = sharedFailed?.values;
 const val = (name: string, stored: string | number | null) =>
   sv?.[name] ?? (stored === null ? "" : String(stored));
+const submittedTagIds = (v: Record<string, string> | undefined, stored: number[]) =>
+  v?.id ? (v.tagIds ?? "").split(",").filter(Boolean).map(Number) : stored;
 const featuredNumbers = new Set([1, 2, 3, 4, 5, 6]);
 const featuredNow = val("featuredPosition", project.featuredPosition);
 if (/^\d+$/.test(featuredNow)) featuredNumbers.add(Number(featuredNow));
@@ -165,8 +167,9 @@ const featuredOptions = [
           currentKey={project.coverKey}
           error={sharedFailed?.errors.cover}
           removeName="removeCover"
+          removeChecked={sv?.removeCover !== undefined}
         />
-        <TagPicker tags={tagChoices} selected={project.tagIds} />
+        <TagPicker tags={tagChoices} selected={submittedTagIds(sv, project.tagIds)} />
         <div><button type="submit" class={primaryClass}>Save details</button></div>
       </form>
     </section>

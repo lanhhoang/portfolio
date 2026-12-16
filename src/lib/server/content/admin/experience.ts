@@ -8,6 +8,7 @@ import { type FormResult, parseForm } from "../../forms";
 import {
   type AdminDeps,
   calendarDate,
+  endsOnOrAfter,
   fail,
   idField,
   localeField,
@@ -133,7 +134,7 @@ const saveSchema = z
     startedOn: calendarDate,
     endedOn: optionalCalendarDate,
   })
-  .refine((v) => v.endedOn === "" || v.endedOn.padEnd(10, "-99") >= v.startedOn.padEnd(10, "-00"), {
+  .refine((v) => v.endedOn === "" || endsOnOrAfter(v.endedOn, v.startedOn), {
     path: ["endedOn"],
     message: "End date must be after the start date.",
   });

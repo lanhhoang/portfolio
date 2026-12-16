@@ -33,6 +33,8 @@ const post = Number.isInteger(id) ? await getAdminPost(db, id, now) : null;
 if (!post) return new Response(null, { status: 404 });
 const tagChoices = await listTagChoices(db);
 const sharedFailed = formErrors(saveShared);
+const submittedTagIds = (v: Record<string, string> | undefined, stored: number[]) =>
+  v?.id ? (v.tagIds ?? "").split(",").filter(Boolean).map(Number) : stored;
 const translationFailed = formErrors(saveTranslation);
 const removeFailed = formErrors(removeTranslation) ?? formErrors(remove);
 const saved = Astro.url.searchParams.get("saved") === "1";
@@ -100,8 +102,12 @@ const path = `/admin/posts/${post.id}`;
           currentKey={post.coverKey}
           error={sharedFailed?.errors.cover}
           removeName="removeCover"
+          removeChecked={sharedFailed?.values.removeCover !== undefined}
         />
-        <TagPicker tags={tagChoices} selected={post.tagIds} />
+        <TagPicker
+          tags={tagChoices}
+          selected={submittedTagIds(sharedFailed?.values, post.tagIds)}
+        />
         <div><button type="submit" class={primaryClass}>Save cover and tags</button></div>
       </form>
     </section>

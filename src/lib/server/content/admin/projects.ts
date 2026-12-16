@@ -9,6 +9,7 @@ import {
   type AdminDeps,
   checkbox,
   directionField,
+  endsOnOrAfter,
   existingTagIds,
   fail,
   idField,
@@ -25,6 +26,7 @@ import {
   storeUpload,
   swapPositions,
   type TranslationStatus,
+  tagIdValues,
 } from "./shared";
 
 export interface AdminProjectRow {
@@ -213,7 +215,7 @@ const saveSchema = z
     featuredPosition: featuredField,
     removeCover: checkbox,
   })
-  .refine((v) => v.endedOn === "" || v.startedOn === "" || v.endedOn >= v.startedOn, {
+  .refine((v) => v.endedOn === "" || v.startedOn === "" || endsOnOrAfter(v.endedOn, v.startedOn), {
     path: ["endedOn"],
     message: "End date must be after the start date.",
   });
@@ -221,13 +223,13 @@ const saveSchema = z
 /** Shared fields: role, dates, links, featured position, cover and tags. */
 export async function saveProject(deps: AdminDeps, fd: FormData): Promise<FormResult> {
   const parsed = parseForm(saveSchema, fd);
-  if (!parsed.success) return { ok: false, errors: parsed.errors, values: parsed.values };
+  if (!parsed.success) return fail(fd, parsed.errors, tagIdValues(fd));
   const { db, storage, now } = deps;
   const input = parsed.data;
   const [project] = await db.select().from(projects).where(eq(projects.id, input.id));
   if (!project) return fail(fd, { form: MISSING_RECORD });
   const upload = await storeUpload(storage, fd.get("cover"), "image");
-  if (!upload.ok) return fail(fd, { cover: upload.error });
+  if (!upload.ok) return fail(fd, { cover: upload.error }, tagIdValues(fd));
   const tagIds = await existingTagIds(db, idList(fd, "tagIds"));
   await db.batch([
     db
