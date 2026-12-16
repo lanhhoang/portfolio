@@ -1,0 +1,168 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import MoveButtons from "../../components/admin/MoveButtons.astro";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import TextField from "../../components/admin/TextField.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { buttonClass, inputClass, primaryClass } from "../../lib/admin/ui";
+import { LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
+import { listAdminSkillGroups } from "../../lib/server/content/admin/skills";
+import { getDb } from "../../lib/server/context";
+
+const outcomes = {
+  createGroup: Astro.getActionResult(actions.admin.skills.createGroup),
+  saveGroupTranslation: Astro.getActionResult(actions.admin.skills.saveGroupTranslation),
+  moveGroup: Astro.getActionResult(actions.admin.skills.moveGroup),
+  removeGroup: Astro.getActionResult(actions.admin.skills.removeGroup),
+  addSkill: Astro.getActionResult(actions.admin.skills.addSkill),
+  saveSkill: Astro.getActionResult(actions.admin.skills.saveSkill),
+  moveSkill: Astro.getActionResult(actions.admin.skills.moveSkill),
+  removeSkill: Astro.getActionResult(actions.admin.skills.removeSkill),
+};
+for (const result of Object.values(outcomes)) {
+  if (wasOk(result)) return Astro.redirect(afterSave(Astro.url));
+}
+const failures = Object.fromEntries(
+  Object.entries(outcomes).map(([name, result]) => [name, formErrors(result)]),
+);
+const anyFormError = Object.values(failures).find((f) => f?.errors.form)?.errors.form;
+/** Error of the rename, move or remove form that just failed for this skill (matched by submitted id). */
+const rowError = (skillId: number) => {
+  for (const failed of [failures.saveSkill, failures.moveSkill, failures.removeSkill]) {
+    if (failed?.values.id === String(skillId)) return failed.errors.name ?? failed.errors.form;
+  }
+  return undefined;
+};
+const groups = await listAdminSkillGroups(getDb());
+const saved = Astro.url.searchParams.get("saved") === "1";
+---
+
+<AdminLayout title="Skills">
+  <PageHeader title="Skills" />
+  <FormMessage error={anyFormError} saved={saved} />
+  <ul class="mb-8 grid gap-6">
+    {groups.map((group) => (
+      <li class="grid gap-4 rounded border border-neutral-300 p-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="text-lg font-semibold">{group.names.en ?? "(no English name)"}</h2>
+          <span class="ml-auto">
+            <MoveButtons
+              action={actions.admin.skills.moveGroup}
+              id={group.id}
+              name={group.names.en ?? "group"}
+            />
+          </span>
+        </div>
+        {LOCALES.map((l) => {
+          const failed =
+            failures.saveGroupTranslation?.values.id === String(group.id) &&
+            failures.saveGroupTranslation.values.locale === l
+              ? failures.saveGroupTranslation
+              : null;
+          return (
+            <form
+              method="POST"
+              action={actions.admin.skills.saveGroupTranslation}
+              class="grid items-end gap-2 sm:grid-cols-[1fr_auto]"
+            >
+              <input type="hidden" name="id" value={group.id}>
+              <input type="hidden" name="locale" value={l}>
+              <TextField
+                name="name"
+                id={`group-${group.id}-${l}`}
+                label={`Group name (${LOCALE_LABELS[l]})`}
+                value={failed?.values.name ?? group.names[l] ?? ""}
+                error={failed?.errors.name}
+              />
+              <button
+                type="submit"
+                class={buttonClass}
+                aria-label={`Save ${LOCALE_LABELS[l]} group name`}
+              >
+                Save
+              </button>
+            </form>
+          );
+        })}
+        <ul class="grid gap-2">
+          {group.skills.map((skill) => (
+            <li class="flex flex-wrap items-center gap-2">
+              <form method="POST" action={actions.admin.skills.saveSkill} class="flex flex-1 gap-2">
+                <input type="hidden" name="id" value={skill.id}>
+                <input
+                  name="name"
+                  value={skill.name}
+                  class={inputClass}
+                  aria-label={`Skill name ${skill.name}`}
+                >
+                <button type="submit" class={buttonClass}>
+                  Rename
+                </button>
+              </form>
+              {rowError(skill.id) && (
+                <p role="alert" class="w-full text-sm text-red-700">
+                  {rowError(skill.id)}
+                </p>
+              )}
+              <MoveButtons
+                action={actions.admin.skills.moveSkill}
+                id={skill.id}
+                name={skill.name}
+              />
+              <form method="POST" action={actions.admin.skills.removeSkill}>
+                <input type="hidden" name="id" value={skill.id}>
+                <button type="submit" class={buttonClass} aria-label={`Remove ${skill.name}`}>
+                  Remove
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+        <form
+          method="POST"
+          action={actions.admin.skills.addSkill}
+          class="flex flex-wrap items-end gap-2"
+        >
+          <input type="hidden" name="id" value={group.id}>
+          <TextField
+            name="name"
+            id={`add-${group.id}`}
+            label="Add a skill"
+            value={
+              failures.addSkill?.values.id === String(group.id) ? failures.addSkill.values.name : ""
+            }
+            error={
+              failures.addSkill?.values.id === String(group.id)
+                ? failures.addSkill.errors.name
+                : undefined
+            }
+          />
+          <button type="submit" class={buttonClass}>
+            Add skill
+          </button>
+        </form>
+        <DeleteConfirm
+          action={actions.admin.skills.removeGroup}
+          label="Delete group"
+          warning="This deletes the group and all its skills."
+          fields={{ id: group.id }}
+        />
+      </li>
+    ))}
+  </ul>
+  <h2 class="mb-3 text-xl font-semibold">Add a group</h2>
+  <form method="POST" action={actions.admin.skills.createGroup} class="grid max-w-md gap-3">
+    <TextField
+      name="name"
+      id="new-group"
+      label="Group name (English)"
+      value={failures.createGroup?.values.name}
+      error={failures.createGroup?.errors.name}
+      required
+    />
+    <div><button type="submit" class={primaryClass}>Add group</button></div>
+  </form>
+</AdminLayout>
