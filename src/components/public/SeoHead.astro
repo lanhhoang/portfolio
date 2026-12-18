@@ -1,0 +1,38 @@
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { type AlternatesProp, buildHead, type PathFn } from "../../lib/server/seo";
+import { siteUrl } from "../../lib/server/context";
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description: string;
+  /** Only the translations that are public; "all" for pages whose content exists in every locale. */
+  alternates: AlternatesProp;
+  path: PathFn;
+  noindex?: boolean;
+  ogType?: "website" | "article";
+  /** Site-relative image path such as `/media/<key>`. */
+  ogImage?: string | null;
+}
+
+const { locale, title, description, alternates, path, noindex, ogType, ogImage } = Astro.props;
+// Absolute URLs come from SITE_URL (parent fact 20), never from Astro.url.origin.
+const head = buildHead({
+  site: siteUrl(),
+  pathname: Astro.url.pathname,
+  locale,
+  title,
+  description,
+  alternates,
+  path,
+  noindex,
+  ogType,
+  ogImage,
+});
+---
+
+{head.canonical && <link rel="canonical" href={head.canonical}>}
+{head.hreflang.map((l) => <link rel="alternate" hreflang={l.hreflang} href={l.href}>)}
+{head.og.map((m) => <meta property={m.property} content={m.content}>)}
+<meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"}>

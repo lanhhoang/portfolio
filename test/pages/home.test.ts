@@ -4,7 +4,10 @@ import Home from "../../src/pages/[locale]/index.astro";
 
 const profile = vi.hoisted(() => ({ byLocale: {} as Record<string, unknown> }));
 const lists = vi.hoisted(() => ({ projects: [] as unknown[], posts: [] as unknown[] }));
-vi.mock("../../src/lib/server/context", () => ({ getDb: () => ({}) }));
+vi.mock("../../src/lib/server/context", () => ({
+  getDb: () => ({}),
+  siteUrl: () => "https://example.test",
+}));
 vi.mock("../../src/lib/server/content/public", () => ({
   getProfile: async (_db: unknown, locale: string) => profile.byLocale[locale],
   listProjects: async () => lists.projects,
@@ -44,7 +47,7 @@ async function render(locale: string) {
   const container = await AstroContainer.create();
   return container.renderToString(Home, {
     params: { locale },
-    request: new Request(`http://localhost/${locale}`),
+    request: new Request(`http://192.168.1.20:4321/${locale}?utm=x`),
   });
 }
 
@@ -137,4 +140,14 @@ test("home without a translated profile shows the notice, noindex and no English
   expect(html).toContain('content="noindex"');
   expect(html).not.toContain("Product engineer");
   expect(html).not.toContain("Ingénieure produit");
+});
+
+test("home carries an absolute canonical, hreflang for its translated profiles and Open Graph tags", async () => {
+  const html = await render("en");
+  expect(html).toContain('<link rel="canonical" href="https://example.test/en">');
+  expect(html).toContain('hreflang="fr" href="https://example.test/fr"');
+  expect(html).toContain('hreflang="x-default" href="https://example.test/en"');
+  expect(html).not.toContain('rel="alternate" hreflang="vi"');
+  expect(html).toContain('property="og:url" content="https://example.test/en"');
+  expect(html).not.toContain("192.168.1.20");
 });

@@ -106,6 +106,11 @@ Every phase relies on these; do not rediscover them.
 | `src/pages/[locale]/**`                                                                        | Public pages                                                                                                                         | 5, 6, 7       |
 | `src/pages/sitemap.xml.ts`, `src/pages/robots.txt.ts`                                          | SEO                                                                                                                                  | 6             |
 | `src/lib/server/seo.ts`                                                                        | Canonical, `hreflang`, JSON-LD builders                                                                                              | 6             |
+| `src/lib/i18n/format.ts`                                                                       | `formatDate`, `formatYearMonth`, `formatPeriod`, `isoDate` (UTC, per locale)                                                         | 6             |
+| `src/lib/public/articles.ts`                                                                   | `ProjectArticleData`, `PostArticleData` (shared by public pages and admin preview)                                                   | 6             |
+| `src/lib/server/resume-pdf.ts`                                                                 | `resumePdfResponse` (streams the stored résumé PDF)                                                                                  | 6             |
+| `src/lib/routes.ts`                                                                            | `routes` (public paths per locale; Phase 6 adds `resumePdf`)                                                                         | 5, 6          |
+| `src/lib/public/owner.ts`                                                                      | `Owner`, `ownerFrom(profile)` (what the footer shows)                                                                                | 5             |
 | `src/lib/server/mailer.ts`, `src/lib/server/turnstile.ts`, `src/lib/server/content/contact.ts` | Contact                                                                                                                              | 7             |
 | `scripts/backup.mjs`, `docs/operations.md`                                                     | Backups, runbook                                                                                                                     | 8             |
 | `scripts/restore-drill.sh`, `test/scripts/backup.test.ts`                                      | Restore drill on throwaway volumes; rotation tests                                                                                   | 8             |
@@ -429,7 +434,37 @@ export function getResume(
 } | null>;
 ```
 
-Phase 6 adds sitemap reads to `public.ts`: `listPublicLocales`, `listPublicDocuments`, `listResumeLocales`, `getSitemapData` (signatures in Phase 6 Task 6.1). `SeoHead.astro` (Phase 6) takes its own `alternates` for `hreflang` (only locales with public content), separate from the switcher, which may get `"all"`. Phase 6 Task 6.9 supersedes Phase 4's preview rendering; Phase 6 Task 6.10 renames the preview test ids to `article-title`/`article-body`.
+Phase 6 adds sitemap reads to `public.ts`, behind `publicWhere` (Phase 6 Task 6.1):
+
+```ts
+export type PublicKind = "project" | "post";
+export interface PublicDocument {
+  id: number;
+  alternates: Alternate[]; // public translations only, LOCALES order
+  updatedAt: Date; // newest updatedAt among the public translations
+}
+export interface SitemapData {
+  profileLocales: Locale[];
+  resumeLocales: Locale[];
+  projectLocales: Locale[];
+  postLocales: Locale[];
+  projects: PublicDocument[];
+  posts: PublicDocument[];
+}
+
+export function listPublicLocales(
+  db: Db,
+  a: { now: Date; kind: PublicKind },
+): Promise<Locale[]>; // locales with at least one public translation, LOCALES order
+export function listPublicDocuments(
+  db: Db,
+  a: { now: Date; kind: PublicKind },
+): Promise<PublicDocument[]>; // one per project or post with a public translation
+export function listResumeLocales(db: Db): Promise<Locale[]>; // locales with a résumé translation
+export function getSitemapData(db: Db, now: Date): Promise<SitemapData>;
+```
+
+`getProject` (`liveUrl`, `sourceUrl`) and `listExperience` (`organizationUrl`) return only http(s) URLs, like the profile links. `SeoHead.astro` (Phase 6) takes its own `alternates` for `hreflang` (only locales with public content), separate from the switcher, which may get `"all"`; a page with one public translation emits no `hreflang`. Phase 6 Task 6.9 supersedes Phase 4's preview rendering and renames the preview test ids to `article-title`/`article-body` (the id swap in Phase 4's e2e ships in the same task).
 
 `export function likePattern(q: string | undefined): string | null;` builds the search pattern (null for blank).
 
@@ -598,7 +633,7 @@ export type Dictionary = DeepWiden<typeof en>;  // same shape, string values
 export function dictionary(locale: Locale): Dictionary;
 ```
 
-`PublicLayout.astro` props: `{ locale: Locale; title: string; description: string; alternates: Alternate[] | "all" | "none"; path: (l: Locale, slug?: string) => string; noindex?: boolean; jsonLd?: object[] }`. Theme: `<html data-theme>` set before first paint by one inline script reading `localStorage.theme` (`light | dark | system`), toggled by a small script; its SHA-256 is registered in `astro.config.mjs` `scriptDirective.hashes` (fact 4). Extra layout props: `owner?: Owner`, named slot `head`. `alternates`: `Alternate[]` links exactly those locales; `"all"` every locale (pages with no authored content per locale); `"none"` no alternates. Components: `src/components/public/LanguageSwitcher.astro` `{ locale, alternates, path }`, `src/components/public/MissingTranslation.astro` `{ locale, enPath }`.
+`PublicLayout.astro` props: `{ locale: Locale; title: string; description: string; alternates: Alternate[] | "all" | "none"; path: (l: Locale, slug?: string) => string; noindex?: boolean; jsonLd?: object[] }`. Theme: `<html data-theme>` set before first paint by one inline script reading `localStorage.theme` (`light | dark | system`), toggled by a small script; its SHA-256 is registered in `astro.config.mjs` `scriptDirective.hashes` (fact 4). Extra layout props: `owner?: Owner`, named slot `head`. `alternates`: `Alternate[]` links exactly those locales; `"all"` every locale (pages with no authored content per locale); `"none"` no alternates. Components: `src/components/public/LanguageSwitcher.astro` `{ locale, alternates, path }`, `src/components/public/MissingTranslation.astro` `{ locale, enPath }`. A page whose own locale has no content shows the notice (or an empty state) and passes `noindex`, so it has no canonical and no `hreflang` (Phase 6).
 
 ### Contact (Phase 7)
 

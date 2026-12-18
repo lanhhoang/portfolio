@@ -9,5 +9,6 @@ export const routes = {
   post: (l: Locale, slug: string) => `/${l}/blog/${slug}`,
   about: (l: Locale) => `/${l}/about`,
   resume: (l: Locale) => `/${l}/resume`,
+  resumePdf: (l: Locale) => `/${l}/resume.pdf`,
   contact: (l: Locale) => `/${l}/contact`,
 } as const;

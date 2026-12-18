@@ -243,8 +243,8 @@ export async function getProject(
     date: dateOf(t),
     tags: tagMap.get(p.id) ?? [],
     bodyHtml: t.bodyHtml,
-    liveUrl: p.liveUrl,
-    sourceUrl: p.sourceUrl,
+    liveUrl: p.liveUrl && isWebUrl(p.liveUrl) ? p.liveUrl : null,
+    sourceUrl: p.sourceUrl && isWebUrl(p.sourceUrl) ? p.sourceUrl : null,
     images,
     alternates: alternates.sort(byLocaleOrder),
   };
@@ -399,7 +399,8 @@ export async function listTags(
 
 // Profile, experience, skills, résumé
 
-function isWebUrl(url: string): boolean {
+/** True for http(s) URLs only; stored links are rechecked with it on read. */
+export function isWebUrl(url: string): boolean {
   try {
     const { protocol } = new URL(url);
     return protocol === "http:" || protocol === "https:";
@@ -475,7 +476,7 @@ export async function listExperience(
     summaryHtml: string;
   }[]
 > {
-  return db
+  const rows = await db
     .select({
       id: experiences.id,
       organization: experiences.organization,
@@ -495,6 +496,10 @@ export async function listExperience(
       ),
     )
     .orderBy(asc(experiences.position), asc(experiences.id));
+  return rows.map((r) => ({
+    ...r,
+    organizationUrl: r.organizationUrl && isWebUrl(r.organizationUrl) ? r.organizationUrl : null,
+  }));
 }
 
 export async function listSkillGroups(
@@ -553,4 +558,110 @@ export async function getResume(
     )
     .where(eq(resume.id, 1));
   return row ?? null;
+}
+
+export type PublicKind = "project" | "post";
+
+/** Locales with at least one public project (or post) translation, in LOCALES order. */
+export async function listPublicLocales(
+  db: Db,
+  a: { now: Date; kind: PublicKind },
+): Promise<Locale[]> {
+  const table = a.kind === "project" ? projectTranslations : postTranslations;
+  const rows = await db
+    .selectDistinct({ locale: table.locale })
+    .from(table)
+    .where(publicWhere(table, a.now));
+  return LOCALES.filter((l) => rows.some((r) => r.locale === l));
+}
+
+export interface PublicDocument {
+  id: number;
+  alternates: Alternate[]; // public translations only, LOCALES order
+  updatedAt: Date; // newest change among the public translations, never before it became public
+}
+
+/** One entry per project (or post) with at least one public translation. */
+export async function listPublicDocuments(
+  db: Db,
+  a: { now: Date; kind: PublicKind },
+): Promise<PublicDocument[]> {
+  const rows =
+    a.kind === "project"
+      ? await db
+          .select({
+            id: projectTranslations.projectId,
+            locale: projectTranslations.locale,
+            slug: projectTranslations.slug,
+            updatedAt: projectTranslations.updatedAt,
+            state: projectTranslations.state,
+            scheduledAt: projectTranslations.scheduledAt,
+            publishedAt: projectTranslations.publishedAt,
+          })
+          .from(projectTranslations)
+          .where(publicWhere(projectTranslations, a.now))
+          .orderBy(asc(projectTranslations.projectId))
+      : await db
+          .select({
+            id: postTranslations.postId,
+            locale: postTranslations.locale,
+            slug: postTranslations.slug,
+            updatedAt: postTranslations.updatedAt,
+            state: postTranslations.state,
+            scheduledAt: postTranslations.scheduledAt,
+            publishedAt: postTranslations.publishedAt,
+          })
+          .from(postTranslations)
+          .where(publicWhere(postTranslations, a.now))
+          .orderBy(asc(postTranslations.postId));
+  const byId = new Map<number, PublicDocument>();
+  for (const r of rows) {
+    // A scheduled item saved before it was due changed, for a reader, when it became public.
+    const published = effectiveDate(r);
+    const changed = published && published > r.updatedAt ? published : r.updatedAt;
+    const doc = byId.get(r.id) ?? { id: r.id, alternates: [], updatedAt: changed };
+    doc.alternates.push({ locale: r.locale, slug: r.slug });
+    if (changed > doc.updatedAt) doc.updatedAt = changed;
+    byId.set(r.id, doc);
+  }
+  return [...byId.values()].map((d) => ({ ...d, alternates: d.alternates.sort(byLocaleOrder) }));
+}
+
+/** Locales with a résumé translation, in LOCALES order. */
+export async function listResumeLocales(db: Db): Promise<Locale[]> {
+  const rows = await db
+    .select({ locale: resumeTranslations.locale })
+    .from(resumeTranslations)
+    .where(eq(resumeTranslations.resumeId, 1));
+  return LOCALES.filter((l) => rows.some((r) => r.locale === l));
+}
+
+export interface SitemapData {
+  profileLocales: Locale[];
+  resumeLocales: Locale[];
+  projectLocales: Locale[];
+  postLocales: Locale[];
+  projects: PublicDocument[];
+  posts: PublicDocument[];
+}
+
+/** Everything the sitemap needs, read through the public predicate. */
+export async function getSitemapData(db: Db, now: Date): Promise<SitemapData> {
+  const [profileRow, resumeLocales, projectLocales, postLocales, projectDocs, postDocs] =
+    await Promise.all([
+      getProfile(db, "en"),
+      listResumeLocales(db),
+      listPublicLocales(db, { now, kind: "project" }),
+      listPublicLocales(db, { now, kind: "post" }),
+      listPublicDocuments(db, { now, kind: "project" }),
+      listPublicDocuments(db, { now, kind: "post" }),
+    ]);
+  return {
+    profileLocales: profileRow.locales,
+    resumeLocales,
+    projectLocales,
+    postLocales,
+    projects: projectDocs,
+    posts: postDocs,
+  };
 }

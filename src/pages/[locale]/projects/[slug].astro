@@ -1,0 +1,53 @@
+---
+import ProjectArticle from "../../../components/public/ProjectArticle.astro";
+import SeoHead from "../../../components/public/SeoHead.astro";
+import PublicLayout from "../../../layouts/PublicLayout.astro";
+import { isLocale } from "../../../lib/i18n/locales";
+import { dictionary } from "../../../lib/i18n/t";
+import { ownerFrom } from "../../../lib/public/owner";
+import { routes } from "../../../lib/routes";
+import { getDb } from "../../../lib/server/context";
+import { getProfile, getProject } from "../../../lib/server/content/public";
+
+const { locale, slug } = Astro.params;
+if (!isLocale(locale) || !slug) return new Response(null, { status: 404 });
+
+const db = getDb();
+const project = await getProject(db, { locale, slug, now: new Date() });
+if (!project) return new Response(null, { status: 404 });
+const profile = await getProfile(db, locale);
+const t = dictionary(locale);
+const description = project.summary || project.title;
+const owner = ownerFrom(profile);
+const title = owner ? `${project.title} — ${owner.name}` : project.title;
+const path = (l: typeof locale, s?: string) => (s ? routes.project(l, s) : routes.work(l));
+---
+
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={description}
+  alternates={project.alternates}
+  path={path}
+  owner={owner}
+>
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={title}
+    description={description}
+    alternates={project.alternates}
+    path={path}
+    ogType="article"
+    ogImage={project.coverKey ? `/media/${project.coverKey}` : null}
+  />
+  <ProjectArticle locale={locale} project={project} />
+  <p class="mt-12">
+    <a
+      href={routes.work(locale)}
+      class="inline-flex min-h-11 items-center font-medium underline decoration-[1.5px] underline-offset-6"
+    >
+      {t.work.back}
+    </a>
+  </p>
+</PublicLayout>

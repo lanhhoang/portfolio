@@ -1,0 +1,121 @@
+---
+import ExperienceList from "../../components/public/ExperienceList.astro";
+import MissingTranslation from "../../components/public/MissingTranslation.astro";
+import SeoHead from "../../components/public/SeoHead.astro";
+import SkillList from "../../components/public/SkillList.astro";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+import { isLocale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { ownerFrom } from "../../lib/public/owner";
+import { routes } from "../../lib/routes";
+import { getDb, siteUrl } from "../../lib/server/context";
+import { getProfile, listExperience, listSkillGroups } from "../../lib/server/content/public";
+import { personJsonLd } from "../../lib/server/seo";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const t = dictionary(locale);
+const db = getDb();
+const [profile, experience, skillGroups] = await Promise.all([
+  getProfile(db, locale),
+  listExperience(db, locale),
+  listSkillGroups(db, locale),
+]);
+const me = profile.translation;
+const owner = ownerFrom(profile);
+const title = owner ? `${t.about.title} — ${owner.name}` : t.about.title;
+const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
+const description = me?.headline || t.about.title;
+// hreflang lists only the languages that have a profile translation.
+const alternates = profile.locales.map((l) => ({ locale: l, slug: "" }));
+const jsonLd = me
+  ? [
+      personJsonLd({
+        site: siteUrl(),
+        locale,
+        name: me.displayName,
+        jobTitle: me.headline,
+        url: routes.about(locale),
+        email: profile.email,
+        portraitKey: profile.portraitKey,
+        sameAs: profile.links.map((link) => link.url),
+      }),
+    ]
+  : [];
+---
+
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={description}
+  alternates="all"
+  path={(l) => routes.about(l)}
+  noindex={!me}
+  jsonLd={jsonLd}
+  owner={owner}
+>
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={title}
+    description={description}
+    alternates={alternates}
+    path={(l) => routes.about(l)}
+    noindex={!me}
+  />
+  <h1 class="text-title">{t.about.title}</h1>
+  {me ? (
+    <>
+      <p class="text-lede mt-4 max-w-prose font-medium">{me.headline}</p>
+      <div class="mt-8 grid gap-10 md:grid-cols-[1fr_auto]">
+        <div class="prose-body" data-testid="bio" set:html={me.bioHtml} />
+        {profile.portraitKey && (
+          <img
+            src={`/media/${profile.portraitKey}`}
+            alt={t.about.portraitAlt(me.displayName)}
+            width="320"
+            height="400"
+            class="aspect-[4/5] w-full max-w-xs object-cover md:w-72"
+          >
+        )}
+      </div>
+      {experience.length > 0 && (
+        <section aria-labelledby="experience" class="mt-16">
+          <h2 id="experience" class="text-title">
+            {t.about.experience}
+          </h2>
+          <div class="mt-8">
+            <ExperienceList locale={locale} items={experience} />
+          </div>
+        </section>
+      )}
+      {skillGroups.length > 0 && (
+        <section aria-labelledby="skills" class="mt-16">
+          <h2 id="skills" class="text-title">
+            {t.about.skills}
+          </h2>
+          <div class="mt-8">
+            <SkillList groups={skillGroups} />
+          </div>
+        </section>
+      )}
+      <p class="mt-16">
+        <a
+          href={contactHref}
+          class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+        >
+          {t.about.contact}
+        </a>
+      </p>
+    </>
+  ) : (
+    <div class="mt-6 max-w-prose">
+      {locale === "en" ? (
+        <p class="text-muted">{t.home.empty}</p>
+      ) : (
+        <MissingTranslation locale={locale} enPath={routes.about("en")} />
+      )}
+    </div>
+  )}
+</PublicLayout>

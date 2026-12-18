@@ -1,0 +1,51 @@
+---
+import { formatDate, isoDate } from "../../lib/i18n/format";
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import type { PostArticleData } from "../../lib/public/articles";
+import { routes } from "../../lib/routes";
+
+interface Props {
+  locale: Locale;
+  post: PostArticleData;
+}
+
+const { locale, post } = Astro.props;
+const t = dictionary(locale);
+// "Updated" only for an edit after the date shown, on a different day. A scheduled post is saved
+// before it is due, so its updatedAt can precede the date.
+const edited =
+  post.date &&
+  post.updatedAt &&
+  post.updatedAt > post.date &&
+  isoDate(post.updatedAt) !== isoDate(post.date)
+    ? post.updatedAt
+    : null;
+---
+
+<article lang={locale} class="max-w-prose">
+  {post.date && (
+    <p class="text-muted">
+      <time datetime={isoDate(post.date)}>{formatDate(post.date, locale)}</time>
+      {edited && <span> · {t.journal.updated(formatDate(edited, locale))}</span>}
+    </p>
+  )}
+  <h1 class="text-title mt-2" data-testid="article-title">{post.title}</h1>
+  {post.excerpt && <p class="text-lede mt-4">{post.excerpt}</p>}
+  {post.coverKey && <img src={`/media/${post.coverKey}`} alt="" class="mt-8 h-auto max-w-full">}
+  <div class="prose-body mt-8" data-testid="article-body" set:html={post.bodyHtml} />
+  {post.tags && post.tags.length > 0 && (
+    <ul class="mt-10 flex flex-wrap gap-x-3 sm:gap-x-6">
+      {post.tags.map((tag) => (
+        <li>
+          <a
+            href={`${routes.journal(locale)}?tag=${encodeURIComponent(tag.slug)}`}
+            class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
+          >
+            {tag.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</article>

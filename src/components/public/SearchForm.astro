@@ -1,0 +1,45 @@
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+  /** The list page the form submits to (GET). */
+  action: string;
+  q?: string;
+  tag?: string;
+}
+
+const { locale, action, q = "", tag } = Astro.props;
+const t = dictionary(locale);
+---
+
+<search>
+  <form method="get" action={action} class="flex flex-wrap items-center gap-x-6 gap-y-2">
+    <label for="q" class="sr-only">{t.search.label}</label>
+    <input
+      id="q"
+      name="q"
+      type="search"
+      value={q}
+      maxlength="100"
+      autocomplete="off"
+      class="min-h-11 w-full max-w-sm border border-line-strong bg-canvas px-3 sm:w-auto sm:flex-1"
+    >
+    {tag && <input type="hidden" name="tag" value={tag}>}
+    <button
+      type="submit"
+      class="inline-flex min-h-11 items-center font-medium underline decoration-[1.5px] underline-offset-6"
+    >
+      {t.search.button}
+    </button>
+    {(q || tag) && (
+      <a
+        href={action}
+        class="inline-flex min-h-11 items-center font-medium underline decoration-[1.5px] underline-offset-6"
+      >
+        {t.search.clear}
+      </a>
+    )}
+  </form>
+</search>

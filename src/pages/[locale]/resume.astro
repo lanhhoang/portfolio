@@ -1,0 +1,104 @@
+---
+import ExperienceList from "../../components/public/ExperienceList.astro";
+import MissingTranslation from "../../components/public/MissingTranslation.astro";
+import SeoHead from "../../components/public/SeoHead.astro";
+import SkillList from "../../components/public/SkillList.astro";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+import { isLocale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { ownerFrom } from "../../lib/public/owner";
+import { routes } from "../../lib/routes";
+import { getDb } from "../../lib/server/context";
+import {
+  getProfile,
+  getResume,
+  listExperience,
+  listResumeLocales,
+  listSkillGroups,
+} from "../../lib/server/content/public";
+import { isPdfKey } from "../../lib/server/resume-pdf";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const t = dictionary(locale);
+const db = getDb();
+const [resume, profile, experience, skillGroups, locales] = await Promise.all([
+  getResume(db, locale),
+  getProfile(db, locale),
+  listExperience(db, locale),
+  listSkillGroups(db, locale),
+  listResumeLocales(db),
+]);
+const owner = ownerFrom(profile);
+const pageTitle = resume?.title ?? t.resume.title;
+const title = owner ? `${pageTitle} — ${owner.name}` : pageTitle;
+const description = resume?.description || t.resume.description;
+const alternates = locales.map((l) => ({ locale: l, slug: "" }));
+---
+
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={description}
+  alternates="all"
+  path={(l) => routes.resume(l)}
+  noindex={!resume}
+  owner={owner}
+>
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={title}
+    description={description}
+    alternates={alternates}
+    path={(l) => routes.resume(l)}
+    noindex={!resume}
+  />
+  <h1 class="text-title">{pageTitle}</h1>
+  {resume ? (
+    <>
+      {resume.description && <p class="text-lede mt-4 max-w-prose">{resume.description}</p>}
+      <p class="mt-6">
+        {resume.pdfKey && isPdfKey(resume.pdfKey) ? (
+          <a
+            href={routes.resumePdf(locale)}
+            class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+          >
+            {t.resume.download}
+          </a>
+        ) : (
+          <span class="text-muted">{t.resume.noPdf}</span>
+        )}
+      </p>
+      {experience.length > 0 && (
+        <section aria-labelledby="experience" class="mt-16">
+          <h2 id="experience" class="text-title">
+            {t.resume.experience}
+          </h2>
+          <div class="mt-8">
+            <ExperienceList locale={locale} items={experience} />
+          </div>
+        </section>
+      )}
+      {skillGroups.length > 0 && (
+        <section aria-labelledby="skills" class="mt-16">
+          <h2 id="skills" class="text-title">
+            {t.resume.skills}
+          </h2>
+          <div class="mt-8">
+            <SkillList groups={skillGroups} />
+          </div>
+        </section>
+      )}
+    </>
+  ) : (
+    <div class="mt-6 max-w-prose">
+      {locale === "en" ? (
+        <p class="text-muted">{t.home.empty}</p>
+      ) : (
+        <MissingTranslation locale={locale} enPath={routes.resume("en")} />
+      )}
+    </div>
+  )}
+</PublicLayout>
