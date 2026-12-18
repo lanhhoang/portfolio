@@ -1,0 +1,114 @@
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+interface FirstPaint {
+  theme: string | undefined;
+  scheme: string;
+  background: string;
+}
+type Probed = Window & { __firstPaint?: FirstPaint };
+
+test("theme toggle persists and no flash", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  page.on("pageerror", (e) => problems.push(String(e)));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/en");
+
+  const toggle = page.getByRole("button", { name: "Dark theme" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
+
+  // On the next navigation, record how the very first rendered <body> looks.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const w = window as Probed;
+      if (document.body && !w.__firstPaint) {
+        w.__firstPaint = {
+          theme: document.documentElement.dataset.theme,
+          scheme: getComputedStyle(document.documentElement).colorScheme,
+          background: getComputedStyle(document.body).backgroundColor,
+        };
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/fr");
+  const first = await page.evaluate(() => (window as Probed).__firstPaint);
+  const settled = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(first?.theme).toBe("dark");
+  expect(first?.scheme).toBe("dark");
+  expect(first?.background).toBe(settled);
+  expect(first?.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(problems).toEqual([]);
+});
+
+test("the inline theme script is allowed by the content security policy", async ({ request }) => {
+  const response = await request.get("/en");
+  const csp = response.headers()["content-security-policy"];
+  const html = await response.text();
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  expect(inline.length).toBeGreaterThan(0);
+  for (const body of inline) {
+    const hash = `sha256-${createHash("sha256").update(body).digest("base64")}`;
+    expect(csp, `hash for ${body.slice(0, 30)}`).toContain(hash);
+  }
+});
+
+test("language switcher on home", async ({ page }) => {
+  await page.goto("/en");
+  const nav = page.getByRole("navigation", { name: "Language" });
+  await expect(nav.getByText("English")).toHaveAttribute("aria-current", "true");
+  await nav.getByRole("link", { name: "Français" }).click();
+  await expect(page).toHaveURL(/\/fr$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  const french = page.getByRole("navigation", { name: "Langue" });
+  await expect(french.getByText("Français")).toHaveAttribute("aria-current", "true");
+  await french.getByRole("link", { name: "Tiếng Việt" }).click();
+  await expect(page).toHaveURL(/\/vi$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+});
+
+test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {
+  await page.goto("/fr");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Aller au contenu principal" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+  await expect(page.locator("main")).toBeFocused();
+});
+
+test("every locale fits 320 px wide and loads fonts from this origin only", async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const foreign: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(origin) && !r.url().startsWith("data:")) foreign.push(r.url());
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const locale of ["en", "fr", "vi"]) {
+    await page.goto(`/${locale}`);
+    await page.evaluate(() => document.fonts.ready);
+    const fits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(fits, `${locale} has no horizontal scroll at 320 px`).toBe(true);
+  }
+  await page.goto("/vi");
+  await page.evaluate(() => document.fonts.ready);
+  const loaded = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.unicodeRange),
+  );
+  expect(loaded.some((range) => range.includes("U+1EA0-1EF9"))).toBe(true);
+  expect(foreign).toEqual([]);
+});
