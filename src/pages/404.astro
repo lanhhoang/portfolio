@@ -1,16 +1,36 @@
 ---
-import "../styles/global.css";
+import PublicLayout from "../layouts/PublicLayout.astro";
+import { LOCALE_COOKIE, pickLocale } from "../lib/i18n/locales";
+import { dictionary } from "../lib/i18n/t";
+import { routes } from "../lib/routes";
+
+// An unmatched path has no locale segment: use the saved choice, then Accept-Language, then en.
+const locale = pickLocale(
+  Astro.cookies.get(LOCALE_COOKIE)?.value,
+  Astro.request.headers.get("accept-language"),
+);
+const t = dictionary(locale);
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex">
-    <title>Page not found</title>
-  </head>
-  <body class="mx-auto max-w-prose p-6 font-sans">
-    <h1 class="text-2xl font-bold">Page not found</h1>
-    <p class="mt-4"><a class="underline" href="/">Go to the home page</a></p>
-  </body>
-</html>
+<PublicLayout
+  locale={locale}
+  title={t.notFound.title}
+  description={t.notFound.body}
+  alternates="none"
+  path={(l) => routes.home(l)}
+  noindex
+>
+  <section class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24">
+    <p aria-hidden="true" class="text-display">404</p>
+    <div class="bg-surface p-7 sm:p-8">
+      <h1 class="text-lede">{t.notFound.title}</h1>
+      <p class="mt-2 text-muted">{t.notFound.body}</p>
+      <a
+        href={routes.home(locale)}
+        class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+      >
+        {t.notFound.home}
+      </a>
+    </div>
+  </section>
+</PublicLayout>
