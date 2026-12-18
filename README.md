@@ -7,7 +7,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 ## What works today
 
 - `/` redirects to `/en`, `/fr` or `/vi`: a saved `locale` cookie wins, then the browser's `Accept-Language`, then English.
-- `/en`, `/fr`, `/vi` show a placeholder page and save the locale in a `locale` cookie (one year, `SameSite=Lax`).
+- `/en`, `/fr`, `/vi` show the home page and save the locale in a `locale` cookie (one year, `SameSite=Lax`).
 - Any other first path segment (`/zz`, `/zz/anything`) and any unknown path render the not-found page with status 404.
 - `/healthz` answers `200 ok` once the migrated database answers a query, `503` otherwise.
 - Every page has one URL: a trailing slash (`/en/`) answers `301` to the bare path (`trailingSlash: "never"`).
@@ -20,6 +20,12 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state.
 - Images (JPEG, PNG, WebP, AVIF, up to 5 MB) and résumé PDFs (up to 10 MB) are checked by content, stored under unguessable content-addressed names in `DATA_DIR/uploads` and served from `/media/<name>`. Removing a record or link does not delete the file.
 - The dashboard lists drafts, scheduled items, unread messages and failed email deliveries (messages arrive with the contact form in a later phase).
+- `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline, the three languages, featured work and the latest posts, with a language switcher and a light/dark toggle (saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
+- `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
+
+## Design system
+
+Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must include a Vietnamese subset. To change the design, change the colours and `@import` lines in `src/styles/global.css` and the matching values in `DESIGN.md` together; `pnpm test` (among its other tests) checks contrast, font coverage and that the two agree. Public UI strings live in `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; a key missing from `fr` or `vi` fails `pnpm typecheck`.
 
 ## Requirements
 
