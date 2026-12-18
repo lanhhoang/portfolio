@@ -33,6 +33,11 @@ vite.config.*.timestamp-*
 .playwright-mcp/
 .superpowers/
 .ruby-lsp/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/config.local.json
+.taste-skill/
 
 # OS
 .DS_Store
