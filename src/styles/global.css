@@ -106,9 +106,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
   ::view-transition-group(wall-label) {
     animation-duration: 180ms;
   }
@@ -120,8 +117,7 @@
       opacity: 0;
     }
   }
-  a,
-  button {
+  :root[data-theme] :is(a, button) {
     transition:
       text-decoration-color 120ms ease,
       color 120ms ease;

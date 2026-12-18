@@ -44,6 +44,14 @@ const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c
     <meta name="description" content={description}>
     {noindex && <meta name="robots" content="noindex" />}
     <slot name="head" />
+    <!-- Public pages only: the admin shell shares global.css and keeps plain navigations. -->
+    <style is:global>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition {
+          navigation: auto;
+        }
+      }
+    </style>
     <script is:inline set:html={THEME_INIT_SCRIPT} />
     {jsonLd.map((data) => (
       <script type="application/ld+json" is:inline set:html={jsonLdText(data)} />

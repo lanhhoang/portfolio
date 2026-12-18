@@ -32,10 +32,12 @@ test("the language switcher links only the published translations", async () => 
 
 test("the language switcher shows short codes and names each language in full", async () => {
   const html = await render(LanguageSwitcher, { locale: "en", alternates: "all", path });
-  expect(html).toMatch(/<a[^>]*aria-label="Tiếng Việt"[^>]*>\s*VI\s*<\/a>/);
+  // The visible code stays in the accessible name (WCAG 2.5.3), followed by the full name.
+  expect(html).not.toMatch(/<(a|span)[^>]*aria-label=/);
   expect(html).toMatch(
-    /aria-current="true"[^>]*>\s*<span aria-hidden="true">EN<\/span>\s*<span class="sr-only">English<\/span>/,
+    /<a[^>]*href="\/vi"[^>]*>\s*VI\s*<span class="sr-only"> Tiếng Việt<\/span>\s*<\/a>/,
   );
+  expect(html).toMatch(/aria-current="true"[^>]*>\s*EN\s*<span class="sr-only"> English<\/span>/);
 });
 
 test("alternates all links every language and none links no other", async () => {
