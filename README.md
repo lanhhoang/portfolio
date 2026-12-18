@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with a single-owner admin (the public pages come in later phases). Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
+Personal portfolio and blog in English, French and Vietnamese, with the public site and a single-owner admin (the contact form comes in a later phase). Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`.
 
@@ -17,10 +17,13 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy`; `/admin` responses are `Cache-Control: no-store`.
 - The admin (`/admin`, English, behind the sign-in) manages all content: profile (email, links, portrait, text per language), experience and skills (ordered), résumé (title, description, PDF per language), tags (names per language), projects (details, tags, cover, gallery, featured position) and posts. Each project and post has per-language tabs showing Missing / Draft / Scheduled / Published.
 - Saving a translation can draft, publish, schedule or unpublish it. A French or Vietnamese translation cannot be public or scheduled before the English one, and English cannot be unpublished or pushed later while another language depends on it; the error names the languages to fix first. Slugs are generated from titles (diacritics stripped) and changing a published slug needs a confirmation.
-- Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state.
+- Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state, rendered by the same article components as the public pages inside the public layout.
 - Images (JPEG, PNG, WebP, AVIF, up to 5 MB) and résumé PDFs (up to 10 MB) are checked by content, stored under unguessable content-addressed names in `DATA_DIR/uploads` and served from `/media/<name>`. Removing a record or link does not delete the file.
 - The dashboard lists drafts, scheduled items, unread messages and failed email deliveries (messages arrive with the contact form in a later phase).
 - `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline, the three languages, featured work and the latest posts, with a language switcher and a light/dark toggle (saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
+- `/:locale/projects` and `/:locale/blog` list public work and posts with a search box (`?q=`) and tag links (`?tag=`); both stay inside the page language, and a search result page is not indexed. `/:locale/projects/<slug>` and `/:locale/blog/<slug>` show one item (404 unless that translation is public). `/:locale/about` and `/:locale/resume` show the profile, experience and skills; `/:locale/resume.pdf` streams the stored PDF (404 when there is none).
+- A page with no translation in the visited language shows a notice linking to English and is marked `noindex`. Detail pages link only the languages in which they are public.
+- Every indexable page has an absolute canonical, `hreflang` links only where it has more than one public translation, Open Graph tags, and `BlogPosting` (posts) or `Person` (About) JSON-LD. `/sitemap.xml` lists only public translations and `/robots.txt` blocks `/admin`. Absolute URLs come from `SITE_URL` (see [Configuration](#configuration)); set it to the public origin. The sitemap is cached for five minutes, so a newly due scheduled item can take that long to appear.
 - `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
 
 ## Design system
