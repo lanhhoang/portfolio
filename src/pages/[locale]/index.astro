@@ -1,5 +1,6 @@
 ---
 import MissingTranslation from "../../components/public/MissingTranslation.astro";
+import SeoHead from "../../components/public/SeoHead.astro";
 import PostCard from "../../components/public/PostCard.astro";
 import ProjectCard from "../../components/public/ProjectCard.astro";
 import { LOCALES, isLocale } from "../../lib/i18n/locales";
@@ -35,18 +36,30 @@ const shown = (featured.length > 0 ? featured : projects).slice(0, 3);
 const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
 // Hyphenated words ("AI-powered") stay whole on the label; the spaces between words still wrap.
 const words = (text: string) => text.split(/(\S*-\S*)/);
+const description = me?.intro || me?.headline || t.site.fallbackName;
+// hreflang: only the locales with a translated profile (the switcher keeps "all").
+const alternates = profile.locales.map((l) => ({ locale: l, slug: "" }));
 const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
 ---
 
 <PublicLayout
   locale={locale}
   title={title}
-  description={me?.intro || me?.headline || t.site.fallbackName}
+  description={description}
   alternates="all"
   path={(l) => routes.home(l)}
   noindex={!me}
   owner={ownerFrom(profile)}
 >
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={title}
+    description={description}
+    alternates={alternates}
+    path={(l) => routes.home(l)}
+    noindex={!me}
+  />
   {me ? (
     <>
       <section
