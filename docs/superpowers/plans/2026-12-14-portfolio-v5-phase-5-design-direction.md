@@ -4,7 +4,9 @@
 
 **Goal:** Choose the public design direction with the owner through the `impeccable` skill (product truth, then a direction round), stop to amend this plan from the chosen direction, then build the design foundation: tokens, self-hosted Vietnamese-capable fonts, typed en/fr/vi dictionaries, the public layout (skip link, header, language switcher, theme toggle, footer), the missing-translation notice, a localized 404, and the real home page. Finally, document the built system as `DESIGN.md` and run the `design-taste-frontend` checks on the result.
 
-**Status (2026-12-17 readiness review):** Tasks 5.1, 5.3 and 5.4 are ready to execute. Tasks 5.2, 5.5 and 5.6 hold **direction A placeholders**, and Task 5.1b rewrites them from the owner's chosen direction before they run. Tasks 5.7 and 5.8 are direction-independent apart from the class lists they inherit.
+**Status (2026-12-17, Task 5.1b done):** Task 5.1 is complete. The owner chose **Museum Wall Label** (surface brief `.impeccable/surfaces/src-pages-locale-index-astro.md`, sketch `.impeccable/mocks/decision/grounded-label.html`), and Tasks 5.2, 5.3, 5.5 and 5.6 below are written for it. Tasks 5.2–5.8 are ready to execute in order.
+
+**Mock content (owner, 2026-12-17: "any content that has not entered yet just mock it").** `data/portfolio.db` holds the owner's real profile, projects and posts plus these mocks: email `hello@anthonyhoang.example`, a LinkedIn link `https://www.linkedin.com/in/anthony-hoang-example`, all three projects featured (positions 1–3), and plain grey cover plates for the three projects (`tmp/mock-covers/`, stored through `storeUpload`). There is no portrait. The owner replaces every mock in `/admin` before ship (Task 5.8 Step 7).
 
 **Usable result:** `/en`, `/fr` and `/vi` render the real home page (owner name, headline, three-language line, featured work, latest posts) in the chosen design, in light and dark, with a working language switcher and a no-flash theme toggle. `PRODUCT.md` and `DESIGN.md` exist at the repo root and agree with `src/styles/global.css`. Phase 6 builds every other public page on this layout.
 
@@ -48,7 +50,7 @@ Phase 5 additions:
 
 - **No CDN, no remote fonts.** Fonts come from `@fontsource-variable/*` packages, bundled and served from `/_astro/`. The CSP stays `Astro security.csp` with no extra `font-src`/`style-src` origins. A test fails when `global.css` references a URL.
 - **Every font family must ship a Vietnamese subset** (`unicode-range` containing `U+1EA0-1EF9`). A test fails otherwise.
-- `PRODUCT.md` (Task 5.1) and `DESIGN.md` (Task 5.8) are written through impeccable with the owner deciding. The values and markup in Tasks 5.2, 5.5 and 5.6 are **direction A placeholders that build and pass contrast**. Task 5.1b rewrites them from the chosen direction before they run. The tests are value-independent and stay.
+- `PRODUCT.md` (Task 5.1) and `DESIGN.md` (Task 5.8) are written through impeccable with the owner deciding. Tasks 5.2, 5.5 and 5.6 carry the chosen direction (Museum Wall Label, Task 5.1b). The tests are value-independent.
 - **Code-first build path** (owner, 2026-12-17): no generated comp images, so the OpenAI key in the environment is not billed.
 - The admin shell is untouched: all public rules in `global.css` are scoped to `:root[data-theme]`, which only `PublicLayout` sets.
 
@@ -69,7 +71,7 @@ None of parent items 1–5 is exercised by this phase (it reads content through 
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ---- |
 | `PRODUCT.md`, `.impeccable/config.json`, home surface brief, `.gitignore`                                                                                                            | Product truth, build path, direction contract      | 5.1  |
 | this plan                                                                                                                                                                            | Direction-dependent steps rewritten from the brief | 5.1b |
-| `package.json`, `pnpm-lock.yaml`                                                                                                                                                     | Two `@fontsource-variable` packages                | 5.2  |
+| `package.json`, `pnpm-lock.yaml`                                                                                                                                                     | One `@fontsource-variable` package (`manrope`)     | 5.2  |
 | `src/styles/global.css`, `test/design/{contrast,fonts}.test.ts`                                                                                                                      | Tokens, type scale, contrast and font tests        | 5.2  |
 | `src/lib/i18n/dictionaries/{en,fr,vi}.ts`, `src/lib/i18n/t.ts`, `test/i18n/dictionaries.test.ts`                                                                                     | Typed public strings                               | 5.3  |
 | `src/lib/theme/init-script.ts`, `astro.config.mjs`, `test/theme/init-script.test.ts`                                                                                                 | No-flash script and CSP hash                       | 5.4  |
@@ -81,31 +83,34 @@ None of parent items 1–5 is exercised by this phase (it reads content through 
 
 ## Builder calls made in this plan
 
-- **Direction is chosen by the owner in Task 5.1 through impeccable's roll, not by this plan.** The steps in 5.2, 5.5 and 5.6 carry direction A ("Trilingual Index": Bricolage Grotesque + Hanken Grotesk, one teal accent) as a placeholder that builds and passes every test. Task 5.1b rewrites them from the surface brief before they run, because another direction changes composition and markup, not only token values. Tests and contracts stay.
-- **Default fonts:** `@fontsource-variable/bricolage-grotesque` (display) and `@fontsource-variable/hanken-grotesk` (body). Both verified to ship a `vietnamese` `@font-face` with `U+1EA0-1EF9`. `schibsted-grotesk` was checked and rejected: no Vietnamese subset (the test catches this).
+- **Direction: Museum Wall Label** (owner, hand 4, safer register, 2026-12-17). An off-white wall, the name set large like an exhibition title, one white label beside it (headline, availability, intro, the headline captioned in the other translated languages, "Get in touch"), and the works hung below with their own labels. Space is the main material. No shadows, gradients, icons, rounded corners or rules; the only line is the active-item underline.
+- **One font family by design:** `@fontsource-variable/manrope` 5.3.2 (weight carries the hierarchy: 600 display, 700 label titles, 400–500 text). Verified to ship `manrope-vietnamese-wght-normal.woff2` with `U+1EA0-1EF9`. The font test therefore requires at least one import, not two. `schibsted-grotesk` has no Vietnamese subset (the negative probe).
+- **Captions in other languages are identity, not fallback.** The label captions the headline of every _other_ locale that has a profile translation, each in an element with its own `lang`. They appear only when the current locale has its own translation; a page without one still shows the notice and no other-language text. Home calls `getProfile` once per locale (three small reads) for this.
+- **Locale switch and label motion are CSS only:** cross-document `@view-transition { navigation: auto; }` with `view-transition-name: wall-label` on the label, and a one-time fade-in of the label, both inside `prefers-reduced-motion: no-preference`. No client JS is added.
 - **Colour tokens use `light-dark()`** with `color-scheme`, so one declaration serves light, dark and the `prefers-color-scheme` system mode; `[data-theme="light"|"dark"]` only sets `color-scheme`. The build output keeps `light-dark(...)` intact (verified).
 - **Public rules are scoped to `:root[data-theme]`** so Phase 3's admin pages, which import the same `global.css` but never set `data-theme`, keep Tailwind's defaults.
 - **CSP hash for the theme script (verified, differs from an earlier assumption).** With `security.csp: true`, Astro did **not** add the `is:inline` script's hash to the header (the module script from a `<script>` tag was hashed; the inline one was not), and `Astro.csp.insertScriptHash` called from the layout also had no effect. What works: `security.csp: { scriptDirective: { hashes: [themeHash] } }` in `astro.config.mjs`, where `themeHash` is computed from the same `THEME_INIT_SCRIPT` constant that the layout inlines with `set:html`. The e2e test recomputes every inline script's hash from the response body and asserts it is in the header. This conflicts with parent fact 4 and the Public UI contract ("CSP hashes it automatically"); see Parent plan changes needed.
 - **`PublicLayout` extra props and slot:** the parent contract lists `{ locale, title, description, alternates, path, noindex?, jsonLd? }`. This plan adds optional `owner?: Owner` (name, email, links for header brand and footer) and a named slot `head` for Phase 6 canonical/`hreflang`/OG tags. Both optional, so the contract's callers still type-check.
 - **`alternates` semantics:** `Alternate[]` = only those locales are links (to their own slug via `path(l, slug)`); `"all"` = every locale links to `path(l)` (singleton pages such as home whose chrome exists in all three); `"none"` = no other locale links (404). The current locale is never a link.
 - **Home uses `alternates="all"`:** switching to `/fr` when French is untranslated shows the localized chrome plus the missing-translation notice, per spec §6.
-- **Featured work on home:** the featured projects (`featured: true`), else the first four; `listProjects` is already ordered featured first. Posts: `limit: 3`.
-- **No images in list rows on this phase.** `coverKey` is unused until Phase 6 decides card imagery; the portrait on home uses `/media/<portraitKey>` with width/height set.
+- **Featured work on home:** up to three featured projects (`featured: true`), else the first three, hung in one row like the sketch; `listProjects` is already ordered featured first. Posts: `limit: 3`, as plain label lines (date, title, excerpt).
+- **"Get in touch" on the label** goes to `mailto:<profile email>` when the profile has one, else to `routes.contact(locale)` (Phase 7). The mock email makes it work now.
+- **Work plates:** each work on home hangs a plate: the project's `coverKey` as `/media/<key>` (`alt=""`, decorative, because the title follows; width/height set, lazy) or an empty `bg-line` plate when there is none. No portrait on home in this direction (`portraitKey` is unused until Phase 6's About page).
 - **Header navigation is always the five contract labels** (Work, Journal, About, Résumé, Contact) and links to Phase 6/7 routes that 404 until those phases land (expected, not tested). Routes are centralized in `src/lib/routes.ts` (`/projects`, `/blog`, `/about`, `/resume`, `/contact`, matching spec §6).
 - **No mobile menu.** Five short links wrap onto a second row at 320 px with 44 px targets (verified: no horizontal scroll in en/fr/vi). The spec allows a mobile menu "if needed"; it is not needed, so no client JS beyond the theme toggle.
 - **Theme toggle** is a two-state button (`aria-pressed` = dark) rendered `hidden` and revealed by its script, so it never shows without working. It stores `light`/`dark`; absence means `system`. Reset to system is not offered.
 - **The CSP e2e test checks bare `<script>` bodies only.** Its regex skips `<script type="application/ld+json">` (data, not executed, so not subject to `script-src`) and Astro's module scripts (`type="module"`, hashed by Astro). The scout's concern that JSON-LD would break it does not apply.
 - **Vitest test for `DESIGN.md` compares the set of colour values**, not key names, so renaming keys in the skill's output does not break it.
-- **Unverified, verify during execution:** (a) a full impeccable direction round with the decision page (2026-12-17: `concept-seed` ran signed out against the catalog, `source: api`, and printed an assignment plus challengers; `serve-question` and the finish reviewer were not run) and the taste gate against an Astro server URL (its markers are taste-kit specific, hence the waiver rule in Task 5.8); (b) visual quality of the default direction (never screenshotted; Task 5.8 presentation checks do that); (c) 200% zoom and a keyboard pass beyond the skip link; (d) `pnpm check` on the real repo (the spike tree had unrelated stale files, so `astro check` over the whole tree was not clean; the new files produced no errors); (e) the two alternate directions' fonts were checked only for contrast and Vietnamese subset, not rendered.
+- **Unverified, verify during execution:** (a) a full impeccable direction round with the decision page (2026-12-17: `concept-seed` ran signed out against the catalog, `source: api`, and printed an assignment plus challengers; `serve-question` and the finish reviewer were not run) and the taste gate against an Astro server URL (its markers are taste-kit specific, hence the waiver rule in Task 5.8); (b) visual quality of the default direction (never screenshotted; Task 5.8 presentation checks do that); (c) 200% zoom and a keyboard pass beyond the skip link; (d) `pnpm check` on the real repo (the spike tree had unrelated stale files, so `astro check` over the whole tree was not clean; the new files produced no errors); (e) Manrope was checked for the Vietnamese subset and the palette for contrast, but neither has been rendered in the Astro build yet.
 
 ## Checked (spike, 2026-12-15, `/tmp/v5spike/p5` and `/tmp/v5spike/p5e`)
 
 - **CSP:** built server header for `/en` contained the theme script hash only with the config-level `scriptDirective.hashes`; `csp: true` alone and `Astro.csp.insertScriptHash` in the layout both left it out (three runs, `hash.mjs` recomputing sha256 of each inline script). With the config hash, the e2e CSP test passed.
-- **Fonts:** `@fontsource-variable/bricolage-grotesque` 5.3.2 and `hanken-grotesk` 5.3.1 each contain `*-vietnamese-wght-normal.woff2`; a production build emitted both into `dist/client/_astro/`; Chromium loaded a font face with `U+1EA0-1EF9` on `/vi` and made no foreign request. `schibsted-grotesk` has no vietnamese file (the font test fails on it, verified). `onest`, `source-serif-4` (`opsz.css`), `literata` and `libre-franklin` have it too.
+- **Fonts (spike, direction A, historical; Manrope is checked under Builder calls):** `@fontsource-variable/bricolage-grotesque` 5.3.2 and `hanken-grotesk` 5.3.1 each contain `*-vietnamese-wght-normal.woff2`; a production build emitted both into `dist/client/_astro/`; Chromium loaded a font face with `U+1EA0-1EF9` on `/vi` and made no foreign request. `schibsted-grotesk` has no vietnamese file (the font test fails on it, verified). `onest`, `source-serif-4` (`opsz.css`), `literata` and `libre-franklin` have it too.
 - **Dictionaries:** deleting one key from `fr.ts` gives `ts(2741): Property 'cards' is missing` from `astro check` and fails the Vitest key test.
-- **Vitest (spike figure; this plan's test set totals 20 tests across 10 files):** 9 files, 18 tests green (i18n, layout, public-layout, home, notfound, init-script, contrast, fonts, design-md). Biome format and lint clean on all new files. `impeccable detect --json` on components, layouts, home and styles: `[]`.
+- **Vitest (spike figure; this plan's test set totals 21 tests across 9 files):** 9 files, 18 tests green (i18n, layout, public-layout, home, notfound, init-script, contrast, fonts, design-md). Biome format and lint clean on all new files. `impeccable detect --json` on components, layouts, home and styles: `[]`.
 - **Playwright (Docker, `mcr.microsoft.com/playwright:v1.66.0-noble`, iPhone 13 profile, built server):** the five specs in Task 5.7 passed.
-- **Contrast:** default direction minimum text ratio 6.2 (light) and 7.4 (dark), strong line 3.7 or better. Both alternates (blue; olive-lime) pass the same test with their listed values.
+- **Contrast (wall label, 2026-12-17):** minimum text ratio 5.98 (muted on light canvas) and 6.90 (muted on dark surface); accent 6.80 / 8.37 or better; `line-strong` equals `ink`. The spike's direction A figures were 6.2 and 7.4, and its two alternates (blue; olive-lime) pass the same test with their listed values.
 
 ---
 
@@ -132,7 +137,7 @@ REF=~/.agents/skills/impeccable/reference
 cat ~/.agents/skills/impeccable/scripts/VERSION   # 0.1.34 (`impeccable --version` prints the engine version, 4.13.0)
 ```
 
-- [ ] **Step 1: Content gate.** The owner enters real content in `/admin` (Phase 4): an English profile (name, headline, intro, portrait), at least two projects (one featured) and two posts, all published, plus French and Vietnamese profile translations. The executor does not invent this content. Check it:
+- [ ] **Step 1: Content gate.** The owner enters real content in `/admin` (Phase 4): an English profile (name, headline, intro), at least two projects (one featured) and two posts, all published, plus French and Vietnamese profile translations. The executor does not invent this content. Check it:
 
 ```bash
 sqlite3 data/portfolio.db "select locale from profile_translations order by locale;
@@ -223,17 +228,19 @@ git commit -m "docs(design): product truth and the chosen direction"
 
 - Modify: this plan (Tasks 5.2, 5.5, 5.6 and Builder calls); the parent plan if a contract changes
 
-Tasks 5.3 (dictionaries) and 5.4 (theme script and CSP hash) are direction-independent and may be executed before this amendment. Tasks 5.2, 5.5 and 5.6 currently carry **direction A placeholders**: values, `@import` lines, markup and class lists. A different direction changes the composition, not just the colours.
+Tasks 5.3 (dictionaries) and 5.4 (theme script and CSP hash) are direction-independent and may be executed before this amendment. Tasks 5.2, 5.5 and 5.6 carried **direction A placeholders** (values, `@import` lines, markup and class lists) until this task rewrote them.
 
-- [ ] **Step 1: Rewrite the direction-dependent steps** from the surface brief:
+**Done 2026-12-17** (Museum Wall Label; mock content per the owner, see Status).
+
+- [x] **Step 1: Rewrite the direction-dependent steps** from the surface brief:
   - Task 5.2: the `@import` lines, font stacks, the `light-dark()` values and the type-scale utilities.
   - Task 5.5: header, footer, switcher and toggle markup and classes.
-  - Task 5.6: home composition, list cards and the 404 markup. Add or remove the matching `home.*`/`cards.*` keys in `en`/`fr`/`vi` in the same Task 5.6 commit; Task 5.3's home keys are direction A copy.
+  - Task 5.6: home composition, list cards and the 404 markup. Add or remove the matching `home.*`/`cards.*` keys in `en`/`fr`/`vi` in the same Task 5.6 commit; Task 5.3's home keys were direction A copy (now `getInTouch`, `alsoIn`, work and journal keys).
 
   Keep unchanged: every test name in Review Focus, the contracts (`PublicLayout` props, `alternates` semantics, `dictionary`), the `:root[data-theme]` scoping, and the token names (`--canvas … --accent-ink`) that the contrast test reads. If the direction needs a token or a component the tests do not cover (for example card imagery from `coverKey`), add its test in the same task.
 
-- [ ] **Step 2: Verify the amended plan:** `pnpm dlx prettier@3 --check <this plan>`, then a fresh reviewer subagent reads Tasks 5.2–5.8 against the surface brief and `PRODUCT.md`. The owner approves the amended plan (**owner decision point 3**).
-- [ ] **Step 3: Commit** (docs only): `git commit -m "docs(plan): phase 5 tasks from the chosen direction"`.
+- [x] **Step 2: Verify the amended plan:** `pnpm dlx prettier@3 --check <this plan>`, then a fresh reviewer subagent reads Tasks 5.2–5.8 against the surface brief and `PRODUCT.md`. The owner approves the amended plan (**owner decision point 3**).
+- [x] **Step 3: Commit** (docs only): `git commit -m "docs(plan): phase 5 tasks from the chosen direction"`.
 
 ### Task 5.2: Tokens, fonts and the design tests
 
@@ -244,16 +251,16 @@ Tasks 5.3 (dictionaries) and 5.4 (theme script and CSP hash) are direction-indep
 
 **Interfaces:**
 
-- Consumes: the palette and fonts recorded in the surface brief (Task 5.1 Step 6). Values shown are direction A placeholders until Task 5.1b replaces them.
-- Produces: Tailwind utilities `bg-canvas bg-surface text-ink text-muted border-line border-line-strong bg-accent text-accent-ink font-display max-w-page text-display text-title text-lede`; custom properties `--canvas --surface --ink --muted --line --line-strong --accent --accent-ink` (light and dark through `light-dark()`), active only under `:root[data-theme]`.
+- Consumes: the palette and font recorded in the surface brief (Museum Wall Label).
+- Produces: Tailwind utilities `bg-canvas bg-surface bg-line text-ink text-muted border-line border-line-strong bg-accent text-accent text-accent-ink decoration-accent font-display max-w-page text-display text-title text-lede` and the `wall-label` class (view-transition name plus one fade-in); custom properties `--canvas --surface --ink --muted --line --line-strong --accent --accent-ink` (light and dark through `light-dark()`), active only under `:root[data-theme]`.
 
-- [ ] **Step 1: Install the fonts** (replace the names with the owner's choice).
+- [ ] **Step 1: Install the font.**
 
 ```bash
-pnpm add @fontsource-variable/bricolage-grotesque @fontsource-variable/hanken-grotesk
+pnpm add @fontsource-variable/manrope
 ```
 
-Expected: both added with no build-script prompts (they ship only CSS and woff2).
+Expected: added with no build-script prompt (it ships only CSS and woff2).
 
 - [ ] **Step 2: Write the tests first.**
 
@@ -331,7 +338,7 @@ const imports = [
 }));
 
 test("the design uses self-hosted fontsource families only", () => {
-  expect(imports.length).toBeGreaterThanOrEqual(2);
+  expect(imports.length).toBeGreaterThanOrEqual(1);
   expect(css).not.toMatch(/https?:\/\//);
   expect(css).not.toMatch(/fonts\.googleapis|fonts\.gstatic|typekit/i);
 });
@@ -353,23 +360,21 @@ test("every imported font stylesheet ships a Vietnamese subset", () => {
 - [ ] **Step 3: Run to verify RED.**
 
 Run: `pnpm vitest run test/design`
-Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#hex, #hex)` (Phase 1's `global.css` has only the Tailwind import), `fonts.test.ts` fails with `expected 0 to be greater than or equal to 2`.
+Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#hex, #hex)` (Phase 1's `global.css` has only the Tailwind import), `fonts.test.ts` fails with `expected 0 to be greater than or equal to 1`.
 
-- [ ] **Step 4: Implement `src/styles/global.css`.** Replace Phase 1's single line. Values are from the surface brief (Task 5.1b fills them in); change the two `@import` lines, the font stacks and the colours together if the owner chose another direction.
+- [ ] **Step 4: Implement `src/styles/global.css`.** Replace Phase 1's single line. Values are the surface brief's OWN-WORLD line (Museum Wall Label).
 
 `src/styles/global.css`:
 
 <!-- prettier-ignore -->
 ````css
-@import "@fontsource-variable/bricolage-grotesque";
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/manrope";
 @import "tailwindcss";
 
-/* Tokens. Values come from the chosen direction; DESIGN.md documents them (Task 5.8). */
+/* Tokens: Museum Wall Label. One family; weight carries the hierarchy. DESIGN.md documents them (Task 5.8). */
 @theme inline {
-  --font-display:
-    "Bricolage Grotesque Variable", "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
@@ -378,21 +383,22 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --container-page: 72rem;
+  --container-page: 78rem;
 }
 
 /* Everything below applies only to public pages: PublicLayout sets <html data-theme>.
    The admin shell (no data-theme) keeps Tailwind's defaults. */
 :root[data-theme] {
   color-scheme: light dark;
-  --canvas: light-dark(#f6f7f4, #0f1413);
-  --surface: light-dark(#ffffff, #161d1c);
-  --ink: light-dark(#14181a, #eef2f0);
-  --muted: light-dark(#4b5559, #a3b0ac);
-  --line: light-dark(#d9dedb, #27302e);
-  --line-strong: light-dark(#74817d, #6b7a76);
-  --accent: light-dark(#0b6b63, #4fd1c0);
-  --accent-ink: light-dark(#ffffff, #06201c);
+  /* Wall, label card, ink, captions, plates, underlines, the one green. */
+  --canvas: light-dark(#f4f4f2, #121413);
+  --surface: light-dark(#ffffff, #1b1e1c);
+  --ink: light-dark(#161616, #ededea);
+  --muted: light-dark(#5d5d5d, #a3a7a4);
+  --line: light-dark(#dcdcd8, #2e3330);
+  --line-strong: light-dark(#161616, #ededea);
+  --accent: light-dark(#2f5d50, #8cc2b0);
+  --accent-ink: light-dark(#ffffff, #121413);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -411,7 +417,8 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
     background: var(--canvas);
     color: var(--ink);
     font-size: 1.0625rem;
-    line-height: 1.65;
+    font-weight: 450;
+    line-height: 1.6;
   }
   :root[data-theme] :is(h1, h2, h3) {
     font-family: var(--font-display);
@@ -426,7 +433,6 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
   :root[data-theme] :focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
-    border-radius: 0.25rem;
   }
   :root[data-theme] main:focus {
     outline: none;
@@ -434,26 +440,49 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
 }
 
 /* Type scale (DESIGN.md Typography). */
+/* Type scale (DESIGN.md Typography). The exhibition title is the only large type on a page. */
 @utility text-display {
-  font-size: clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem);
-  font-weight: 700;
+  font-size: clamp(3rem, 1.5rem + 6.5vw, 7rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
 }
 @utility text-title {
-  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
-  font-weight: 650;
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 @utility text-lede {
-  font-size: clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem);
-  line-height: 1.5;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* The wall label keeps its place across a locale switch; only its words change. */
+.wall-label {
+  view-transition-name: wall-label;
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-group(wall-label) {
+    animation-duration: 180ms;
+  }
+  .wall-label {
+    animation: label-in 400ms 150ms ease-out both;
+  }
+  @keyframes label-in {
+    from {
+      opacity: 0;
+    }
+  }
   a,
   button {
     transition:
       text-decoration-color 120ms ease,
-      background-color 120ms ease,
-      border-color 120ms ease;
+      color 120ms ease;
   }
 }
 ````
@@ -461,7 +490,7 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
 - [ ] **Step 5: Run to verify GREEN.**
 
 Run: `pnpm format && pnpm vitest run test/design && pnpm check; echo EXIT=$?`
-Expected: `test/design` 2 files 3 tests passed, `EXIT=0`. Negative probe (optional, proves the font test bites): temporarily import `@fontsource-variable/schibsted-grotesk` instead of Hanken and see `has a vietnamese @font-face` fail; revert.
+Expected: `test/design` 2 files 3 tests passed, `EXIT=0`. Negative probe (optional, proves the font test bites): temporarily import `@fontsource-variable/schibsted-grotesk` (`pnpm add -D` it for the probe) next to Manrope and see `has a vietnamese @font-face` fail; revert and remove it.
 
 - [ ] **Step 6: Commit.**
 
@@ -577,10 +606,8 @@ export const en = {
     home: "Go to the home page",
   },
   home: {
-    seeWork: "See my work",
     getInTouch: "Get in touch",
-    speaks: "Works in",
-    portraitAlt: (name: string) => `Portrait of ${name}`,
+    alsoIn: "In my other languages",
     workHeading: "Selected work",
     allWork: "All work",
     emptyWork: "No projects published in English yet.",
@@ -628,10 +655,8 @@ export const fr: Dictionary = {
     home: "Aller à l’accueil",
   },
   home: {
-    seeWork: "Voir mes réalisations",
     getInTouch: "Me contacter",
-    speaks: "Je travaille en",
-    portraitAlt: (name: string) => `Portrait de ${name}`,
+    alsoIn: "Dans mes autres langues",
     workHeading: "Réalisations choisies",
     allWork: "Toutes les réalisations",
     emptyWork: "Aucun projet publié en français pour l’instant.",
@@ -677,10 +702,8 @@ export const vi: Dictionary = {
     home: "Về trang chủ",
   },
   home: {
-    seeWork: "Xem dự án",
     getInTouch: "Liên hệ với tôi",
-    speaks: "Làm việc bằng",
-    portraitAlt: (name: string) => `Ảnh chân dung của ${name}`,
+    alsoIn: "Bằng các ngôn ngữ khác của tôi",
     workHeading: "Dự án nổi bật",
     allWork: "Tất cả dự án",
     emptyWork: "Chưa có dự án nào bằng tiếng Việt.",
@@ -1042,11 +1065,11 @@ const t = dictionary(Astro.props.locale);
   data-theme-toggle
   hidden
   aria-pressed="false"
-  class="group inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-medium hover:bg-surface"
+  class="group inline-flex min-h-11 items-center gap-2 font-medium underline-offset-8 hover:underline"
 >
   <span
     aria-hidden="true"
-    class="inline-block size-3 rounded-full border-2 border-current group-aria-pressed:bg-current"
+    class="inline-block size-2.5 border-[1.5px] border-current group-aria-pressed:bg-current"
   ></span>
   {t.theme.toggle}
 </button>
@@ -1110,7 +1133,7 @@ function hrefFor(l: Locale): string | null {
 ---
 
 <nav aria-label={t.language.label}>
-  <ul class="flex flex-wrap gap-x-4 gap-y-1">
+  <ul class="flex flex-wrap gap-x-5 gap-y-1">
     {LOCALES.map((l) => {
       const href = hrefFor(l);
       return (
@@ -1119,7 +1142,7 @@ function hrefFor(l: Locale): string | null {
             <span
               lang={l}
               aria-current="true"
-              class="inline-flex min-h-11 items-center font-semibold"
+              class="inline-flex min-h-11 items-center font-semibold underline decoration-[1.5px] underline-offset-8"
             >
               {LOCALE_LABELS[l]}
             </span>
@@ -1128,7 +1151,7 @@ function hrefFor(l: Locale): string | null {
               href={href}
               lang={l}
               hreflang={l}
-              class="inline-flex min-h-11 items-center underline decoration-line-strong underline-offset-4 hover:decoration-accent"
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
             >
               {LOCALE_LABELS[l]}
             </a>
@@ -1163,13 +1186,13 @@ const { locale, enPath } = Astro.props;
 const t = dictionary(locale);
 ---
 
-<aside data-missing-translation class="rounded-lg border border-line-strong bg-surface p-5">
-  <p class="font-medium">{t.missing.notice}</p>
-  <p class="mt-2">
+<aside data-missing-translation class="max-w-md bg-surface p-8">
+  <p class="text-lede">{t.missing.notice}</p>
+  <p class="mt-5">
     <a
       href={enPath}
       hreflang="en"
-      class="underline underline-offset-4 decoration-accent hover:decoration-2"
+      class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
     >
       {t.missing.readEnglish}
     </a>
@@ -1209,24 +1232,25 @@ const items = [
 const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`);
 ---
 
-<header class="border-b border-line">
+<header>
   <div
-    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8"
+    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-4 sm:px-10 sm:py-7 lg:px-24"
   >
-    <a
-      href={routes.home(locale)}
-      class="inline-flex min-h-11 items-center font-display text-xl font-bold tracking-tight"
-    >
+    <a href={routes.home(locale)} class="inline-flex min-h-11 items-center font-bold">
       {name}
     </a>
-    <nav aria-label={t.a11y.mainNav} class="order-last w-full sm:order-none sm:w-auto">
-      <ul class="flex flex-wrap gap-x-5 gap-y-0">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-1 lg:ml-auto">
+      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+      <ThemeToggle locale={locale} />
+    </div>
+    <nav aria-label={t.a11y.mainNav} class="w-full lg:w-auto">
+      <ul class="flex flex-wrap gap-x-6 gap-y-0">
         {items.map((item) => (
           <li>
             <a
               href={item.href}
               aria-current={isCurrent(item.href) ? "page" : undefined}
-              class="inline-flex min-h-11 items-center underline-offset-8 hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline"
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
             >
               {item.label}
             </a>
@@ -1234,10 +1258,6 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
         ))}
       </ul>
     </nav>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-      <ThemeToggle locale={locale} />
-    </div>
   </div>
 </header>
 ````
@@ -1261,9 +1281,9 @@ const t = dictionary(locale);
 const name = owner?.name ?? t.site.fallbackName;
 ---
 
-<footer class="mt-24 border-t border-line">
+<footer class="mt-32">
   <div
-    class="mx-auto flex max-w-page flex-col gap-6 px-5 py-10 sm:flex-row sm:justify-between sm:px-8"
+    class="mx-auto flex max-w-page flex-col gap-4 px-5 py-10 text-muted sm:flex-row sm:items-center sm:justify-between sm:px-10 lg:px-24"
   >
     <p class="text-muted">{t.footer.rights(String(new Date().getFullYear()), name)}</p>
     {owner && (owner.email || owner.links.length > 0) && (
@@ -1355,7 +1375,7 @@ const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c
   <body class="min-h-dvh">
     <a
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
     >
       {t.a11y.skip}
     </a>
@@ -1365,7 +1385,7 @@ const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c
       alternates={alternates}
       path={path}
     />
-    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-12 sm:px-8 sm:pt-16">
+    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-10 sm:px-10 sm:pt-20 lg:px-24">
       <slot />
     </main>
     <SiteFooter locale={locale} owner={owner} />
@@ -1410,11 +1430,11 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { beforeEach, expect, test, vi } from "vitest";
 import Home from "../../src/pages/[locale]/index.astro";
 
-const profile = vi.hoisted(() => ({ current: null as unknown }));
+const profile = vi.hoisted(() => ({ byLocale: {} as Record<string, unknown> }));
 const lists = vi.hoisted(() => ({ projects: [] as unknown[], posts: [] as unknown[] }));
 vi.mock("../../src/lib/server/context", () => ({ getDb: () => ({}) }));
 vi.mock("../../src/lib/server/content/public", () => ({
-  getProfile: async () => profile.current,
+  getProfile: async (_db: unknown, locale: string) => profile.byLocale[locale],
   listProjects: async () => lists.projects,
   listPosts: async () => lists.posts,
 }));
@@ -1433,8 +1453,17 @@ const ada = {
   locales: ["en", "fr"],
 };
 
+const withTranslation = (headline: string | null) => ({
+  ...ada,
+  translation: headline === null ? null : { ...ada.translation, headline },
+});
+
 beforeEach(() => {
-  profile.current = ada;
+  profile.byLocale = {
+    en: withTranslation("Product engineer"),
+    fr: withTranslation("Ingénieure produit"),
+    vi: withTranslation(null),
+  };
   lists.projects = [];
   lists.posts = [];
 });
@@ -1467,7 +1496,7 @@ test("home shows the owner, featured work and the latest posts", async () => {
       slug: "beta",
       title: "Beta",
       summary: "S",
-      coverKey: null,
+      coverKey: "cover.webp",
       role: null,
       startedOn: null,
       endedOn: null,
@@ -1492,17 +1521,24 @@ test("home shows the owner, featured work and the latest posts", async () => {
   expect(html).toContain("Ada");
   expect(html).toContain('href="/en/projects/beta"');
   expect(html).not.toContain('href="/en/projects/alpha"');
+  expect(html).toContain('src="/media/cover.webp"');
   expect(html).toContain('href="/en/blog/p"');
   expect(html).toContain("May 1, 2026");
 });
 
+test("the wall label captions the headline in the other translated languages only", async () => {
+  const html = await render("en");
+  expect(html).toMatch(/<p lang="fr"[^>]*>[\s\S]*?Ingénieure produit<\/p>/);
+  expect(html).not.toMatch(/<p[^>]*lang="vi"/);
+  expect(html).toContain('href="mailto:ada@example.test"');
+});
+
 test("home without a translated profile shows the notice, noindex and no English content", async () => {
-  profile.current = { ...ada, translation: null, locales: ["en"] };
   const html = await render("vi");
-  expect(html).toContain("data-missing-translation");
-  expect(html).toContain('href="/en"');
+  expect(html).toMatch(/data-missing-translation[\s\S]*?href="\/en"/);
   expect(html).toContain('content="noindex"');
   expect(html).not.toContain("Product engineer");
+  expect(html).not.toContain("Ingénieure produit");
 });
 ````
 
@@ -1559,19 +1595,30 @@ const period = [
   .join(" – ");
 ---
 
-<article class="group relative border-t border-line-strong py-6">
-  <h3 class="text-2xl font-semibold">
+<article class="group relative">
+  {project.coverKey ? (
+    <img
+      src={`/media/${project.coverKey}`}
+      alt=""
+      width="800"
+      height="500"
+      loading="lazy"
+      class="aspect-[8/5] w-full bg-line object-cover"
+    />
+  ) : (
+    <div aria-hidden="true" class="aspect-[8/5] w-full bg-line"></div>
+  )}
+  <h3 class="mt-5 text-lg font-bold">
     <a
       href={routes.project(locale, project.slug)}
-      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
+      class="after:absolute after:inset-0 decoration-[1.5px] underline-offset-6 group-hover:underline"
     >
       {project.title}
     </a>
+    {period && <span class="font-medium text-muted">, {period}</span>}
   </h3>
-  {(project.role || period) && (
-    <p class="mt-1 text-muted">{[project.role, period].filter(Boolean).join(" · ")}</p>
-  )}
-  {project.summary && <p class="mt-3 max-w-prose">{project.summary}</p>}
+  {project.role && <p class="text-muted">{project.role}</p>}
+  {project.summary && <p class="mt-2 max-w-prose text-muted">{project.summary}</p>}
 </article>
 ````
 
@@ -1595,17 +1642,19 @@ const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC
 );
 ---
 
-<article class="relative border-t border-line-strong py-6">
+<article class="group relative grid gap-x-12 gap-y-1 py-5 md:grid-cols-[12rem_1fr]">
   <p class="text-muted"><time datetime={post.date.toISOString()}>{date}</time></p>
-  <h3 class="mt-1 text-2xl font-semibold">
-    <a
-      href={routes.post(locale, post.slug)}
-      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
-    >
-      {post.title}
-    </a>
-  </h3>
-  {post.excerpt && <p class="mt-3 max-w-prose">{post.excerpt}</p>}
+  <div>
+    <h3 class="text-lg font-bold">
+      <a
+        href={routes.post(locale, post.slug)}
+        class="after:absolute after:inset-0 decoration-[1.5px] underline-offset-6 group-hover:underline"
+      >
+        {post.title}
+      </a>
+    </h3>
+    {post.excerpt && <p class="mt-1 max-w-prose text-muted">{post.excerpt}</p>}
+  </div>
 </article>
 ````
 
@@ -1617,7 +1666,7 @@ const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC
 import MissingTranslation from "../../components/public/MissingTranslation.astro";
 import PostCard from "../../components/public/PostCard.astro";
 import ProjectCard from "../../components/public/ProjectCard.astro";
-import { LOCALE_LABELS, LOCALES, isLocale } from "../../lib/i18n/locales";
+import { LOCALES, isLocale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
 import { ownerFrom } from "../../lib/public/owner";
 import { routes } from "../../lib/routes";
@@ -1631,16 +1680,24 @@ if (!isLocale(locale)) return new Response(null, { status: 404 });
 const t = dictionary(locale);
 const db = getDb();
 const now = new Date();
-const [profile, projects, posts] = await Promise.all([
+const others = LOCALES.filter((l) => l !== locale);
+const [profile, projects, posts, ...otherProfiles] = await Promise.all([
   getProfile(db, locale),
-  listProjects(db, { locale, now, limit: 4 }),
+  listProjects(db, { locale, now, limit: 3 }),
   listPosts(db, { locale, now, limit: 3 }),
+  ...others.map((l) => getProfile(db, l)),
 ]);
 
 const me = profile.translation;
+// The headline in the owner's other languages: identity on the label, shown only beside a translated page.
+const captions = others.flatMap((l, i) => {
+  const headline = otherProfiles[i]?.translation?.headline;
+  return headline ? [{ locale: l, headline }] : [];
+});
 const featured = projects.filter((p) => p.featured);
-const shown = (featured.length > 0 ? featured : projects).slice(0, 4);
+const shown = (featured.length > 0 ? featured : projects).slice(0, 3);
 const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
+const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
 ---
 
 <PublicLayout
@@ -1656,67 +1713,50 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
     <>
       <section
         aria-labelledby="intro"
-        class="grid gap-10 pb-16 sm:pb-24 md:grid-cols-[1fr_auto] md:items-end"
+        class="grid gap-10 pb-24 sm:pb-32 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24"
       >
-        <div>
-          <p class="text-muted" data-testid="speaks">
-            {t.home.speaks}{" "}
-            {LOCALES.map((l, i) => (
-              <>
-                {i > 0 && <span aria-hidden="true"> · </span>}
-                <span lang={l}>{LOCALE_LABELS[l]}</span>
-              </>
-            ))}
-          </p>
-          <h1 id="intro" class="text-display mt-4 max-w-[18ch]">
-            {me.displayName}
-          </h1>
-          <p class="text-lede mt-4 max-w-[34ch] font-medium">{me.headline}</p>
-          {me.intro && <p class="mt-6 max-w-prose">{me.intro}</p>}
-          {me.availability && (
-            <p class="mt-6 inline-flex min-h-11 items-center rounded-lg border border-line-strong px-3 font-medium">
-              {me.availability}
-            </p>
+        <h1 id="intro" class="text-display max-w-[10ch] break-words">
+          {me.displayName}
+        </h1>
+        <div class="wall-label bg-surface p-7 sm:p-8">
+          <p class="text-lede">{me.headline}</p>
+          {me.availability && <p class="mt-1 text-muted">{me.availability}</p>}
+          {me.intro && <p class="mt-5">{me.intro}</p>}
+          {captions.length > 0 && (
+            <div class="mt-5">
+              <h2 class="sr-only">{t.home.alsoIn}</h2>
+              {captions.map((c) => (
+                <p lang={c.locale} class="mt-2 text-muted">
+                  <span class="mr-2 text-xs font-bold tracking-widest text-accent uppercase">
+                    {c.locale}
+                  </span>
+                  {c.headline}
+                </p>
+              ))}
+            </div>
           )}
-          <p class="mt-8 flex flex-wrap gap-4">
-            <a
-              href={routes.work(locale)}
-              class="inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-semibold text-accent-ink hover:brightness-110"
-            >
-              {t.home.seeWork}
-            </a>
-            <a
-              href={routes.contact(locale)}
-              class="inline-flex min-h-12 items-center rounded-lg border-2 border-ink px-6 font-semibold hover:bg-surface"
-            >
-              {t.home.getInTouch}
-            </a>
-          </p>
+          <a
+            href={contactHref}
+            class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+          >
+            {t.home.getInTouch}
+          </a>
         </div>
-        {profile.portraitKey && (
-          <img
-            src={`/media/${profile.portraitKey}`}
-            alt={t.home.portraitAlt(me.displayName)}
-            width="320"
-            height="400"
-            class="aspect-[4/5] w-full max-w-xs rounded-lg object-cover md:w-80"
-          />
-        )}
       </section>
 
-      <section aria-labelledby="work" class="pb-16 sm:pb-24">
+      <section aria-labelledby="work" class="pb-24 sm:pb-32">
         <div class="flex flex-wrap items-baseline justify-between gap-x-6">
           <h2 id="work" class="text-title">
             {t.home.workHeading}
           </h2>
           <a
             href={routes.work(locale)}
-            class="inline-flex min-h-11 items-center underline underline-offset-4"
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
           >
             {t.home.allWork}
           </a>
         </div>
-        <div class="mt-8" data-testid="home-work">
+        <div class="mt-10 grid gap-12 md:grid-cols-3" data-testid="home-work">
           {shown.length > 0 ? (
             shown.map((project) => <ProjectCard locale={locale} project={project} />)
           ) : (
@@ -1732,12 +1772,12 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
           </h2>
           <a
             href={routes.journal(locale)}
-            class="inline-flex min-h-11 items-center underline underline-offset-4"
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
           >
             {t.home.allJournal}
           </a>
         </div>
-        <div class="mt-8" data-testid="home-journal">
+        <div class="mt-6" data-testid="home-journal">
           {posts.length > 0 ? (
             posts.map((post) => <PostCard locale={locale} post={post} />)
           ) : (
@@ -1747,13 +1787,13 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
       </section>
     </>
   ) : (
-    <section aria-labelledby="missing">
-      <h1 id="missing" class="text-title">
+    <section aria-labelledby="missing" class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end">
+      <h1 id="missing" class="text-display">
         {t.site.fallbackName}
       </h1>
-      <div class="mt-6 max-w-prose">
+      <div>
         {locale === "en" ? (
-          <p class="text-muted">{t.home.empty}</p>
+          <p class="bg-surface p-8 text-muted">{t.home.empty}</p>
         ) : (
           <MissingTranslation locale={locale} enPath={routes.home("en")} />
         )}
@@ -1789,16 +1829,19 @@ const t = dictionary(locale);
   path={(l) => routes.home(l)}
   noindex
 >
-  <h1 class="text-title">{t.notFound.title}</h1>
-  <p class="mt-4 max-w-prose">{t.notFound.body}</p>
-  <p class="mt-6">
-    <a
-      href={routes.home(locale)}
-      class="inline-flex min-h-11 items-center underline underline-offset-4"
-    >
-      {t.notFound.home}
-    </a>
-  </p>
+  <section class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24">
+    <p aria-hidden="true" class="text-display">404</p>
+    <div class="bg-surface p-7 sm:p-8">
+      <h1 class="text-lede">{t.notFound.title}</h1>
+      <p class="mt-2 text-muted">{t.notFound.body}</p>
+      <a
+        href={routes.home(locale)}
+        class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+      >
+        {t.notFound.home}
+      </a>
+    </div>
+  </section>
 </PublicLayout>
 ````
 
@@ -1811,7 +1854,7 @@ pnpm format && pnpm check; echo EXIT=$?
 
 Expected: all Vitest files pass (including Phase 1's `endpoints` and `middleware` tests), `EXIT=0`.
 
-- [ ] **Step 5: Look at it.** Run `pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start`, open `/en`, `/fr`, `/vi` with the content from Task 5.1 Step 1. With an empty database `/en` shows the title and "Nothing is published yet."; `/vi` shows the notice and a link to `/en`.
+- [ ] **Step 5: Look at it.** Run `pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start`, open `/en`, `/fr`, `/vi` with the real and mock content (see Status) next to `.impeccable/mocks/decision/grounded-label.html` at 1440 px. Match: the name large and bottom-aligned at left, the white label at right (headline, availability, intro, the other two languages' headlines with green tags, "Get in touch"), three works with plates in one row below, generous empty space. With an empty database `/en` shows the title and "Nothing is published yet."; `/vi` shows the notice and a link to `/en`.
 
 - [ ] **Step 6: Commit.**
 
@@ -1978,7 +2021,7 @@ git commit -m "test(e2e): theme, CSP, language switcher, skip link and 320 px"
 
 ```bash
 pnpm build && (PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start > tmp/server.log 2>&1 &) && sleep 3
-"$IMP" first-viewport http://127.0.0.1:4321/en --thesis "h1" --action "<primary action selector from the brief>" --viewport 1440x900 --viewport 390x844 --capture .impeccable/review
+"$IMP" first-viewport http://127.0.0.1:4321/en --thesis "h1" --action ".wall-label a" --viewport 1440x900 --viewport 390x844 --capture .impeccable/review
 "$IMP" detect --json src/components/public src/layouts/PublicLayout.astro "src/pages/[locale]/index.astro" src/pages/404.astro src/styles
 ```
 
@@ -1990,7 +2033,7 @@ Then check by hand, for each of `/en`, `/fr`, `/vi`, in light and dark:
 
 1. 320 px wide (devtools): no horizontal scroll; header wraps; nothing clipped. The longest French strings and Vietnamese capitals with stacked diacritics are fully visible.
 2. 200% browser zoom at 1280 px wide (same as 640 CSS px): content reflows, no scroll bars on the page.
-3. Keyboard: Tab order is skip link, brand, five nav links, language links, theme toggle, then content; focus ring visible on each; Enter on the skip link moves focus to the main area.
+3. Keyboard: Tab order is skip link, brand, language links, theme toggle, five nav links, then content (source order equals visual order at every width); focus ring visible on each; Enter on the skip link moves focus to the main area.
 4. Contrast: the automated test covers token pairs; spot-check the muted text on the notice and the focus ring in dark mode.
 5. No flash: set dark, hard reload throttled to "Slow 3G"; the page never shows a white frame.
 6. Reduced motion (OS setting on): nothing animates.
@@ -2001,7 +2044,7 @@ Then check by hand, for each of `/en`, `/fr`, `/vi`, in light and dark:
 TASTE=~/.config/pi/skills/design-taste-frontend/scripts
 curl -s http://127.0.0.1:4321/en > tmp/taste-en.html
 node "$TASTE/copy-lint.mjs" tmp/taste-en.html --kind service; echo COPY=$?
-node "$TASTE/gate.mjs" --start http://127.0.0.1:4321/en --kind service --category "product engineering work" --primary "<primary action label from the brief>" --profile .taste-skill/chrome-gate
+node "$TASTE/gate.mjs" --start http://127.0.0.1:4321/en --kind service --category "product engineering work" --primary "Get in touch" --profile .taste-skill/chrome-gate
 node "$TASTE/gate.mjs" http://127.0.0.1:4321/en --profile .taste-skill/chrome-gate
 ```
 
@@ -2087,6 +2130,7 @@ git status --short
 Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0`, and `git status` shows only intended files. No Docker file changed this phase, so `scripts/image-smoke.sh` is not required; run it anyway if `astro.config.mjs` changed (it did): `bash scripts/image-smoke.sh; echo SMOKE=$?` → `image-smoke: OK`.
 
 - [ ] **Step 7: Owner checks (record as pending in the PR body; do not claim them).**
+  - The owner replaced the mock content (email, LinkedIn link, project cover plates; see Status) in `/admin`, or chose to keep a mock deliberately.
   - The owner confirmed `PRODUCT.md`, the chosen direction, the amended plan and `DESIGN.md` (decision points 1–4).
   - The owner reviewed the French and Vietnamese UI strings.
   - On a phone on the LAN, the home page looks right in both themes and all three languages.
@@ -2101,7 +2145,7 @@ git commit -m "docs: document the design system and the public shell"
 ## Self-review
 
 - **Spec coverage.** §9: fresh direction through impeccable with owner decisions (5.1, 5.1b), with design-taste-frontend as finish checks (5.8), Vietnamese-capable self-hosted type (5.2), light/dark following the system with a saved override applied before first paint (5.4, 5.7), AA contrast (5.2 test), visible focus, keyboard, reduced motion (global.css, 5.5, 5.8), mobile-first at 320 px (5.7, 5.8), correct `lang` and a localized `<title>`/description (5.5, 5.6), typed per-locale dictionaries with a missing-key failure (5.3). §6: five translated nav labels, language switcher that never links a missing translation, missing-content notice with `noindex` (5.5, 5.6). §13: dictionary test, presentation checks (5.8), theme/language e2e (5.7). Not here by design: other pages, canonical/`hreflang`/JSON-LD content and sitemap (Phase 6; the layout provides `noindex`, `jsonLd` and the `head` slot), contact (Phase 7).
-- **Placeholder scan.** The owner-dependent values and markup in 5.2, 5.5 and 5.6 are direction A placeholders that Task 5.1b rewrites before they run; they are labelled, not blanks. Task 5.1 steps are commands and decision points, not code. Unverified items are listed under Builder calls.
+- **Placeholder scan.** The values and markup in 5.2, 5.5 and 5.6 were rewritten from the Museum Wall Label brief in Task 5.1b; owner content not yet entered is mocked and listed under Status. Task 5.1 steps are commands and decision points, not code. Unverified items are listed under Builder calls.
 - **Contract names.** `PublicLayout` props, `LanguageSwitcher { locale, alternates, path }`, `MissingTranslation { locale, enPath }`, `Dictionary`, `dictionary`, `en`/`fr`/`vi` as in the parent; `listProjects`/`listPosts`/`getProfile` called with `{ locale, now, limit }`; `Alternate` imported from `public.ts`.
 
 ## Parent plan changes needed
