@@ -1,0 +1,40 @@
+---
+import { formatPeriod } from "../../lib/i18n/format";
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import type { listExperience } from "../../lib/server/content/public";
+
+interface Props {
+  locale: Locale;
+  items: Awaited<ReturnType<typeof listExperience>>;
+}
+
+const { locale, items } = Astro.props;
+const t = dictionary(locale);
+---
+
+<ol class="grid gap-8" data-testid="experience">
+  {items.map((item) => (
+    <li>
+      <h3 class="text-lg font-bold">{item.role}</h3>
+      <p class="mt-1">
+        {item.organizationUrl ? (
+          <a
+            href={item.organizationUrl}
+            rel="noopener noreferrer"
+            class="underline decoration-[1.5px] underline-offset-6"
+          >
+            {item.organization}
+          </a>
+        ) : (
+          item.organization
+        )}
+        {item.location && <span class="text-muted"> · {item.location}</span>}
+      </p>
+      <p class="mt-1 text-muted">
+        {formatPeriod(item.startedOn, item.endedOn, locale, t.cards.present)}
+      </p>
+      {item.summaryHtml && <div class="prose-body mt-4" set:html={item.summaryHtml} />}
+    </li>
+  ))}
+</ol>

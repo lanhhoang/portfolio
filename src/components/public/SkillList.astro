@@ -1,0 +1,18 @@
+---
+import type { listSkillGroups } from "../../lib/server/content/public";
+
+interface Props {
+  groups: Awaited<ReturnType<typeof listSkillGroups>>;
+}
+
+const { groups } = Astro.props;
+---
+
+<dl class="grid gap-6" data-testid="skills">
+  {groups.map((group) => (
+    <div>
+      <dt class="font-bold">{group.name}</dt>
+      <dd class="mt-1 text-muted">{group.skills.join(" · ")}</dd>
+    </div>
+  ))}
+</dl>
