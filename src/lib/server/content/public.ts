@@ -399,7 +399,8 @@ export async function listTags(
 
 // Profile, experience, skills, résumé
 
-function isWebUrl(url: string): boolean {
+/** True for http(s) URLs only; stored links are rechecked with it on read. */
+export function isWebUrl(url: string): boolean {
   try {
     const { protocol } = new URL(url);
     return protocol === "http:" || protocol === "https:";
@@ -577,7 +578,7 @@ export async function listPublicLocales(
 export interface PublicDocument {
   id: number;
   alternates: Alternate[]; // public translations only, LOCALES order
-  updatedAt: Date; // newest updatedAt among the public translations
+  updatedAt: Date; // newest change among the public translations, never before it became public
 }
 
 /** One entry per project (or post) with at least one public translation. */
@@ -593,6 +594,9 @@ export async function listPublicDocuments(
             locale: projectTranslations.locale,
             slug: projectTranslations.slug,
             updatedAt: projectTranslations.updatedAt,
+            state: projectTranslations.state,
+            scheduledAt: projectTranslations.scheduledAt,
+            publishedAt: projectTranslations.publishedAt,
           })
           .from(projectTranslations)
           .where(publicWhere(projectTranslations, a.now))
@@ -603,15 +607,21 @@ export async function listPublicDocuments(
             locale: postTranslations.locale,
             slug: postTranslations.slug,
             updatedAt: postTranslations.updatedAt,
+            state: postTranslations.state,
+            scheduledAt: postTranslations.scheduledAt,
+            publishedAt: postTranslations.publishedAt,
           })
           .from(postTranslations)
           .where(publicWhere(postTranslations, a.now))
           .orderBy(asc(postTranslations.postId));
   const byId = new Map<number, PublicDocument>();
   for (const r of rows) {
-    const doc = byId.get(r.id) ?? { id: r.id, alternates: [], updatedAt: r.updatedAt };
+    // A scheduled item saved before it was due changed, for a reader, when it became public.
+    const published = effectiveDate(r);
+    const changed = published && published > r.updatedAt ? published : r.updatedAt;
+    const doc = byId.get(r.id) ?? { id: r.id, alternates: [], updatedAt: changed };
     doc.alternates.push({ locale: r.locale, slug: r.slug });
-    if (r.updatedAt > doc.updatedAt) doc.updatedAt = r.updatedAt;
+    if (changed > doc.updatedAt) doc.updatedAt = changed;
     byId.set(r.id, doc);
   }
   return [...byId.values()].map((d) => ({ ...d, alternates: d.alternates.sort(byLocaleOrder) }));

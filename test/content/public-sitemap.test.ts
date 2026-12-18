@@ -102,3 +102,15 @@ test("project and organization links are rechecked as http(s) when read", async 
     "https://acme.example",
   ]);
 });
+
+test("a document's updatedAt is never earlier than the moment it became public", async () => {
+  const db = await createTestDb();
+  // Saved at T0, scheduled for two days later, read once due: lastmod is the publish moment.
+  await makePost(db, {
+    translations: [
+      { locale: "en", title: "Due", slug: "due", state: "scheduled", scheduledAt: days(2) },
+    ],
+  });
+  const [doc] = await listPublicDocuments(db, { now: days(5), kind: "post" });
+  expect(doc?.updatedAt).toEqual(days(2));
+});
