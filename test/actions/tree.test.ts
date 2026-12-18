@@ -52,6 +52,9 @@ test("the admin action tree has exactly the parent contract's names", () => {
       "posts.saveTranslation",
       "posts.removeTranslation",
       "posts.remove",
+      "messages.setReadState",
+      "messages.retry",
+      "messages.remove",
       "media.upload",
       "markdown.preview",
     ]

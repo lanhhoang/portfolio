@@ -2,6 +2,7 @@ import { defineAction } from "astro:actions";
 import { requireAdmin } from "../lib/server/auth/guard";
 import { experience } from "./admin/experience";
 import { markdown } from "./admin/markdown";
+import { messages } from "./admin/messages";
 import { media } from "./admin/media";
 import { posts } from "./admin/posts";
 import { profile } from "./admin/profile";
@@ -24,5 +25,17 @@ const ping = defineAction({
 export const server = {
   auth: { login },
   contact,
-  admin: { ping, media, markdown, profile, experience, skills, resume, tags, projects, posts },
+  admin: {
+    ping,
+    media,
+    markdown,
+    profile,
+    experience,
+    skills,
+    resume,
+    tags,
+    projects,
+    posts,
+    messages,
+  },
 };
