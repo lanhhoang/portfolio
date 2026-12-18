@@ -39,6 +39,7 @@ test("visitor submits the contact form and the owner sees it in the inbox", asyn
 
 test("a visitor sees localized errors and keeps what they typed", async ({ page }) => {
   await page.goto("/vi/contact");
+  await expect(page.getByLabel("Nội dung", { exact: true })).toHaveValue("");
   await page.getByLabel("Họ tên", { exact: true }).fill("Nguyễn An");
   await page.getByLabel("Email", { exact: true }).fill("not-an-email");
   await page.getByLabel("Chủ đề", { exact: true }).fill("Xin chào");
@@ -48,6 +49,15 @@ test("a visitor sees localized errors and keeps what they typed", async ({ page 
   await expect(page.getByLabel("Họ tên", { exact: true })).toHaveValue("Nguyễn An");
   await expect(page.getByLabel("Chủ đề", { exact: true })).toHaveValue("Xin chào");
   expect(await sql("select id from contact_messages")).toHaveLength(0);
+});
+
+test("a visitor's message comes back exactly as typed after an error", async ({ page }) => {
+  await page.goto("/en/contact");
+  await page.getByLabel("Email", { exact: true }).fill("not-an-email");
+  await page.getByLabel("Message", { exact: true }).fill("Line one\nLine two");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.locator("#email-error")).toBeVisible();
+  await expect(page.getByLabel("Message", { exact: true })).toHaveValue("Line one\nLine two");
 });
 
 test("the owner retries a failed delivery and archives and deletes a message", async ({ page }) => {

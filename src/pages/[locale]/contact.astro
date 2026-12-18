@@ -142,9 +142,8 @@ const input = "mt-1 block w-full rounded-lg border border-line-strong bg-surface
             class={input}
             aria-invalid={errors.body ? "true" : undefined}
             aria-describedby={errors.body ? "body-error" : undefined}
-          >
-            {values.body ?? ""}
-          </textarea>
+            set:text={values.body ?? ""}
+          />
           {errors.body && (
             <p id="body-error" class="mt-1 font-medium">
               {errors.body}
