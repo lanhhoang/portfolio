@@ -113,6 +113,24 @@ test("the wall label tags its own language too and leaves the intro to the page 
   expect(html).toContain('<meta name="description" content="I ship."');
 });
 
+test("without a public email the label's action goes to the contact page", async () => {
+  profile.byLocale.en = { ...withTranslation("Product engineer"), email: null };
+  const html = await render("en");
+  expect(html).toMatch(/class="wall-label[\s\S]*?href="\/en\/contact"/);
+  expect(html).not.toContain("mailto:");
+});
+
+test("headlines keep their hyphens as typed so long ones can still wrap", async () => {
+  profile.byLocale.en = withTranslation("AI-powered full-stack engineer");
+  const html = await render("en");
+  // Each hyphenated word stays whole (a nowrap span), so the label never breaks "AI- / powered",
+  // and the spaces between words still wrap at 320 px.
+  expect(html).not.toContain("\u2011");
+  expect(html).toContain(
+    '<span class="whitespace-nowrap">AI-powered</span> <span class="whitespace-nowrap">full-stack</span> engineer',
+  );
+});
+
 test("home without a translated profile shows the notice, noindex and no English content", async () => {
   const html = await render("vi");
   expect(html).toMatch(/data-missing-translation[\s\S]*?href="\/en"/);

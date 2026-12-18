@@ -399,13 +399,23 @@ export async function listTags(
 
 // Profile, experience, skills, résumé
 
+function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function parseLinks(json: string): { label: string; url: string }[] {
   try {
     const value: unknown = JSON.parse(json);
     if (!Array.isArray(value)) return [];
+    // Admin checks links on save; reading checks again so a bad row never becomes a public href.
     return value.filter(
       (l): l is { label: string; url: string } =>
-        typeof l?.label === "string" && typeof l?.url === "string",
+        typeof l?.label === "string" && typeof l?.url === "string" && isWebUrl(l.url),
     );
   } catch {
     return [];
