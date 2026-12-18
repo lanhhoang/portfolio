@@ -72,6 +72,27 @@ test("owner creates an English post, adds French, publishes both and previews th
   await page.goto(`/admin/preview/post/${id}/fr`);
   await expect(page.getByTestId("article-title")).toHaveText("Livrer la v5");
   expect((await page.request.get(`/admin/preview/post/${id}/vi`)).status()).toBe(404);
+  await test.step("the French post is visible under /fr/blog and absent under /vi/blog", async () => {
+    await page.goto("/fr/blog");
+    await expect(page.getByRole("link", { name: "Livrer la v5" })).toBeVisible();
+    await expect(page.getByText("Shipping v5")).toHaveCount(0);
+    await page.getByRole("link", { name: "Livrer la v5" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Livrer la v5");
+    await expect(page.getByTestId("article-body").locator("strong")).toHaveText("le monde");
+    await page.goto("/vi/blog");
+    await expect(page.getByText("Chưa có bài viết nào bằng tiếng Việt.")).toBeVisible();
+    await expect(page.getByText("Livrer la v5")).toHaveCount(0);
+    await expect(page.getByText("Shipping v5")).toHaveCount(0);
+    // The English post is public too, and its switcher offers French but not Vietnamese.
+    await page.goto("/en/blog/shipping-v5");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shipping v5");
+    const switcher = page.getByRole("navigation", { name: "Language" });
+    await expect(switcher.getByRole("link", { name: "Français" })).toHaveAttribute(
+      "href",
+      "/fr/blog/livrer-la-v5",
+    );
+    await expect(switcher.getByRole("link", { name: "Tiếng Việt" })).toHaveCount(0);
+  });
 });
 
 test("a post can be scheduled from the local-time input", async ({ page }) => {
