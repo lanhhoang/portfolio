@@ -225,6 +225,23 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 - **Style:** A two-column row: date in muted body text on the left (tabular numerals), then the title in card-title weight and the excerpt in muted text on the right. Separated only by spacing, not a rule.
 
+### Search Form
+
+- **Style:** A single row on the list pages (`/projects`, `/blog`), inside a `<search>` landmark: a square input (1px `line-strong` border, `canvas` fill, 44px minimum height, hidden label for screen readers), then the submit as underlined text in weight 500 (1.5px underline, offset 6px), and a "Clear filters" link in the same style only while a search or tag is active.
+- **Rule:** The submit is a text link, not a button box: no fill, no border, no accent. The accent stays with the language tags and the one action.
+- **Behaviour:** A plain `GET` form with no script. A search stays inside the page language, and the results page is not indexed.
+
+### Tag Filter
+
+- **Style:** A row of underlined text links under the search form, set like the header nav: weight 500, a 44px touch target, the current filter underlined at 1.5px (`aria-current`). The first entry, "All", clears the tag. Tag names appear plain, with no `#` and no pill.
+- **Behaviour:** Each link keeps the current search; only the tags of public items in the page language are offered. On an article, the same links under the body lead to the filtered list.
+
+### Article
+
+- **Style:** One column capped at `max-w-prose`: a muted date line (tabular numerals; "Updated" only for a later edit on another day), the title at the title scale, the lede, then the stored body in `.prose-body`. A cover or gallery image is a plain square-cornered image, full column width, with no frame or caption chrome.
+- **Prose:** Headings at weight 600, links in the ink colour with the 1.5px underline at 6px offset (never the accent), blockquotes with a 3px `line-strong` rule on the left, code on `surface`, square. Code highlighting uses weight and italic only, so no new colour is introduced.
+- **Rule:** A project or post shows the same markup in the admin preview and on the public page, so the preview is the real page.
+
 ### Language Switcher (Header)
 
 - **Style:** Three codes (EN, FR, VI) in one row, weight 500 when linked, weight 600 with an underline when current, and muted with `abbr` when unavailable.
