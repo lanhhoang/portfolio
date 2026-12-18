@@ -2,11 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Choose the public design direction with the owner (using the `design-taste-frontend` and `impeccable` skills), record it as `PRODUCT.md` and `DESIGN.md`, then build the design foundation: tokens, self-hosted Vietnamese-capable fonts, typed en/fr/vi dictionaries, the public layout (skip link, header, language switcher, theme toggle, footer), the missing-translation notice, a localized 404, and the real home page.
+**Goal:** Choose the public design direction with the owner through the `impeccable` skill (product truth, then a direction round), stop to amend this plan from the chosen direction, then build the design foundation: tokens, self-hosted Vietnamese-capable fonts, typed en/fr/vi dictionaries, the public layout (skip link, header, language switcher, theme toggle, footer), the missing-translation notice, a localized 404, and the real home page. Finally, document the built system as `DESIGN.md` and run the `design-taste-frontend` checks on the result.
+
+**Status (2026-12-17, Task 5.1b done):** Task 5.1 is complete. The owner chose **Museum Wall Label** (surface brief `.impeccable/surfaces/src-pages-locale-index-astro.md`, sketch `.impeccable/mocks/decision/grounded-label.html`), and Tasks 5.2, 5.3, 5.5 and 5.6 below are written for it. Tasks 5.2–5.8 are ready to execute in order.
+
+**Mock content (owner, 2026-12-17: "any content that has not entered yet just mock it").** `data/portfolio.db` holds the owner's real profile, projects and posts plus these mocks: email `hello@anthonyhoang.example`, a LinkedIn link `https://www.linkedin.com/in/anthony-hoang-example`, all three projects featured (positions 1–3), and plain grey cover plates for the three projects (`tmp/mock-covers/`, stored through `storeUpload`). There is no portrait. The owner replaces every mock in `/admin` before ship (Task 5.8 Step 7).
 
 **Usable result:** `/en`, `/fr` and `/vi` render the real home page (owner name, headline, three-language line, featured work, latest posts) in the chosen design, in light and dark, with a working language switcher and a no-flash theme toggle. `PRODUCT.md` and `DESIGN.md` exist at the repo root and agree with `src/styles/global.css`. Phase 6 builds every other public page on this layout.
 
-**Architecture:** Design decisions live in `DESIGN.md` (normative tokens in YAML frontmatter) and are mirrored once in `src/styles/global.css` (`@theme` + `light-dark()` custom properties); a Vitest test keeps the two in sync and checks WCAG AA contrast. Public strings come from typed dictionaries (`en` is the source; `fr`/`vi` are typed `Dictionary`). One `PublicLayout.astro` owns the document shell. The theme is set before first paint by one inline script that Astro's CSP hashes (see Builder calls). Pages and components are tested with `experimental_AstroContainer`, with the data layer mocked.
+**Architecture:** The chosen direction lives first in the impeccable surface brief, then in `src/styles/global.css` (`@theme` + `light-dark()` custom properties; a Vitest test checks WCAG AA contrast). impeccable's documenter writes `DESIGN.md` from the built pages at the end (Task 5.8), and a Vitest test then keeps its colours in sync with `global.css`. Public strings come from typed dictionaries (`en` is the source; `fr`/`vi` are typed `Dictionary`). One `PublicLayout.astro` owns the document shell. The theme is set before first paint by one inline script that Astro's CSP hashes (see Builder calls). Pages and components are tested with `experimental_AstroContainer`, with the data layer mocked.
 
 **Tech Stack:** Astro 7.5, Tailwind CSS 4, `@fontsource-variable/*` (self-hosted), Vitest 5, Playwright 1.66, Biome 2.6.
 
@@ -16,14 +20,16 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts (Public UI, Public queries). The parent wins on conflict; edit both in one commit.
 
-**Branch:** `YYYYMMDD-v5-design-direction` (`date +%Y%m%d` at creation), from `master` after Phase 4 merges. One phase, one PR.
+**Branch:** `20261217-portfolio-v5-phase-5-design-direction` (already created from `master` after Phase 4 merged as PR #100). One phase, one PR.
+
+**Skills:** `impeccable` 0.1.34 at `~/.agents/skills/impeccable` (its references say `.agents/skills/impeccable/…`; this repo has no project copy, so use `IMP=~/.agents/skills/impeccable/scripts/impeccable`). `design-taste-frontend` at `~/.config/pi/skills/design-taste-frontend` (`TASTE=…/scripts`). It is used **for checks only** (copy-lint and the finish gate on the built `/en`, Task 5.8). Its asset kit, layout deals and palette dealer are not used: they conflict with impeccable's roll, the no-CDN rule and the Astro components.
 
 **Depends on (by contract name):**
 
 - Phase 1: `src/lib/i18n/locales.ts` (`LOCALES`, `Locale`, `isLocale`, `LOCALE_LABELS`, `LOCALE_COOKIE`, `pickLocale`), `src/middleware.ts`, `src/pages/[locale]/index.astro` (the placeholder this phase replaces), `src/pages/404.astro` (replaced), `astro.config.mjs` (`security.csp`), `playwright.config.ts`, `biome.json` (with `css.parser.tailwindDirectives`), `vitest.config.ts`.
 - Phase 2: `getDb()` (`src/lib/server/context.ts`), `getProfile`, `listProjects`, `listPosts`, `Alternate`, `ProjectCard`, `PostCard` (`src/lib/server/content/public.ts`).
-- Phase 3: Phase 3's `AdminLayout.astro` imports `src/styles/global.css`; Task 5.3 keeps admin pages unaffected (public rules are scoped to `:root[data-theme]`).
-- Phase 4: real content entered through `/admin` (the owner judges the design with it, Task 5.1).
+- Phase 3: Phase 3's `AdminLayout.astro` imports `src/styles/global.css`; Task 5.2 keeps admin pages unaffected (public rules are scoped to `:root[data-theme]`; verify `/admin` still renders after Task 5.2).
+- Phase 4: real content entered through `/admin` (the owner judges the design with it, Task 5.1 Step 1). Not yet entered on 2026-12-17.
 
 ## Global Constraints
 
@@ -38,20 +44,21 @@
 - Admin UI is English only; public UI strings come from typed dictionaries (`en` is the source; missing `fr`/`vi` keys fail `astro check`).
 - `pnpm check` passes after every task (read the real exit code). Before handing a phase back: `pnpm e2e` on Linux/CI or `pnpm e2e:docker` on the macOS host. Never run Playwright against installed Chrome on the macOS host.
 - One commit per task, `type(scope): summary`; plan/docs changes in their own commit. No push, PR or merge without the owner. PR title `YYYY.MM.DD - Short Description`, body Summary / Evidence / Merge Danger.
-- Plan files are checked with `npx --yes prettier@3 --check <file>`.
+- Plan files are checked with `pnpm dlx prettier@3 --check <file>` (`npx --yes prettier@3` fails on this host: `prettier: command not found`).
 
 Phase 5 additions:
 
 - **No CDN, no remote fonts.** Fonts come from `@fontsource-variable/*` packages, bundled and served from `/_astro/`. The CSP stays `Astro security.csp` with no extra `font-src`/`style-src` origins. A test fails when `global.css` references a URL.
 - **Every font family must ship a Vietnamese subset** (`unicode-range` containing `U+1EA0-1EF9`). A test fails otherwise.
-- `PRODUCT.md` and `DESIGN.md` are written by the skills, with the owner choosing at the decision points in Task 5.1. The values in Tasks 5.2 onward are **defaults that build and pass contrast**; Task 5.1 may replace them, in which case the same tasks' steps are re-run with the new values (the tests are value-independent).
+- `PRODUCT.md` (Task 5.1) and `DESIGN.md` (Task 5.8) are written through impeccable with the owner deciding. Tasks 5.2, 5.5 and 5.6 carry the chosen direction (Museum Wall Label, Task 5.1b). The tests are value-independent.
+- **Code-first build path** (owner, 2026-12-17): no generated comp images, so the OpenAI key in the environment is not billed.
 - The admin shell is untouched: all public rules in `global.css` are scoped to `:root[data-theme]`, which only `PublicLayout` sets.
 
 ## Review Focus
 
 None of parent items 1–5 is exercised by this phase (it reads content through Phase 2's tested queries and mocks them in unit tests). Phase-local items, each pinned to a test:
 
-6. **Missing translations never show English as if localized.** Home under `/vi` with no Vietnamese profile shows the notice and no English profile text; the language switcher links only existing translations. Tests `"home without a translated profile shows the notice, noindex and no English content"` and `"the language switcher links only the published translations"`.
+6. **Missing translations never show English as if localized.** Home under `/vi` with no Vietnamese profile shows the notice and no English profile text; the language switcher links only existing translations on per-item pages (home is a singleton and uses `alternates="all"`: every locale links, and an untranslated one shows the notice). Tests `"home without a translated profile shows the notice, noindex and no English content"` and `"the language switcher links only the published translations"`.
 7. **Every public UI string exists in en, fr and vi** (typed, and tested). Test `"every public UI string key exists in all three locales"`.
 8. **The theme never flashes and its inline script is allowed by the CSP.** e2e `"theme toggle persists and no flash"` and `"the inline theme script is allowed by the content security policy"`.
 9. **The design is accessible by construction:** AA contrast in both themes, Vietnamese font subset present, skip link first, no horizontal scroll at 320 px. Tests `"text and control colours meet WCAG AA in both themes"`, `"every imported font stylesheet ships a Vietnamese subset"`, e2e `"the skip link is the first tab stop and moves focus to main"` and `"every locale fits 320 px wide and loads fonts from this origin only"`.
@@ -60,337 +67,200 @@ None of parent items 1–5 is exercised by this phase (it reads content through 
 
 ## File map (this phase)
 
-| File                                                                                                                                                                                 | Responsibility                                             | Task |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---- |
-| `PRODUCT.md`, `DESIGN.md`                                                                                                                                                            | Product truth and design system, written with the skills   | 5.1  |
-| `.impeccable/**` (if the skill writes it)                                                                                                                                            | Skill config and surface brief                             | 5.1  |
-| `package.json`, `pnpm-lock.yaml`                                                                                                                                                     | Two `@fontsource-variable` packages                        | 5.2  |
-| `src/styles/global.css`, `test/design/*.test.ts`                                                                                                                                     | Tokens, type scale, contrast / font / DESIGN.md sync tests | 5.2  |
-| `src/lib/i18n/dictionaries/{en,fr,vi}.ts`, `src/lib/i18n/t.ts`, `test/i18n/dictionaries.test.ts`                                                                                     | Typed public strings                                       | 5.3  |
-| `src/lib/theme/init-script.ts`, `astro.config.mjs`, `test/theme/init-script.test.ts`                                                                                                 | No-flash script and CSP hash                               | 5.4  |
-| `src/lib/routes.ts`, `src/lib/public/owner.ts`                                                                                                                                       | Public paths, footer owner data                            | 5.5  |
-| `src/layouts/PublicLayout.astro`, `src/components/public/{SiteHeader,SiteFooter,ThemeToggle,LanguageSwitcher,MissingTranslation}.astro`, `test/pages/{layout,public-layout}.test.ts` | Shell and shared components                                | 5.5  |
-| `src/components/public/{ProjectCard,PostCard}.astro`, `src/pages/[locale]/index.astro`, `src/pages/404.astro`, `test/pages/{home,notfound}.test.ts`                                  | Home and localized 404                                     | 5.6  |
-| `e2e/public-shell.spec.ts`                                                                                                                                                           | Browser flows                                              | 5.7  |
-| `README.md`                                                                                                                                                                          | What works                                                 | 5.8  |
+| File                                                                                                                                                                                 | Responsibility                                     | Task |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | ---- |
+| `PRODUCT.md`, `.impeccable/config.json`, home surface brief, `.gitignore`                                                                                                            | Product truth, build path, direction contract      | 5.1  |
+| this plan                                                                                                                                                                            | Direction-dependent steps rewritten from the brief | 5.1b |
+| `package.json`, `pnpm-lock.yaml`                                                                                                                                                     | One `@fontsource-variable` package (`manrope`)     | 5.2  |
+| `src/styles/global.css`, `test/design/{contrast,fonts}.test.ts`                                                                                                                      | Tokens, type scale, contrast and font tests        | 5.2  |
+| `src/lib/i18n/dictionaries/{en,fr,vi}.ts`, `src/lib/i18n/t.ts`, `test/i18n/dictionaries.test.ts`                                                                                     | Typed public strings                               | 5.3  |
+| `src/lib/theme/init-script.ts`, `astro.config.mjs`, `test/theme/init-script.test.ts`                                                                                                 | No-flash script and CSP hash                       | 5.4  |
+| `src/lib/routes.ts`, `src/lib/public/owner.ts`                                                                                                                                       | Public paths, footer owner data                    | 5.5  |
+| `src/layouts/PublicLayout.astro`, `src/components/public/{SiteHeader,SiteFooter,ThemeToggle,LanguageSwitcher,MissingTranslation}.astro`, `test/pages/{layout,public-layout}.test.ts` | Shell and shared components                        | 5.5  |
+| `src/components/public/{ProjectCard,PostCard}.astro`, `src/pages/[locale]/index.astro`, `src/pages/404.astro`, `test/pages/{home,notfound}.test.ts`                                  | Home and localized 404                             | 5.6  |
+| `e2e/public-shell.spec.ts`                                                                                                                                                           | Browser flows                                      | 5.7  |
+| `DESIGN.md`, `.impeccable/design.json`, `test/design/design-md.test.ts`, `README.md`                                                                                                 | Documented system, sync test, what works           | 5.8  |
 
 ## Builder calls made in this plan
 
-- **Direction is chosen by the owner in Task 5.1, not by this plan.** The plan ships a concrete default ("Trilingual Index": Bricolage Grotesque + Hanken Grotesk, one teal accent) so every later task builds. Two alternates are described in Task 5.1 for the decision round. The fonts and colours in Tasks 5.2+ are marked "from DESIGN.md"; if the owner picks differently, update `DESIGN.md` first, then the values in `global.css` and the two `@import` lines, and re-run Task 5.2's tests (they check behaviour: AA contrast, Vietnamese subset, DESIGN.md/CSS agreement).
-- **Default fonts:** `@fontsource-variable/bricolage-grotesque` (display) and `@fontsource-variable/hanken-grotesk` (body). Both verified to ship a `vietnamese` `@font-face` with `U+1EA0-1EF9`. `schibsted-grotesk` was checked and rejected: no Vietnamese subset (the test catches this).
+- **Direction: Museum Wall Label** (owner, hand 4, safer register, 2026-12-17). An off-white wall, the name set large like an exhibition title, one white label beside it (headline, availability, intro, the headline captioned in the other translated languages, "Get in touch"), and the works hung below with their own labels. Space is the main material. No shadows, gradients, icons, rounded corners or rules; the only line is the active-item underline.
+- **One font family by design:** `@fontsource-variable/manrope` 5.3.2 (weight carries the hierarchy: 600 display, 700 label titles, 400–500 text). Verified to ship `manrope-vietnamese-wght-normal.woff2` with `U+1EA0-1EF9`. The font test therefore requires at least one import, not two. `schibsted-grotesk` has no Vietnamese subset (the negative probe).
+- **Captions in other languages are identity, not fallback.** The label captions the headline of every _other_ locale that has a profile translation, each in an element with its own `lang`. They appear only when the current locale has its own translation; a page without one still shows the notice and no other-language text. Home calls `getProfile` once per locale (three small reads) for this.
+- **Locale switch and label motion are CSS only:** cross-document `@view-transition { navigation: auto; }` with `view-transition-name: wall-label` on the label, and a one-time fade-in of the label, both inside `prefers-reduced-motion: no-preference`. No client JS is added.
 - **Colour tokens use `light-dark()`** with `color-scheme`, so one declaration serves light, dark and the `prefers-color-scheme` system mode; `[data-theme="light"|"dark"]` only sets `color-scheme`. The build output keeps `light-dark(...)` intact (verified).
 - **Public rules are scoped to `:root[data-theme]`** so Phase 3's admin pages, which import the same `global.css` but never set `data-theme`, keep Tailwind's defaults.
 - **CSP hash for the theme script (verified, differs from an earlier assumption).** With `security.csp: true`, Astro did **not** add the `is:inline` script's hash to the header (the module script from a `<script>` tag was hashed; the inline one was not), and `Astro.csp.insertScriptHash` called from the layout also had no effect. What works: `security.csp: { scriptDirective: { hashes: [themeHash] } }` in `astro.config.mjs`, where `themeHash` is computed from the same `THEME_INIT_SCRIPT` constant that the layout inlines with `set:html`. The e2e test recomputes every inline script's hash from the response body and asserts it is in the header. This conflicts with parent fact 4 and the Public UI contract ("CSP hashes it automatically"); see Parent plan changes needed.
 - **`PublicLayout` extra props and slot:** the parent contract lists `{ locale, title, description, alternates, path, noindex?, jsonLd? }`. This plan adds optional `owner?: Owner` (name, email, links for header brand and footer) and a named slot `head` for Phase 6 canonical/`hreflang`/OG tags. Both optional, so the contract's callers still type-check.
 - **`alternates` semantics:** `Alternate[]` = only those locales are links (to their own slug via `path(l, slug)`); `"all"` = every locale links to `path(l)` (singleton pages such as home whose chrome exists in all three); `"none"` = no other locale links (404). The current locale is never a link.
 - **Home uses `alternates="all"`:** switching to `/fr` when French is untranslated shows the localized chrome plus the missing-translation notice, per spec §6.
-- **Featured work on home:** the featured projects (`featured: true`), else the first four; `listProjects` is already ordered featured first. Posts: `limit: 3`.
-- **No images in list rows on this phase.** `coverKey` is unused until Phase 6 decides card imagery; the portrait on home uses `/media/<portraitKey>` with width/height set.
+- **Featured work on home:** up to three featured projects (`featured: true`), else the first three, hung in one row like the sketch; `listProjects` is already ordered featured first. Posts: `limit: 3`, as plain label lines (date, title, excerpt).
+- **"Get in touch" on the label** goes to `mailto:<profile email>` when the profile has one, else to `routes.contact(locale)` (Phase 7). The mock email makes it work now.
+- **Work plates:** each work on home hangs a plate: the project's `coverKey` as `/media/<key>` (`alt=""`, decorative, because the title follows; width/height set, lazy) or an empty `bg-line` plate when there is none. No portrait on home in this direction (`portraitKey` is unused until Phase 6's About page).
 - **Header navigation is always the five contract labels** (Work, Journal, About, Résumé, Contact) and links to Phase 6/7 routes that 404 until those phases land (expected, not tested). Routes are centralized in `src/lib/routes.ts` (`/projects`, `/blog`, `/about`, `/resume`, `/contact`, matching spec §6).
 - **No mobile menu.** Five short links wrap onto a second row at 320 px with 44 px targets (verified: no horizontal scroll in en/fr/vi). The spec allows a mobile menu "if needed"; it is not needed, so no client JS beyond the theme toggle.
 - **Theme toggle** is a two-state button (`aria-pressed` = dark) rendered `hidden` and revealed by its script, so it never shows without working. It stores `light`/`dark`; absence means `system`. Reset to system is not offered.
+- **The CSP e2e test checks bare `<script>` bodies only.** Its regex skips `<script type="application/ld+json">` (data, not executed, so not subject to `script-src`) and Astro's module scripts (`type="module"`, hashed by Astro). The scout's concern that JSON-LD would break it does not apply.
 - **Vitest test for `DESIGN.md` compares the set of colour values**, not key names, so renaming keys in the skill's output does not break it.
-- **Unverified, verify during execution:** (a) the exact `impeccable` and `taste` command output (the skills print rolls from an online catalog and ask for an answer mechanism; sample outputs were seen, not a full run); (b) visual quality of the default direction (never screenshotted; Task 5.8 presentation checks do that); (c) 200% zoom and a keyboard pass beyond the skip link; (d) `pnpm check` on the real repo (the spike tree had unrelated stale files, so `astro check` over the whole tree was not clean; the new files produced no errors); (e) the two alternate directions' fonts were checked only for contrast and Vietnamese subset, not rendered.
+- **Unverified, verify during execution:** (a) a full impeccable direction round with the decision page (2026-12-17: `concept-seed` ran signed out against the catalog, `source: api`, and printed an assignment plus challengers; `serve-question` and the finish reviewer were not run) and the taste gate against an Astro server URL (its markers are taste-kit specific, hence the waiver rule in Task 5.8); (b) visual quality of the default direction (never screenshotted; Task 5.8 presentation checks do that); (c) 200% zoom and a keyboard pass beyond the skip link; (d) `pnpm check` on the real repo (the spike tree had unrelated stale files, so `astro check` over the whole tree was not clean; the new files produced no errors); (e) Manrope was checked for the Vietnamese subset and the palette for contrast, but neither has been rendered in the Astro build yet.
 
 ## Checked (spike, 2026-12-15, `/tmp/v5spike/p5` and `/tmp/v5spike/p5e`)
 
 - **CSP:** built server header for `/en` contained the theme script hash only with the config-level `scriptDirective.hashes`; `csp: true` alone and `Astro.csp.insertScriptHash` in the layout both left it out (three runs, `hash.mjs` recomputing sha256 of each inline script). With the config hash, the e2e CSP test passed.
-- **Fonts:** `@fontsource-variable/bricolage-grotesque` 5.3.2 and `hanken-grotesk` 5.3.1 each contain `*-vietnamese-wght-normal.woff2`; a production build emitted both into `dist/client/_astro/`; Chromium loaded a font face with `U+1EA0-1EF9` on `/vi` and made no foreign request. `schibsted-grotesk` has no vietnamese file (the font test fails on it, verified). `onest`, `source-serif-4` (`opsz.css`), `literata` and `libre-franklin` have it too.
+- **Fonts (spike, direction A, historical; Manrope is checked under Builder calls):** `@fontsource-variable/bricolage-grotesque` 5.3.2 and `hanken-grotesk` 5.3.1 each contain `*-vietnamese-wght-normal.woff2`; a production build emitted both into `dist/client/_astro/`; Chromium loaded a font face with `U+1EA0-1EF9` on `/vi` and made no foreign request. `schibsted-grotesk` has no vietnamese file (the font test fails on it, verified). `onest`, `source-serif-4` (`opsz.css`), `literata` and `libre-franklin` have it too.
 - **Dictionaries:** deleting one key from `fr.ts` gives `ts(2741): Property 'cards' is missing` from `astro check` and fails the Vitest key test.
-- **Vitest:** 9 files, 18 tests green (i18n, layout, public-layout, home, notfound, init-script, contrast, fonts, design-md). Biome format and lint clean on all new files. `impeccable detect --json` on components, layouts, home and styles: `[]`.
+- **Vitest (spike figure; this plan's test set totals 21 tests across 9 files):** 9 files, 18 tests green (i18n, layout, public-layout, home, notfound, init-script, contrast, fonts, design-md). Biome format and lint clean on all new files. `impeccable detect --json` on components, layouts, home and styles: `[]`.
 - **Playwright (Docker, `mcr.microsoft.com/playwright:v1.66.0-noble`, iPhone 13 profile, built server):** the five specs in Task 5.7 passed.
-- **Contrast:** default direction minimum text ratio 6.2 (light) and 7.4 (dark), strong line 3.7 or better. Both alternates (blue; olive-lime) pass the same test with their listed values.
+- **Contrast (wall label, 2026-12-17):** minimum text ratio 5.98 (muted on light canvas) and 6.90 (muted on dark surface); accent 6.80 / 8.37 or better; `line-strong` equals `ink`. The spike's direction A figures were 6.2 and 7.4, and its two alternates (blue; olive-lime) pass the same test with their listed values.
 
 ---
 
-### Task 5.1: Design direction with the skills (owner decision task)
+### Task 5.1: Product truth and the direction round (owner decision task, then stop)
 
 **Files:**
 
-- Create: `PRODUCT.md`, `DESIGN.md`, optionally `.impeccable/**`
-- Modify: none in `src/`
+- Create: `PRODUCT.md`, `.impeccable/config.json`, the home surface brief written by `impeccable surface-brief write`
+- Modify: `.gitignore` (skill working folders)
+- Not here: `DESIGN.md`. impeccable's documenter writes it from the built pages in Task 5.8 (`reference/new-work.md` §5: a rulebook written before the build gets defended against reality).
 
 **Interfaces:**
 
 - Consumes: v4's `PRODUCT.md` for audience and positioning only (below). The v4 visuals (palette, accent presets, Be Vietnam Pro) are **not** carried over unless the owner chooses them.
-- Produces: `PRODUCT.md` (impeccable schema 1) and `DESIGN.md` (frontmatter tokens + eight canonical sections) that Tasks 5.2–5.6 mirror in code.
+- Produces: `PRODUCT.md` (impeccable product schema 1), `buildPath: "code"` in `.impeccable/config.json`, and a `## Direction contract` (THESIS, OWN-WORLD, STORY, FIRST VIEWPORT, FORM with `seed:`, FINISH) in `.impeccable/surfaces/src-pages-locale-index-astro.md`. Task 5.1b turns the contract into Tasks 5.2–5.6.
 
-This task is interactive. The skills ask the owner questions; do not answer them for the owner. If no answer mechanism exists, stop and report.
+This task is interactive. The skills ask the owner questions; never answer them for the owner. **Tasks 5.2, 5.5 and 5.6 do not start** until Task 5.1b has rewritten them. Tasks 5.3 and 5.4 may run in parallel with this task.
 
-- [ ] **Step 1: Prepare content to judge the design with.** In `/admin` (Phase 4) enter an English profile (name, headline, intro, portrait), two projects (one featured) and two posts, all published, plus a French and a Vietnamese profile translation. Without real strings, the owner judges lorem ipsum.
+The skill lives outside the repo. Its references write `.agents/skills/impeccable/scripts/impeccable`; in this repo use the user-level copy:
+
+```bash
+IMP=~/.agents/skills/impeccable/scripts/impeccable
+REF=~/.agents/skills/impeccable/reference
+cat ~/.agents/skills/impeccable/scripts/VERSION   # 0.1.34 (`impeccable --version` prints the engine version, 4.13.0)
+```
+
+- [ ] **Step 1: Content gate.** The owner enters real content in `/admin` (Phase 4): an English profile (name, headline, intro), at least two projects (one featured) and two posts, all published, plus French and Vietnamese profile translations. The executor does not invent this content. Check it:
+
+```bash
+sqlite3 data/portfolio.db "select locale from profile_translations order by locale;
+  select 'projects', count(*) from project_translations where locale = 'en' and state = 'published';
+  select 'featured', count(*) from projects where featured_position is not null;
+  select 'posts', count(*) from post_translations where locale = 'en' and state = 'published';"
+```
+
+Expected: `en`, `fr`, `vi`, then `projects|2` or more, `featured|1` or more, `posts|2` or more. Otherwise ask the owner. Steps 2–3 may proceed without content; Step 4 (the direction round) does not, because the owner judges directions against real strings. Re-check before Task 5.6 Step 5 and Task 5.8. (On 2026-12-17 the local database was empty.)
 
 - [ ] **Step 2: Recover v4's product facts.**
 
 ```bash
-git log --all --format=%H -- PRODUCT.md
-git show adc15e32:PRODUCT.md > /tmp/v4-PRODUCT.md
+git show adc15e32:PRODUCT.md > tmp/v4-PRODUCT.md
 ```
 
-The v4 file says: primary audience hiring managers and recruiters skimming cold from a link, secondary developer peers reading the blog; the owner is a **product engineer** working across **English, French and Vietnamese** and that trilingual capability is part of the identity, never a hidden utility; principles: identity before ornament, proof over claims, three languages first-class, one clear next step, layouts that survive long French/Vietnamese strings and missing translations; accessibility: AA contrast in both themes, keyboard with visible focus, reduced motion, 320 px and 200% zoom, correct `lang`/`hreflang`. Open: exact job title, seniority, location, remote preference. v4's technology facts (Rails, Hotwire, accent presets) are obsolete; do not copy them.
+The v4 file says: primary audience hiring managers and recruiters skimming cold from a link, secondary developer peers reading the blog; the owner is a **product engineer** working across **English, French and Vietnamese**, and that trilingual capability is part of the identity, never a hidden utility; principles: identity before ornament, proof over claims, three languages first-class, one clear next step, layouts that survive long French/Vietnamese strings and missing translations; accessibility: AA contrast in both themes, keyboard with visible focus, reduced motion, 320 px and 200% zoom, correct `lang`/`hreflang`. Open: exact job title, seniority, location, remote preference. v4's technology facts (Rails, Hotwire, accent presets) are obsolete; do not copy them.
 
-- [ ] **Step 3: Run `impeccable init` (product truth) with the owner.**
+- [ ] **Step 3: `impeccable init` (product truth) with the owner.**
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable context
+"$IMP" context
 ```
 
-It prints `NO_PRODUCT_MD`. Follow `reference/init.md`: interview the owner (at most three questions per round; confirm the v4 facts above rather than re-asking them), then write `PRODUCT.md` using the template in that reference (`# Product`, the `<!-- impeccable:product-schema 1 -->` comment verbatim, Platform `web`, Stack `Astro 7 SSR, Tailwind 4, delegated to the v5 plan`, Users, Product Purpose, Positioning, Operating Context, Capabilities and Constraints, Brand Commitments, Evidence on Hand, Product Principles, Accessibility & Inclusion). Do not ask about colours or typography here. **Owner decision point 1:** confirm PRODUCT.md as written. Record the answer to the skill's build-path question (`comp` needs image generation; `code` is fine for a text-led portfolio).
+Expected: the output starts with `NO_PRODUCT_MD`. It also reports `IMAGE_GEN_AVAILABLE` (an OpenAI key is present). Follow `$REF/init.md`: interview the owner (at most three questions per round; confirm the v4 facts above rather than re-asking them). Then write `PRODUCT.md` with that reference's template: `# Product`, the `<!-- impeccable:product-schema 1 -->` comment verbatim, Platform `web`, Stack `Astro 7 SSR, Tailwind 4, delegated to the v5 plan`, and the remaining sections. Do not ask about colours or typography here. **Owner decision point 1:** the owner confirms `PRODUCT.md`.
 
-- [ ] **Step 4: Run the visual-world workshop (`new-work-world.md`) as an Experience-mode surface.** The home page is the first surface (portfolio mode: the artifact leads, the interface recedes).
+**Build path (already decided, 2026-12-17): code-first.** Write `{"buildPath": "code"}` to `.impeccable/config.json` (merge with any keys already there). Because `IMAGE_GEN_AVAILABLE` is reported, the decision page still renders a build-path toggle and expects comp reserves (see Step 4). To keep the key unbilled, run the round with the OpenAI key unset in that shell (`env -u OPENAI_API_KEY "$IMP" …`; confirm with `context` that `IMAGE_GEN_AVAILABLE` is gone). Then no toggle renders and cards carry palette chips and facts. If the key cannot be unset and the owner flips the toggle (`--wait` prints `BUILD PATH FLIPPED`), ask the owner before generating any image.
+
+- [ ] **Step 4: The direction round (`$REF/new-work-world.md`) for the home page as an Experience-mode surface.** Read `$REF/new-work.md` and `$REF/new-work-world.md` in full first. Do `new-work-world.md` steps 1–3 **before** the roll: name the mechanism and the audience's scene, list **seven** concrete visual systems from the audience's world, ordered by resonance, and turn them into complete directions. Then roll:
 
 ```bash
-.agents/skills/impeccable/scripts/impeccable concept-seed --scope direction --mode experience
+"$IMP" concept-seed --scope direction --mode experience
 ```
 
-Follow its output exactly: list seven visual systems from the audience's world, fuse the dealt challengers, and present **one assigned direction plus alternates** on the decision page (`impeccable serve-question --start --payload <file>`, then `--wait --key <key>`). **Owner decision point 2: the owner picks one direction** (or re-rolls, or takes the standing "category standard" exit). Prepare these three cards from the roll as the starting hand; replace them if the roll deals better grounded ones:
+Follow its output exactly. It assigns one of your own grounded directions by index (a test roll on 2026-12-17 assigned 4 of 7) and deals catalog challengers (it works signed out, `source: api`). Fuse and judge each challenger as the output says. Build the payload from `"$IMP" serve-question --schema`: every card declares `kind` (`assigned`, `pick`, `challenger`, `grounded`), challengers carry `catalogId` (the printed SOURCE ID), every card has the same anatomy (thesis, palette, materials, first viewport, honest risk) plus a first-viewport `html` sketch or `wireframe`, and a `canonCard` is included. Then `--start --payload <file>`, then `--wait --key <key>`, repeating while it exits 3. Put the payload under `tmp/impeccable/`. Re-roll, exit 4 and exit 5 handling is as the reference says. If `--start` exits 2, ask through `ask_user_question` and say so. **Owner decision point 2:** the owner picks a direction, re-rolls, or takes the category-standard exit.
 
-| Card                                           | Thesis                                                                                       | Palette (light / dark)                                                                   | Type                                              | Honest risk                                               |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------- |
-| A. The Trilingual Index (default in this plan) | Front of a reference book: huge name, one plain sentence, the three languages set as content | near-white `#f6f7f4` / near-black green `#0f1413`, one teal accent `#0b6b63` / `#4fd1c0` | Bricolage Grotesque display + Hanken Grotesk body | Quiet; relies on the owner's content to carry personality |
-| B. Editorial Serif                             | Journal-first: a serif headline voice, blue accent, long-form feel                           | `#f7f7f5` / `#0e1016`, accent `#1d4fd7` / `#8fb0ff`                                      | Source Serif 4 display + Onest body               | Serif plus blue is a familiar editorial look              |
-| C. Plain Monochrome                            | Black-on-white document, no accent hue, links by underline only                              | `#f7f7f6` / `#101010`, accent = ink                                                      | Libre Franklin display + Literata body            | Austere; can read as unfinished with few projects         |
+Rules on top of the skill's: every font must be an `@fontsource-variable` (or `@fontsource`) package; no CDN (the CSP and privacy stance forbid it). The direction must keep these spec constraints: light and dark themes, AA contrast, readable at 320 px, the three languages visible as identity, no silent English fallback. A direction that cannot keep them is grounds for a factual re-roll. The skill's reflex-font list applies.
 
-Contrast and Vietnamese subsets of A, B and C were verified in the planning spike (Task 5.2's tests pass on all three). The skill's default aesthetic rules apply: avoid its list of reflex fonts (Fraunces, Playfair, Inter, DM Sans, Space Grotesk and the others it names) unless the owner insists.
+The planning spike's three hands (A "Trilingual Index": Bricolage Grotesque + Hanken Grotesk, teal; B "Editorial Serif": Source Serif 4 + Onest, blue; C "Plain Monochrome": Libre Franklin + Literata) may sit among your grounded list. They have no special standing: the roll decides.
 
-- [ ] **Step 5: Confirm the typeface covers Vietnamese before locking it.**
+- [ ] **Step 5: Check the chosen fonts cover Vietnamese before locking them.** Use a scratch directory so the lockfile is not touched yet:
 
 ```bash
-pnpm add @fontsource-variable/<display> @fontsource-variable/<body>
-grep -c 'U+1EA0-1EF9' node_modules/@fontsource-variable/<display>/index.css node_modules/@fontsource-variable/<body>/index.css
-ls node_modules/@fontsource-variable/<display>/files | grep vietnamese
+mkdir -p tmp/fontcheck && cd tmp/fontcheck && npm pack --silent @fontsource-variable/<display> @fontsource-variable/<body> && for f in *.tgz; do tar -xzf "$f" && grep -c 'U+1EA0-1EF9' package/index.css && ls package/files | grep -c vietnamese; rm -rf package; done; cd -
 ```
 
-Expected: each `index.css` count is at least `1` and a `*-vietnamese-*.woff2` file is listed. A package where either is missing (for example `schibsted-grotesk`) is rejected. Use only `@fontsource` packages (no `<link>` to a font CDN: the CSP and privacy stance forbid it). If a font needs a non-default file such as `opsz.css`, import that file in Task 5.2.
+Expected: both counts are at least `1` for each package. A package without them (for example `schibsted-grotesk`) is rejected, and the owner picks again. If a family needs a non-default stylesheet (for example `opsz.css`), note which one for Task 5.1b.
 
-- [ ] **Step 6: Record the direction contract, then build, then document.** Write the six-block `## Direction contract` into a surface brief (`impeccable surface-brief write "src/pages/[locale]/index.astro" <body-file>`), keeping it out of source files and rendered HTML. Build Tasks 5.2–5.6 below with the chosen values. After Task 5.7, run the skill's finish step (`impeccable first-viewport`, the finish reviewer, then the documenter) to produce `DESIGN.md` from the built world, following `reference/document.md`: YAML frontmatter with `name`, `description`, `colors` (one entry per colour, hex), `typography`, `rounded`, `spacing`, `components` (8 allowed props only), then the eight sections in this exact order: `## Overview`, `## Colors`, `## Typography`, `## Layout`, `## Elevation & Depth`, `## Shapes`, `## Components`, `## Do's and Don'ts`. Ask the owner (**decision point 3**) to confirm `DESIGN.md`.
+- [ ] **Step 6: Record the direction contract.** Write the contract into one body file under `tmp/impeccable/home-brief.md`, roughly 150 words in six blocks (`$REF/new-work.md` §5):
 
-The default `DESIGN.md` for direction A is below. Write it verbatim if the owner picks A, and edit values for B or C.
+- THESIS: the one idea, and the category default it refuses.
+- OWN-WORLD: the palette as light/dark hex per role (canvas, surface, ink, muted, line, line-strong, accent, accent-ink), the two font packages, and the component language.
+- STORY.
+- FIRST VIEWPORT: the exact composition and where the primary action sits.
+- FORM: the chosen form, its position on the ordered list, and `seed:` plus 16 hex from the SEED REFERENCE.
+- FINISH, verbatim: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance".
 
-`DESIGN.md`:
-
-<!-- prettier-ignore -->
-````markdown
----
-name: Portfolio v5
-description: A calm, typographic portfolio and journal for a trilingual product engineer.
-colors:
-  canvas-light: "#f6f7f4"
-  canvas-dark: "#0f1413"
-  surface-light: "#ffffff"
-  surface-dark: "#161d1c"
-  ink-light: "#14181a"
-  ink-dark: "#eef2f0"
-  muted-light: "#4b5559"
-  muted-dark: "#a3b0ac"
-  line-light: "#d9dedb"
-  line-dark: "#27302e"
-  line-strong-light: "#74817d"
-  line-strong-dark: "#6b7a76"
-  accent-light: "#0b6b63"
-  accent-dark: "#4fd1c0"
-  accent-ink-light: "#ffffff"
-  accent-ink-dark: "#06201c"
-typography:
-  display:
-    fontFamily: "Bricolage Grotesque Variable"
-    fontSize: "clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem)"
-    fontWeight: 700
-    lineHeight: 1.1
-    letterSpacing: "-0.02em"
-  title:
-    fontFamily: "Bricolage Grotesque Variable"
-    fontSize: "clamp(1.75rem, 1.3rem + 2vw, 2.75rem)"
-    fontWeight: 650
-    lineHeight: 1.1
-    letterSpacing: "-0.02em"
-  lede:
-    fontFamily: "Hanken Grotesk Variable"
-    fontSize: "clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem)"
-    fontWeight: 500
-    lineHeight: 1.5
-  body:
-    fontFamily: "Hanken Grotesk Variable"
-    fontSize: "1.0625rem"
-    fontWeight: 400
-    lineHeight: 1.65
-  label:
-    fontFamily: "Hanken Grotesk Variable"
-    fontSize: "0.875rem"
-    fontWeight: 500
-rounded:
-  md: "0.5rem"
-spacing:
-  page-x: "1.25rem"
-  page-x-wide: "2rem"
-  section: "6rem"
-components:
-  button-primary:
-    backgroundColor: "{colors.accent-light}"
-    textColor: "{colors.accent-ink-light}"
-    rounded: "{rounded.md}"
-    padding: "0 1.5rem"
-    height: "3rem"
-  button-secondary:
-    textColor: "{colors.ink-light}"
-    rounded: "{rounded.md}"
-    padding: "0 1.5rem"
-    height: "3rem"
----
-
-# Design System: Portfolio v5
-
-## Overview
-
-**Creative North Star: "The Trilingual Index."** The site reads like the front of a well-made reference book: a large name, one plain sentence about what the owner does, and a visible index of the three languages the owner works in. Language is part of the identity, so it is set in the content (`Works in English · Français · Tiếng Việt`), not hidden in a utility switch.
-
-Calm, typographic and flat. Colour is one teal accent on a near-white (light) or near-black green (dark) ground. There are no gradients, no glass, no stock illustration and no decorative imagery: content (the owner's projects, posts and portrait) is the only imagery. Tone: direct, specific, unhurried.
-
-**Key characteristics**
-
-- Display type does the work a hero image would do elsewhere.
-- Lists are ruled rows, not boxed cards.
-- Every interactive element is at least 44 px tall and shows a visible 3 px focus ring.
-- Light and dark are equal citizens; the page follows the system and the visitor can override.
-
-## Colors
-
-One accent, restrained neutrals tinted toward the accent hue. Every pair below meets WCAG AA in both themes (enforced by `test/design/contrast.test.ts`).
-
-### Primary
-
-- **Harbour Teal** (light `#0b6b63`, dark `#4fd1c0`): links on hover, the primary button, focus rings, the current-page underline. Used on at most a handful of elements per screen.
-
-### Neutral
-
-- **Canvas** (light `#f6f7f4`, dark `#0f1413`): the page ground.
-- **Surface** (light `#ffffff`, dark `#161d1c`): hover fills and the missing-translation notice.
-- **Ink** (light `#14181a`, dark `#eef2f0`): body and headings.
-- **Muted** (light `#4b5559`, dark `#a3b0ac`): dates, roles, secondary text. 7:1 or better on canvas.
-- **Hairline** (light `#d9dedb`, dark `#27302e`): decorative rules only (header and footer borders).
-- **Strong line** (light `#74817d`, dark `#6b7a76`): anything that must be perceivable: list-row rules, control borders, the underline under inline links. At least 3:1 on canvas and surface.
-
-### Named Rules
-
-**The One Accent Rule.** Teal is the only hue. A second hue is a new direction, not an addition.
-
-**The Hairline Is Not a Boundary Rule.** `--line` never marks a control or the edge of a thing a visitor must find; use `--line-strong`.
-
-## Typography
-
-**Display font:** Bricolage Grotesque Variable (self-hosted via `@fontsource-variable`, includes the Vietnamese subset).
-**Body font:** Hanken Grotesk Variable (self-hosted, includes the Vietnamese subset).
-
-### Hierarchy
-
-- **Display** (700, `clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem)`, 1.1, -0.02em): the owner's name on home only.
-- **Title** (650, `clamp(1.75rem, 1.3rem + 2vw, 2.75rem)`, 1.1): section headings and page titles.
-- **Lede** (500, `clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem)`, 1.5): the headline under the name.
-- **Body** (400, 1.0625rem, 1.65): everything else; capped at `65ch` (`max-w-prose`).
-- **Label** (500, 0.875rem): buttons and the theme toggle.
-
-Vietnamese headings use line-height 1.25 so stacked diacritics on capitals are not clipped.
-
-### Named Rules
-
-**The Three-Language Stress Rule.** Every heading and button must survive the longest of the three translations (French is usually longest) at 320 px without truncation. Wrap; never clip.
-
-## Layout
-
-A single column container, `max-w-page` (72 rem), with 1.25 rem side padding on phones and 2 rem from 640 px. Sections are separated by 4 to 6 rem of vertical space, not by rules or background bands. The header wraps to two rows on narrow screens: brand and controls on top, navigation below at full width. Content order is identical at every width; the home page intro puts the portrait after the text in the DOM and beside it from 768 px.
-
-No horizontal scroll at 320 px or at 200% zoom. No hover-only information.
-
-## Elevation & Depth
-
-Flat. No shadows. Hierarchy comes from scale, weight and ruled lines. The only filled areas are the primary button and the missing-translation notice.
-
-## Shapes
-
-One radius: 0.5 rem (`rounded-lg`) on buttons, the notice and the portrait. Rules are 1 px; control borders 1 px (toggle) or 2 px (secondary button).
-
-## Components
-
-### Buttons
-
-- **Primary:** accent fill, accent-ink text, 3 rem tall, 1.5 rem horizontal padding, 600 weight. Hover brightens slightly. One per screen section.
-- **Secondary:** transparent, 2 px ink border, same size. Hover fills with surface.
-- **Focus:** a 3 px accent outline offset by 3 px on every focusable element.
-
-### Navigation
-
-Five text links (Work, Journal, About, Résumé, Contact), at least 44 px tall. The current section is semibold and underlined and carries `aria-current="page"`.
-
-### Language switcher
-
-A list of the three language names, each in its own language (`lang` attribute set). The current language is plain bold text; languages with no translation of the current page are muted text with a screen-reader note, never links.
-
-### Theme toggle
-
-A button with `aria-pressed` that flips between light and dark. Hidden until its script runs, so it is never shown without working.
-
-### List rows (projects, posts)
-
-A strong-line top rule, a title link whose clickable area is the whole row, a muted meta line, and a summary capped at 65ch. No images in the list on this phase.
-
-### Missing-translation notice
-
-A bordered surface box with one sentence in the page language and a link to the English page.
-
-## Do's and Don'ts
-
-### Do
-
-- Do show the three languages as content on the home page.
-- Do keep one accent and let type carry the hierarchy.
-- Do keep copy specific to the owner; every string comes from the CMS or a dictionary.
-- Do test every layout with French and Vietnamese strings.
-
-### Don't
-
-- Don't add gradients, glass, shadows or decorative illustration.
-- Don't use `--line` for anything a visitor needs to perceive.
-- Don't fall back to English text under `/fr` or `/vi`; show the notice.
-- Don't use more than one primary button in a section.
-- Don't load fonts from a CDN; the CSP and privacy stance forbid it.
-````
-
-- [ ] **Step 7: Check both files exist and agree with the code (after Task 5.2).**
+Then:
 
 ```bash
-test -f PRODUCT.md && test -f DESIGN.md && echo OK
-pnpm vitest run test/design/design-md.test.ts
+"$IMP" surface-brief write "src/pages/[locale]/index.astro" tmp/impeccable/home-brief.md "src/pages/404.astro" "src/layouts/PublicLayout.astro"
+"$IMP" surface-brief read "src/pages/[locale]/index.astro"
 ```
 
-Expected: `OK`, then `2 passed`.
+Expected: the read shows all six blocks with the `seed:` line, written to `.impeccable/surfaces/src-pages-locale-index-astro.md`. The contract never goes into `src/` or rendered HTML. OWN-WORLD and FIRST VIEWPORT are the inputs to Task 5.1b.
 
-- [ ] **Step 8: Commit.**
+- [ ] **Step 7: Ignore the skills' working folders, then commit.**
+
+Append to `.gitignore` under `# Agent scratch`:
+
+```gitignore
+.impeccable/mocks/
+.impeccable/review/
+.taste-skill/
+```
 
 ```bash
-git add PRODUCT.md DESIGN.md .impeccable
-git commit -m "docs(design): product and design direction"
+git add .gitignore PRODUCT.md .impeccable
+git status --short   # only PRODUCT.md, .gitignore, .impeccable/config.json, .impeccable/surfaces/src-pages-locale-index-astro.md
+git commit -m "docs(design): product truth and the chosen direction"
 ```
 
-(Commit again after the finish step rewrites `DESIGN.md`.)
+**Stop here.** Report the chosen direction to the owner and hand off to Task 5.1b.
+
+### Task 5.1b: Amend this plan from the chosen direction (planning, no product code)
+
+**Files:**
+
+- Modify: this plan (Tasks 5.2, 5.5, 5.6 and Builder calls); the parent plan if a contract changes
+
+Tasks 5.3 (dictionaries) and 5.4 (theme script and CSP hash) are direction-independent and may be executed before this amendment. Tasks 5.2, 5.5 and 5.6 carried **direction A placeholders** (values, `@import` lines, markup and class lists) until this task rewrote them.
+
+**Done 2026-12-17** (Museum Wall Label; mock content per the owner, see Status).
+
+- [x] **Step 1: Rewrite the direction-dependent steps** from the surface brief:
+  - Task 5.2: the `@import` lines, font stacks, the `light-dark()` values and the type-scale utilities.
+  - Task 5.5: header, footer, switcher and toggle markup and classes.
+  - Task 5.6: home composition, list cards and the 404 markup. Add or remove the matching `home.*`/`cards.*` keys in `en`/`fr`/`vi` in the same Task 5.6 commit; Task 5.3's home keys were direction A copy (now `getInTouch`, `alsoIn`, work and journal keys).
+
+  Keep unchanged: every test name in Review Focus, the contracts (`PublicLayout` props, `alternates` semantics, `dictionary`), the `:root[data-theme]` scoping, and the token names (`--canvas … --accent-ink`) that the contrast test reads. If the direction needs a token or a component the tests do not cover (for example card imagery from `coverKey`), add its test in the same task.
+
+- [x] **Step 2: Verify the amended plan:** `pnpm dlx prettier@3 --check <this plan>`, then a fresh reviewer subagent reads Tasks 5.2–5.8 against the surface brief and `PRODUCT.md`. The owner approves the amended plan (**owner decision point 3**).
+- [x] **Step 3: Commit** (docs only): `git commit -m "docs(plan): phase 5 tasks from the chosen direction"`.
 
 ### Task 5.2: Tokens, fonts and the design tests
 
 **Files:**
 
 - Modify: `package.json`, `pnpm-lock.yaml`, `src/styles/global.css`
-- Test: `test/design/contrast.test.ts`, `test/design/fonts.test.ts`, `test/design/design-md.test.ts`
+- Test: `test/design/contrast.test.ts`, `test/design/fonts.test.ts` (`design-md.test.ts` moves to Task 5.8, where `DESIGN.md` is written)
 
 **Interfaces:**
 
-- Consumes: `DESIGN.md` colours and fonts from Task 5.1 (defaults shown: direction A).
-- Produces: Tailwind utilities `bg-canvas bg-surface text-ink text-muted border-line border-line-strong bg-accent text-accent-ink font-display max-w-page text-display text-title text-lede`; custom properties `--canvas --surface --ink --muted --line --line-strong --accent --accent-ink` (light and dark through `light-dark()`), active only under `:root[data-theme]`.
+- Consumes: the palette and font recorded in the surface brief (Museum Wall Label).
+- Produces: Tailwind utilities `bg-canvas bg-surface bg-line text-ink text-muted border-line border-line-strong bg-accent text-accent text-accent-ink decoration-accent font-display max-w-page text-display text-title text-lede` and the `wall-label` class (view-transition name plus one fade-in); custom properties `--canvas --surface --ink --muted --line --line-strong --accent --accent-ink` (light and dark through `light-dark()`), active only under `:root[data-theme]`.
 
-- [ ] **Step 1: Install the fonts** (replace the names with the owner's choice).
+- [ ] **Step 1: Install the font.**
 
 ```bash
-pnpm add @fontsource-variable/bricolage-grotesque @fontsource-variable/hanken-grotesk
+pnpm add @fontsource-variable/manrope
 ```
 
-Expected: both added with no build-script prompts (they ship only CSS and woff2).
+Expected: added with no build-script prompt (it ships only CSS and woff2).
 
 - [ ] **Step 2: Write the tests first.**
 
@@ -468,7 +338,7 @@ const imports = [
 }));
 
 test("the design uses self-hosted fontsource families only", () => {
-  expect(imports.length).toBeGreaterThanOrEqual(2);
+  expect(imports.length).toBeGreaterThanOrEqual(1);
   expect(css).not.toMatch(/https?:\/\//);
   expect(css).not.toMatch(/fonts\.googleapis|fonts\.gstatic|typekit/i);
 });
@@ -487,75 +357,24 @@ test("every imported font stylesheet ships a Vietnamese subset", () => {
 });
 ````
 
-`test/design/design-md.test.ts`:
-
-<!-- prettier-ignore -->
-````ts
-import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
-
-const css = readFileSync("src/styles/global.css", "utf8");
-const design = readFileSync("DESIGN.md", "utf8");
-
-/** Every `"#rrggbb"` value in DESIGN.md's `colors:` frontmatter block (key names may change). */
-function designColours(): Set<string> {
-  const front = /^---\n([\s\S]*?)\n---/.exec(design)?.[1] ?? "";
-  const block = /^colors:\n((?:[ \t]+.*\n?)+)/m.exec(front)?.[1] ?? "";
-  return new Set([...block.matchAll(/"(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()));
-}
-
-/** Every colour inside a `light-dark(#aaaaaa, #bbbbbb)` token in global.css. */
-function cssColours(): Set<string> {
-  const out = new Set<string>();
-  for (const m of css.matchAll(/light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi)) {
-    out.add(m[1].toLowerCase());
-    out.add(m[2].toLowerCase());
-  }
-  return out;
-}
-
-test("DESIGN.md colours and the global.css tokens are the same set of values", () => {
-  const fromDesign = designColours();
-  const fromCss = cssColours();
-  expect(fromCss.size).toBeGreaterThanOrEqual(10);
-  expect([...fromDesign].sort()).toEqual([...fromCss].sort());
-});
-
-test("DESIGN.md uses the canonical section order", () => {
-  const headings = [...design.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
-  expect(headings).toEqual([
-    "Overview",
-    "Colors",
-    "Typography",
-    "Layout",
-    "Elevation & Depth",
-    "Shapes",
-    "Components",
-    "Do's and Don'ts",
-  ]);
-});
-````
-
 - [ ] **Step 3: Run to verify RED.**
 
 Run: `pnpm vitest run test/design`
-Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#hex, #hex)` (Phase 1's `global.css` has only the Tailwind import), `fonts.test.ts` fails with `expected 0 to be greater than or equal to 2`, `design-md.test.ts` fails on the colour set (or on a missing `DESIGN.md` if Task 5.1 has not run).
+Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#hex, #hex)` (Phase 1's `global.css` has only the Tailwind import), `fonts.test.ts` fails with `expected 0 to be greater than or equal to 1`.
 
-- [ ] **Step 4: Implement `src/styles/global.css`.** Replace Phase 1's single line. Values are from `DESIGN.md`; change the two `@import` lines, the font stacks and the colours together if the owner chose another direction.
+- [ ] **Step 4: Implement `src/styles/global.css`.** Replace Phase 1's single line. Values are the surface brief's OWN-WORLD line (Museum Wall Label).
 
 `src/styles/global.css`:
 
 <!-- prettier-ignore -->
 ````css
-@import "@fontsource-variable/bricolage-grotesque";
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/manrope";
 @import "tailwindcss";
 
-/* Tokens. Values come from DESIGN.md (frontmatter `colors`, `typography`, `rounded`). */
+/* Tokens: Museum Wall Label. One family; weight carries the hierarchy. DESIGN.md documents them (Task 5.8). */
 @theme inline {
-  --font-display:
-    "Bricolage Grotesque Variable", "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
@@ -564,21 +383,22 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --container-page: 72rem;
+  --container-page: 78rem;
 }
 
 /* Everything below applies only to public pages: PublicLayout sets <html data-theme>.
    The admin shell (no data-theme) keeps Tailwind's defaults. */
 :root[data-theme] {
   color-scheme: light dark;
-  --canvas: light-dark(#f6f7f4, #0f1413);
-  --surface: light-dark(#ffffff, #161d1c);
-  --ink: light-dark(#14181a, #eef2f0);
-  --muted: light-dark(#4b5559, #a3b0ac);
-  --line: light-dark(#d9dedb, #27302e);
-  --line-strong: light-dark(#74817d, #6b7a76);
-  --accent: light-dark(#0b6b63, #4fd1c0);
-  --accent-ink: light-dark(#ffffff, #06201c);
+  /* Wall, label card, ink, captions, plates, underlines, the one green. */
+  --canvas: light-dark(#f4f4f2, #121413);
+  --surface: light-dark(#ffffff, #1b1e1c);
+  --ink: light-dark(#161616, #ededea);
+  --muted: light-dark(#5d5d5d, #a3a7a4);
+  --line: light-dark(#dcdcd8, #2e3330);
+  --line-strong: light-dark(#161616, #ededea);
+  --accent: light-dark(#2f5d50, #8cc2b0);
+  --accent-ink: light-dark(#ffffff, #121413);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -597,7 +417,8 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
     background: var(--canvas);
     color: var(--ink);
     font-size: 1.0625rem;
-    line-height: 1.65;
+    font-weight: 450;
+    line-height: 1.6;
   }
   :root[data-theme] :is(h1, h2, h3) {
     font-family: var(--font-display);
@@ -612,7 +433,6 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
   :root[data-theme] :focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
-    border-radius: 0.25rem;
   }
   :root[data-theme] main:focus {
     outline: none;
@@ -620,26 +440,49 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
 }
 
 /* Type scale (DESIGN.md Typography). */
+/* Type scale (DESIGN.md Typography). The exhibition title is the only large type on a page. */
 @utility text-display {
-  font-size: clamp(2.5rem, 1.4rem + 5.5vw, 5.5rem);
-  font-weight: 700;
+  font-size: clamp(3rem, 1.5rem + 6.5vw, 7rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
 }
 @utility text-title {
-  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
-  font-weight: 650;
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 @utility text-lede {
-  font-size: clamp(1.1875rem, 1.05rem + 0.7vw, 1.5rem);
-  line-height: 1.5;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* The wall label keeps its place across a locale switch; only its words change. */
+.wall-label {
+  view-transition-name: wall-label;
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-group(wall-label) {
+    animation-duration: 180ms;
+  }
+  .wall-label {
+    animation: label-in 400ms 150ms ease-out both;
+  }
+  @keyframes label-in {
+    from {
+      opacity: 0;
+    }
+  }
   a,
   button {
     transition:
       text-decoration-color 120ms ease,
-      background-color 120ms ease,
-      border-color 120ms ease;
+      color 120ms ease;
   }
 }
 ````
@@ -647,7 +490,7 @@ Expected: `contrast.test.ts` fails with `token --ink not found as light-dark(#he
 - [ ] **Step 5: Run to verify GREEN.**
 
 Run: `pnpm format && pnpm vitest run test/design && pnpm check; echo EXIT=$?`
-Expected: `test/design` 3 files 5 tests passed, `EXIT=0`. Negative probe (optional, proves the font test bites): temporarily import `@fontsource-variable/schibsted-grotesk` instead of Hanken and see `has a vietnamese @font-face` fail; revert.
+Expected: `test/design` 2 files 3 tests passed, `EXIT=0`. Negative probe (optional, proves the font test bites): temporarily import `@fontsource-variable/schibsted-grotesk` (`pnpm add -D` it for the probe) next to Manrope and see `has a vietnamese @font-face` fail; revert and remove it.
 
 - [ ] **Step 6: Commit.**
 
@@ -763,10 +606,8 @@ export const en = {
     home: "Go to the home page",
   },
   home: {
-    seeWork: "See my work",
     getInTouch: "Get in touch",
-    speaks: "Works in",
-    portraitAlt: (name: string) => `Portrait of ${name}`,
+    alsoIn: "In my other languages",
     workHeading: "Selected work",
     allWork: "All work",
     emptyWork: "No projects published in English yet.",
@@ -814,10 +655,8 @@ export const fr: Dictionary = {
     home: "Aller à l’accueil",
   },
   home: {
-    seeWork: "Voir mes réalisations",
     getInTouch: "Me contacter",
-    speaks: "Je travaille en",
-    portraitAlt: (name: string) => `Portrait de ${name}`,
+    alsoIn: "Dans mes autres langues",
     workHeading: "Réalisations choisies",
     allWork: "Toutes les réalisations",
     emptyWork: "Aucun projet publié en français pour l’instant.",
@@ -863,10 +702,8 @@ export const vi: Dictionary = {
     home: "Về trang chủ",
   },
   home: {
-    seeWork: "Xem dự án",
     getInTouch: "Liên hệ với tôi",
-    speaks: "Làm việc bằng",
-    portraitAlt: (name: string) => `Ảnh chân dung của ${name}`,
+    alsoIn: "Bằng các ngôn ngữ khác của tôi",
     workHeading: "Dự án nổi bật",
     allWork: "Tất cả dự án",
     emptyWork: "Chưa có dự án nào bằng tiếng Việt.",
@@ -903,7 +740,7 @@ export function dictionary(locale: Locale): Dictionary {
 
 - [ ] **Step 4: Run to verify GREEN, and prove the type contract.**
 
-Run: `pnpm vitest run test/i18n; pnpm typecheck; echo EXIT=$?`
+Run: `pnpm vitest run test/i18n/dictionaries.test.ts && pnpm typecheck; echo EXIT=$?`
 Expected: `2 passed`, `EXIT=0`. Then delete the `cards:` line from `fr.ts` and run `pnpm typecheck`: `ts(2741): Property 'cards' is missing in type …` (and the Vitest key test fails); restore the line.
 
 - [ ] **Step 5: Commit.**
@@ -998,7 +835,7 @@ Keep `actionBodySizeLimit` if Phase 4 added it. Importing a `.ts` file from `ast
 
 - [ ] **Step 5: Run to verify GREEN.**
 
-Run: `pnpm vitest run test/theme && pnpm build; echo EXIT=$?`
+Run: `pnpm vitest run test/theme && pnpm build && pnpm check; echo EXIT=$?`
 Expected: `2 passed`, `EXIT=0`. The header check happens in Task 5.7's e2e once the layout exists.
 
 - [ ] **Step 6: Commit.**
@@ -1228,11 +1065,11 @@ const t = dictionary(Astro.props.locale);
   data-theme-toggle
   hidden
   aria-pressed="false"
-  class="group inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-medium hover:bg-surface"
+  class="group inline-flex min-h-11 items-center gap-2 font-medium underline-offset-8 hover:underline"
 >
   <span
     aria-hidden="true"
-    class="inline-block size-3 rounded-full border-2 border-current group-aria-pressed:bg-current"
+    class="inline-block size-2.5 border-[1.5px] border-current group-aria-pressed:bg-current"
   ></span>
   {t.theme.toggle}
 </button>
@@ -1296,7 +1133,7 @@ function hrefFor(l: Locale): string | null {
 ---
 
 <nav aria-label={t.language.label}>
-  <ul class="flex flex-wrap gap-x-4 gap-y-1">
+  <ul class="flex flex-wrap gap-x-5 gap-y-1">
     {LOCALES.map((l) => {
       const href = hrefFor(l);
       return (
@@ -1305,7 +1142,7 @@ function hrefFor(l: Locale): string | null {
             <span
               lang={l}
               aria-current="true"
-              class="inline-flex min-h-11 items-center font-semibold"
+              class="inline-flex min-h-11 items-center font-semibold underline decoration-[1.5px] underline-offset-8"
             >
               {LOCALE_LABELS[l]}
             </span>
@@ -1314,7 +1151,7 @@ function hrefFor(l: Locale): string | null {
               href={href}
               lang={l}
               hreflang={l}
-              class="inline-flex min-h-11 items-center underline decoration-line-strong underline-offset-4 hover:decoration-accent"
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
             >
               {LOCALE_LABELS[l]}
             </a>
@@ -1349,13 +1186,13 @@ const { locale, enPath } = Astro.props;
 const t = dictionary(locale);
 ---
 
-<aside data-missing-translation class="rounded-lg border border-line-strong bg-surface p-5">
-  <p class="font-medium">{t.missing.notice}</p>
-  <p class="mt-2">
+<aside data-missing-translation class="max-w-md bg-surface p-8">
+  <p class="text-lede">{t.missing.notice}</p>
+  <p class="mt-5">
     <a
       href={enPath}
       hreflang="en"
-      class="underline underline-offset-4 decoration-accent hover:decoration-2"
+      class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
     >
       {t.missing.readEnglish}
     </a>
@@ -1395,24 +1232,25 @@ const items = [
 const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`);
 ---
 
-<header class="border-b border-line">
+<header>
   <div
-    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8"
+    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-4 sm:px-10 sm:py-7 lg:px-24"
   >
-    <a
-      href={routes.home(locale)}
-      class="inline-flex min-h-11 items-center font-display text-xl font-bold tracking-tight"
-    >
+    <a href={routes.home(locale)} class="inline-flex min-h-11 items-center font-bold">
       {name}
     </a>
-    <nav aria-label={t.a11y.mainNav} class="order-last w-full sm:order-none sm:w-auto">
-      <ul class="flex flex-wrap gap-x-5 gap-y-0">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-1 lg:ml-auto">
+      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+      <ThemeToggle locale={locale} />
+    </div>
+    <nav aria-label={t.a11y.mainNav} class="w-full lg:w-auto">
+      <ul class="flex flex-wrap gap-x-6 gap-y-0">
         {items.map((item) => (
           <li>
             <a
               href={item.href}
               aria-current={isCurrent(item.href) ? "page" : undefined}
-              class="inline-flex min-h-11 items-center underline-offset-8 hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline"
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
             >
               {item.label}
             </a>
@@ -1420,10 +1258,6 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
         ))}
       </ul>
     </nav>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
-      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-      <ThemeToggle locale={locale} />
-    </div>
   </div>
 </header>
 ````
@@ -1447,9 +1281,9 @@ const t = dictionary(locale);
 const name = owner?.name ?? t.site.fallbackName;
 ---
 
-<footer class="mt-24 border-t border-line">
+<footer class="mt-32">
   <div
-    class="mx-auto flex max-w-page flex-col gap-6 px-5 py-10 sm:flex-row sm:justify-between sm:px-8"
+    class="mx-auto flex max-w-page flex-col gap-4 px-5 py-10 text-muted sm:flex-row sm:items-center sm:justify-between sm:px-10 lg:px-24"
   >
     <p class="text-muted">{t.footer.rights(String(new Date().getFullYear()), name)}</p>
     {owner && (owner.email || owner.links.length > 0) && (
@@ -1541,7 +1375,7 @@ const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c
   <body class="min-h-dvh">
     <a
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
     >
       {t.a11y.skip}
     </a>
@@ -1551,7 +1385,7 @@ const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c
       alternates={alternates}
       path={path}
     />
-    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-12 sm:px-8 sm:pt-16">
+    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-10 sm:px-10 sm:pt-20 lg:px-24">
       <slot />
     </main>
     <SiteFooter locale={locale} owner={owner} />
@@ -1596,11 +1430,11 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { beforeEach, expect, test, vi } from "vitest";
 import Home from "../../src/pages/[locale]/index.astro";
 
-const profile = vi.hoisted(() => ({ current: null as unknown }));
+const profile = vi.hoisted(() => ({ byLocale: {} as Record<string, unknown> }));
 const lists = vi.hoisted(() => ({ projects: [] as unknown[], posts: [] as unknown[] }));
 vi.mock("../../src/lib/server/context", () => ({ getDb: () => ({}) }));
 vi.mock("../../src/lib/server/content/public", () => ({
-  getProfile: async () => profile.current,
+  getProfile: async (_db: unknown, locale: string) => profile.byLocale[locale],
   listProjects: async () => lists.projects,
   listPosts: async () => lists.posts,
 }));
@@ -1619,8 +1453,17 @@ const ada = {
   locales: ["en", "fr"],
 };
 
+const withTranslation = (headline: string | null) => ({
+  ...ada,
+  translation: headline === null ? null : { ...ada.translation, headline },
+});
+
 beforeEach(() => {
-  profile.current = ada;
+  profile.byLocale = {
+    en: withTranslation("Product engineer"),
+    fr: withTranslation("Ingénieure produit"),
+    vi: withTranslation(null),
+  };
   lists.projects = [];
   lists.posts = [];
 });
@@ -1653,7 +1496,7 @@ test("home shows the owner, featured work and the latest posts", async () => {
       slug: "beta",
       title: "Beta",
       summary: "S",
-      coverKey: null,
+      coverKey: "cover.webp",
       role: null,
       startedOn: null,
       endedOn: null,
@@ -1678,17 +1521,24 @@ test("home shows the owner, featured work and the latest posts", async () => {
   expect(html).toContain("Ada");
   expect(html).toContain('href="/en/projects/beta"');
   expect(html).not.toContain('href="/en/projects/alpha"');
+  expect(html).toContain('src="/media/cover.webp"');
   expect(html).toContain('href="/en/blog/p"');
   expect(html).toContain("May 1, 2026");
 });
 
+test("the wall label captions the headline in the other translated languages only", async () => {
+  const html = await render("en");
+  expect(html).toMatch(/<p lang="fr"[^>]*>[\s\S]*?Ingénieure produit<\/p>/);
+  expect(html).not.toMatch(/<p[^>]*lang="vi"/);
+  expect(html).toContain('href="mailto:ada@example.test"');
+});
+
 test("home without a translated profile shows the notice, noindex and no English content", async () => {
-  profile.current = { ...ada, translation: null, locales: ["en"] };
   const html = await render("vi");
-  expect(html).toContain("data-missing-translation");
-  expect(html).toContain('href="/en"');
+  expect(html).toMatch(/data-missing-translation[\s\S]*?href="\/en"/);
   expect(html).toContain('content="noindex"');
   expect(html).not.toContain("Product engineer");
+  expect(html).not.toContain("Ingénieure produit");
 });
 ````
 
@@ -1745,19 +1595,30 @@ const period = [
   .join(" – ");
 ---
 
-<article class="group relative border-t border-line-strong py-6">
-  <h3 class="text-2xl font-semibold">
+<article class="group relative">
+  {project.coverKey ? (
+    <img
+      src={`/media/${project.coverKey}`}
+      alt=""
+      width="800"
+      height="500"
+      loading="lazy"
+      class="aspect-[8/5] w-full bg-line object-cover"
+    />
+  ) : (
+    <div aria-hidden="true" class="aspect-[8/5] w-full bg-line"></div>
+  )}
+  <h3 class="mt-5 text-lg font-bold">
     <a
       href={routes.project(locale, project.slug)}
-      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
+      class="after:absolute after:inset-0 decoration-[1.5px] underline-offset-6 group-hover:underline"
     >
       {project.title}
     </a>
+    {period && <span class="font-medium text-muted">, {period}</span>}
   </h3>
-  {(project.role || period) && (
-    <p class="mt-1 text-muted">{[project.role, period].filter(Boolean).join(" · ")}</p>
-  )}
-  {project.summary && <p class="mt-3 max-w-prose">{project.summary}</p>}
+  {project.role && <p class="text-muted">{project.role}</p>}
+  {project.summary && <p class="mt-2 max-w-prose text-muted">{project.summary}</p>}
 </article>
 ````
 
@@ -1781,17 +1642,19 @@ const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC
 );
 ---
 
-<article class="relative border-t border-line-strong py-6">
+<article class="group relative grid gap-x-12 gap-y-1 py-5 md:grid-cols-[12rem_1fr]">
   <p class="text-muted"><time datetime={post.date.toISOString()}>{date}</time></p>
-  <h3 class="mt-1 text-2xl font-semibold">
-    <a
-      href={routes.post(locale, post.slug)}
-      class="after:absolute after:inset-0 hover:underline decoration-accent decoration-2 underline-offset-4"
-    >
-      {post.title}
-    </a>
-  </h3>
-  {post.excerpt && <p class="mt-3 max-w-prose">{post.excerpt}</p>}
+  <div>
+    <h3 class="text-lg font-bold">
+      <a
+        href={routes.post(locale, post.slug)}
+        class="after:absolute after:inset-0 decoration-[1.5px] underline-offset-6 group-hover:underline"
+      >
+        {post.title}
+      </a>
+    </h3>
+    {post.excerpt && <p class="mt-1 max-w-prose text-muted">{post.excerpt}</p>}
+  </div>
 </article>
 ````
 
@@ -1803,7 +1666,7 @@ const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC
 import MissingTranslation from "../../components/public/MissingTranslation.astro";
 import PostCard from "../../components/public/PostCard.astro";
 import ProjectCard from "../../components/public/ProjectCard.astro";
-import { LOCALE_LABELS, LOCALES, isLocale } from "../../lib/i18n/locales";
+import { LOCALES, isLocale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
 import { ownerFrom } from "../../lib/public/owner";
 import { routes } from "../../lib/routes";
@@ -1817,16 +1680,24 @@ if (!isLocale(locale)) return new Response(null, { status: 404 });
 const t = dictionary(locale);
 const db = getDb();
 const now = new Date();
-const [profile, projects, posts] = await Promise.all([
+const others = LOCALES.filter((l) => l !== locale);
+const [profile, projects, posts, ...otherProfiles] = await Promise.all([
   getProfile(db, locale),
-  listProjects(db, { locale, now, limit: 4 }),
+  listProjects(db, { locale, now, limit: 3 }),
   listPosts(db, { locale, now, limit: 3 }),
+  ...others.map((l) => getProfile(db, l)),
 ]);
 
 const me = profile.translation;
+// The headline in the owner's other languages: identity on the label, shown only beside a translated page.
+const captions = others.flatMap((l, i) => {
+  const headline = otherProfiles[i]?.translation?.headline;
+  return headline ? [{ locale: l, headline }] : [];
+});
 const featured = projects.filter((p) => p.featured);
-const shown = (featured.length > 0 ? featured : projects).slice(0, 4);
+const shown = (featured.length > 0 ? featured : projects).slice(0, 3);
 const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
+const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
 ---
 
 <PublicLayout
@@ -1842,67 +1713,50 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
     <>
       <section
         aria-labelledby="intro"
-        class="grid gap-10 pb-16 sm:pb-24 md:grid-cols-[1fr_auto] md:items-end"
+        class="grid gap-10 pb-24 sm:pb-32 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24"
       >
-        <div>
-          <p class="text-muted" data-testid="speaks">
-            {t.home.speaks}{" "}
-            {LOCALES.map((l, i) => (
-              <>
-                {i > 0 && <span aria-hidden="true"> · </span>}
-                <span lang={l}>{LOCALE_LABELS[l]}</span>
-              </>
-            ))}
-          </p>
-          <h1 id="intro" class="text-display mt-4 max-w-[18ch]">
-            {me.displayName}
-          </h1>
-          <p class="text-lede mt-4 max-w-[34ch] font-medium">{me.headline}</p>
-          {me.intro && <p class="mt-6 max-w-prose">{me.intro}</p>}
-          {me.availability && (
-            <p class="mt-6 inline-flex min-h-11 items-center rounded-lg border border-line-strong px-3 font-medium">
-              {me.availability}
-            </p>
+        <h1 id="intro" class="text-display max-w-[10ch] break-words">
+          {me.displayName}
+        </h1>
+        <div class="wall-label bg-surface p-7 sm:p-8">
+          <p class="text-lede">{me.headline}</p>
+          {me.availability && <p class="mt-1 text-muted">{me.availability}</p>}
+          {me.intro && <p class="mt-5">{me.intro}</p>}
+          {captions.length > 0 && (
+            <div class="mt-5">
+              <h2 class="sr-only">{t.home.alsoIn}</h2>
+              {captions.map((c) => (
+                <p lang={c.locale} class="mt-2 text-muted">
+                  <span class="mr-2 text-xs font-bold tracking-widest text-accent uppercase">
+                    {c.locale}
+                  </span>
+                  {c.headline}
+                </p>
+              ))}
+            </div>
           )}
-          <p class="mt-8 flex flex-wrap gap-4">
-            <a
-              href={routes.work(locale)}
-              class="inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-semibold text-accent-ink hover:brightness-110"
-            >
-              {t.home.seeWork}
-            </a>
-            <a
-              href={routes.contact(locale)}
-              class="inline-flex min-h-12 items-center rounded-lg border-2 border-ink px-6 font-semibold hover:bg-surface"
-            >
-              {t.home.getInTouch}
-            </a>
-          </p>
+          <a
+            href={contactHref}
+            class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+          >
+            {t.home.getInTouch}
+          </a>
         </div>
-        {profile.portraitKey && (
-          <img
-            src={`/media/${profile.portraitKey}`}
-            alt={t.home.portraitAlt(me.displayName)}
-            width="320"
-            height="400"
-            class="aspect-[4/5] w-full max-w-xs rounded-lg object-cover md:w-80"
-          />
-        )}
       </section>
 
-      <section aria-labelledby="work" class="pb-16 sm:pb-24">
+      <section aria-labelledby="work" class="pb-24 sm:pb-32">
         <div class="flex flex-wrap items-baseline justify-between gap-x-6">
           <h2 id="work" class="text-title">
             {t.home.workHeading}
           </h2>
           <a
             href={routes.work(locale)}
-            class="inline-flex min-h-11 items-center underline underline-offset-4"
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
           >
             {t.home.allWork}
           </a>
         </div>
-        <div class="mt-8" data-testid="home-work">
+        <div class="mt-10 grid gap-12 md:grid-cols-3" data-testid="home-work">
           {shown.length > 0 ? (
             shown.map((project) => <ProjectCard locale={locale} project={project} />)
           ) : (
@@ -1918,12 +1772,12 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
           </h2>
           <a
             href={routes.journal(locale)}
-            class="inline-flex min-h-11 items-center underline underline-offset-4"
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
           >
             {t.home.allJournal}
           </a>
         </div>
-        <div class="mt-8" data-testid="home-journal">
+        <div class="mt-6" data-testid="home-journal">
           {posts.length > 0 ? (
             posts.map((post) => <PostCard locale={locale} post={post} />)
           ) : (
@@ -1933,13 +1787,13 @@ const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
       </section>
     </>
   ) : (
-    <section aria-labelledby="missing">
-      <h1 id="missing" class="text-title">
+    <section aria-labelledby="missing" class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end">
+      <h1 id="missing" class="text-display">
         {t.site.fallbackName}
       </h1>
-      <div class="mt-6 max-w-prose">
+      <div>
         {locale === "en" ? (
-          <p class="text-muted">{t.home.empty}</p>
+          <p class="bg-surface p-8 text-muted">{t.home.empty}</p>
         ) : (
           <MissingTranslation locale={locale} enPath={routes.home("en")} />
         )}
@@ -1975,16 +1829,19 @@ const t = dictionary(locale);
   path={(l) => routes.home(l)}
   noindex
 >
-  <h1 class="text-title">{t.notFound.title}</h1>
-  <p class="mt-4 max-w-prose">{t.notFound.body}</p>
-  <p class="mt-6">
-    <a
-      href={routes.home(locale)}
-      class="inline-flex min-h-11 items-center underline underline-offset-4"
-    >
-      {t.notFound.home}
-    </a>
-  </p>
+  <section class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24">
+    <p aria-hidden="true" class="text-display">404</p>
+    <div class="bg-surface p-7 sm:p-8">
+      <h1 class="text-lede">{t.notFound.title}</h1>
+      <p class="mt-2 text-muted">{t.notFound.body}</p>
+      <a
+        href={routes.home(locale)}
+        class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+      >
+        {t.notFound.home}
+      </a>
+    </div>
+  </section>
 </PublicLayout>
 ````
 
@@ -1997,7 +1854,7 @@ pnpm format && pnpm check; echo EXIT=$?
 
 Expected: all Vitest files pass (including Phase 1's `endpoints` and `middleware` tests), `EXIT=0`.
 
-- [ ] **Step 5: Look at it.** Run `pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start`, open `/en`, `/fr`, `/vi` with the content from Task 5.1 Step 1. With an empty database `/en` shows the title and "Nothing is published yet."; `/vi` shows the notice and a link to `/en`.
+- [ ] **Step 5: Look at it.** Run `pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start`, open `/en`, `/fr`, `/vi` with the real and mock content (see Status) next to `.impeccable/mocks/decision/grounded-label.html` at 1440 px. Match: the name large and bottom-aligned at left, the white label at right (headline, availability, intro, the other two languages' headlines with green tags, "Get in touch"), three works with plates in one row below, generous empty space. With an empty database `/en` shows the title and "Nothing is published yet."; `/vi` shows the notice and a link to `/en`.
 
 - [ ] **Step 6: Commit.**
 
@@ -2153,32 +2010,104 @@ git add e2e/public-shell.spec.ts
 git commit -m "test(e2e): theme, CSP, language switcher, skip link and 320 px"
 ```
 
-### Task 5.8: Presentation checks, finish review, docs and gates
+### Task 5.8: Presentation checks, finish review, `DESIGN.md`, docs and gates
 
 **Files:**
 
-- Modify: `README.md`, `DESIGN.md` (if the finish step changes it)
+- Create: `DESIGN.md` (impeccable documenter), `test/design/design-md.test.ts`
+- Modify: `README.md`; product files only for fixes the reviews return
 
-- [ ] **Step 1: Presentation checks with content loaded** (manual or with the skill's scripts; record findings in the PR body).
+- [ ] **Step 1: Capture and detect with content loaded** (record findings in the PR body). `data/` must hold the owner's content from Task 5.1 Step 1.
 
 ```bash
-pnpm build && PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start &
-.agents/skills/impeccable/scripts/impeccable first-viewport http://127.0.0.1:4321/en --thesis "h1" --action "a[href$='/projects']" --viewport 1440x900 --viewport 390x844 --capture .impeccable/review
-.agents/skills/impeccable/scripts/impeccable detect --json src/components src/layouts "src/pages/[locale]/index.astro" src/styles
+pnpm build && (PORT=4321 HOST=127.0.0.1 DATA_DIR=./data pnpm start > tmp/server.log 2>&1 &) && sleep 3
+"$IMP" first-viewport http://127.0.0.1:4321/en --thesis "h1" --action ".wall-label a" --viewport 1440x900 --viewport 390x844 --capture .impeccable/review
+"$IMP" detect --json src/components/public src/layouts/PublicLayout.astro "src/pages/[locale]/index.astro" src/pages/404.astro src/styles
 ```
+
+`first-viewport` and the taste gate drive the installed Google Chrome headless on the macOS host. That is allowed: the "never Playwright against installed Chrome" rule covers the e2e suite only.
+
+Expected: `desktop.png` and `mobile.png` in `.impeccable/review/` (ignored by git), and `detect` prints `[]` or findings to fix. Open each capture once and confirm it shows what its name says (`$REF/new-work.md` §6).
 
 Then check by hand, for each of `/en`, `/fr`, `/vi`, in light and dark:
 
 1. 320 px wide (devtools): no horizontal scroll; header wraps; nothing clipped. The longest French strings and Vietnamese capitals with stacked diacritics are fully visible.
 2. 200% browser zoom at 1280 px wide (same as 640 CSS px): content reflows, no scroll bars on the page.
-3. Keyboard: Tab order is skip link, brand, five nav links, language links, theme toggle, then content; focus ring visible on each; Enter on the skip link moves focus to the main area.
+3. Keyboard: Tab order is skip link, brand, language links, theme toggle, five nav links, then content (source order equals visual order at every width); focus ring visible on each; Enter on the skip link moves focus to the main area.
 4. Contrast: the automated test covers token pairs; spot-check the muted text on the notice and the focus ring in dark mode.
 5. No flash: set dark, hard reload throttled to "Slow 3G"; the page never shows a white frame.
 6. Reduced motion (OS setting on): nothing animates.
 
-Run the skill's finish review and documenter (Task 5.1 Step 6) and apply its fixes in one batch; re-run `pnpm check`.
+- [ ] **Step 2: taste checks (copy and layout gate) on the built `/en`.** Checks only: no kit, no deals. The page kind is `service` (people are hired). Pass `--profile .taste-skill/chrome-gate` so the headless Chrome profile stays inside the ignored `.taste-skill/`.
 
-- [ ] **Step 2: Update `README.md`.** Add under "What works today" (keep Phase 1–4 text):
+```bash
+TASTE=~/.config/pi/skills/design-taste-frontend/scripts
+curl -s http://127.0.0.1:4321/en > tmp/taste-en.html
+node "$TASTE/copy-lint.mjs" tmp/taste-en.html --kind service; echo COPY=$?
+node "$TASTE/gate.mjs" --start http://127.0.0.1:4321/en --kind service --category "product engineering work" --primary "Get in touch" --profile .taste-skill/chrome-gate
+node "$TASTE/gate.mjs" http://127.0.0.1:4321/en --profile .taste-skill/chrome-gate
+```
+
+Fix every copy-lint FAIL in dictionary strings (a FAIL on the owner's CMS text is reported to the owner, never rewritten). Run the gate at most three rounds and fix real findings: overflow, collisions and tap size at 320 px, and copy. The gate also holds taste-kit FAILs this checks-only run does not adopt, such as `hero-enter`, `moment-none` and the layout checker's `.wrap` container and edge rules. **`GATE: OPEN` after round 3 is the expected result.** Record every open FAIL in the PR body with one line on why it stays. Waive only true false positives in `.taste-skill/waivers.json`, five at most (a sixth makes the waiver file itself a FAIL; `kit-edited` and `checker-gaming` cannot be waived). Never game a check. `GATE: SETUP`, `ERROR` or `OFF`: record the line in the PR body and continue. A PASS or OPEN result closes the build by itself; use `gate.mjs --done "<owner's words>"` only if the owner says to stop early.
+
+- [ ] **Step 3: impeccable finish review.** Run it with the server from Step 1 still up. Spawn the shipped finish reviewer (`$REF/new-work.md` §7; the degraded prompt is `$REF/degraded/finish-reviewer.md` when no named agent exists). Give it the request, the confirmed answers, the artifact paths, the captures, the surface brief and the Step 1–2 findings. Act on its disposition word. Apply fixes in one batch, re-run `pnpm check`, and recapture if the build changed.
+
+- [ ] **Step 4: Write `DESIGN.md` with the documenter, then pin it with a test.** Run the shipped documenter (`$REF/document.md`; degraded prompt `$REF/degraded/documenter.md`) over the built world. It writes YAML frontmatter (`name`, `description`, `colors` as hex with one entry per light/dark value, `typography`, `rounded`, `spacing`, `components`) and the eight sections in order: `## Overview`, `## Colors`, `## Typography`, `## Layout`, `## Elevation & Depth`, `## Shapes`, `## Components`, `## Do's and Don'ts`. **Owner decision point 4:** the owner confirms `DESIGN.md`.
+
+The documenter also writes `.impeccable/design.json` (`$REF/document.md` Step 4b), which is committed. Then stop the server (`kill $(lsof -ti tcp:4321)`) and add the sync test (moved here from Task 5.2):
+
+`test/design/design-md.test.ts`:
+
+<!-- prettier-ignore -->
+````ts
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+
+const css = readFileSync("src/styles/global.css", "utf8");
+const design = readFileSync("DESIGN.md", "utf8");
+
+/** Every `"#rrggbb"` value in DESIGN.md's `colors:` frontmatter block (key names may change). */
+function designColours(): Set<string> {
+  const front = /^---\n([\s\S]*?)\n---/.exec(design)?.[1] ?? "";
+  const block = /^colors:\n((?:[ \t]+.*\n?)+)/m.exec(front)?.[1] ?? "";
+  return new Set([...block.matchAll(/"(#[0-9a-fA-F]{6})"/g)].map((m) => m[1].toLowerCase()));
+}
+
+/** Every colour inside a `light-dark(#aaaaaa, #bbbbbb)` token in global.css. */
+function cssColours(): Set<string> {
+  const out = new Set<string>();
+  for (const m of css.matchAll(/light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi)) {
+    out.add(m[1].toLowerCase());
+    out.add(m[2].toLowerCase());
+  }
+  return out;
+}
+
+test("DESIGN.md colours and the global.css tokens are the same set of values", () => {
+  const fromDesign = designColours();
+  const fromCss = cssColours();
+  expect(fromCss.size).toBeGreaterThanOrEqual(10);
+  expect([...fromDesign].sort()).toEqual([...fromCss].sort());
+});
+
+test("DESIGN.md uses the canonical section order", () => {
+  const headings = [...design.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  expect(headings).toEqual([
+    "Overview",
+    "Colors",
+    "Typography",
+    "Layout",
+    "Elevation & Depth",
+    "Shapes",
+    "Components",
+    "Do's and Don'ts",
+  ]);
+});
+````
+
+Run: `pnpm vitest run test/design; echo EXIT=$?`. Expected: 3 files, 5 tests passed, `EXIT=0`. If the colour sets differ, fix `DESIGN.md` (it documents the code; the code is not changed to match prose).
+
+- [ ] **Step 5: Update `README.md`.** Add under "What works today" (keep Phase 1–4 text):
 
 ```markdown
 - `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline, the three languages, featured work and the latest posts, with a language switcher and a light/dark toggle (saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
@@ -2186,13 +2115,13 @@ Run the skill's finish review and documenter (Task 5.1 Step 6) and apply its fix
 
 ## Design system
 
-Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must include a Vietnamese subset. To change the design, edit `DESIGN.md` first, then the colours and `@import` lines in `src/styles/global.css`; `pnpm test` checks contrast and font coverage. Public UI strings live in `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; a key missing from `fr` or `vi` fails `pnpm typecheck`.
+Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must include a Vietnamese subset. To change the design, change the colours and `@import` lines in `src/styles/global.css` and the matching values in `DESIGN.md` together; `pnpm test` (among its other tests) checks contrast, font coverage and that the two agree. Public UI strings live in `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; a key missing from `fr` or `vi` fails `pnpm typecheck`.
 ```
 
-- [ ] **Step 3: Gates.** Read each exit code directly.
+- [ ] **Step 6: Gates.** Read each exit code directly.
 
 ```bash
-npx --yes prettier@3 --check README.md; echo PRETTIER=$?
+pnpm dlx prettier@3 --check README.md; echo PRETTIER=$?
 pnpm check; echo CHECK=$?
 pnpm e2e:docker; echo E2E=$?          # macOS host; on Linux/CI: pnpm e2e
 git status --short
@@ -2200,22 +2129,23 @@ git status --short
 
 Expected: `PRETTIER=0`, `CHECK=0`, `E2E=0`, and `git status` shows only intended files. No Docker file changed this phase, so `scripts/image-smoke.sh` is not required; run it anyway if `astro.config.mjs` changed (it did): `bash scripts/image-smoke.sh; echo SMOKE=$?` → `image-smoke: OK`.
 
-- [ ] **Step 4: Owner checks (record as pending in the PR body; do not claim them).**
-  - The owner confirmed `PRODUCT.md`, the chosen direction and `DESIGN.md` (decision points 1–3).
+- [ ] **Step 7: Owner checks (record as pending in the PR body; do not claim them).**
+  - The owner replaced the mock content (email, LinkedIn link, project cover plates; see Status) in `/admin`, or chose to keep a mock deliberately.
+  - The owner confirmed `PRODUCT.md`, the chosen direction, the amended plan and `DESIGN.md` (decision points 1–4).
   - The owner reviewed the French and Vietnamese UI strings.
   - On a phone on the LAN, the home page looks right in both themes and all three languages.
 
-- [ ] **Step 5: Commit.**
+- [ ] **Step 8: Commit** (review fixes from Step 3 are committed separately first, as `fix(design): …`).
 
 ```bash
-git add README.md DESIGN.md
+git add README.md DESIGN.md .impeccable/design.json .impeccable/surfaces test/design/design-md.test.ts
 git commit -m "docs: document the design system and the public shell"
 ```
 
 ## Self-review
 
-- **Spec coverage.** §9: fresh direction through both skills with owner decisions (5.1), Vietnamese-capable self-hosted type (5.2), light/dark following the system with a saved override applied before first paint (5.4, 5.7), AA contrast (5.2 test), visible focus, keyboard, reduced motion (global.css, 5.5, 5.8), mobile-first at 320 px (5.7, 5.8), correct `lang` and a localized `<title>`/description (5.5, 5.6), typed per-locale dictionaries with a missing-key failure (5.3). §6: five translated nav labels, language switcher that never links a missing translation, missing-content notice with `noindex` (5.5, 5.6). §13: dictionary test, presentation checks (5.8), theme/language e2e (5.7). Not here by design: other pages, canonical/`hreflang`/JSON-LD content and sitemap (Phase 6; the layout provides `noindex`, `jsonLd` and the `head` slot), contact (Phase 7).
-- **Placeholder scan.** The owner-dependent values are explicit defaults with a re-run rule, not blanks. Task 5.1 steps are commands and decision points, not code. Unverified items are listed under Builder calls.
+- **Spec coverage.** §9: fresh direction through impeccable with owner decisions (5.1, 5.1b), with design-taste-frontend as finish checks (5.8), Vietnamese-capable self-hosted type (5.2), light/dark following the system with a saved override applied before first paint (5.4, 5.7), AA contrast (5.2 test), visible focus, keyboard, reduced motion (global.css, 5.5, 5.8), mobile-first at 320 px (5.7, 5.8), correct `lang` and a localized `<title>`/description (5.5, 5.6), typed per-locale dictionaries with a missing-key failure (5.3). §6: five translated nav labels, language switcher that never links a missing translation, missing-content notice with `noindex` (5.5, 5.6). §13: dictionary test, presentation checks (5.8), theme/language e2e (5.7). Not here by design: other pages, canonical/`hreflang`/JSON-LD content and sitemap (Phase 6; the layout provides `noindex`, `jsonLd` and the `head` slot), contact (Phase 7).
+- **Placeholder scan.** The values and markup in 5.2, 5.5 and 5.6 were rewritten from the Museum Wall Label brief in Task 5.1b; owner content not yet entered is mocked and listed under Status. Task 5.1 steps are commands and decision points, not code. Unverified items are listed under Builder calls.
 - **Contract names.** `PublicLayout` props, `LanguageSwitcher { locale, alternates, path }`, `MissingTranslation { locale, enPath }`, `Dictionary`, `dictionary`, `en`/`fr`/`vi` as in the parent; `listProjects`/`listPosts`/`getProfile` called with `{ locale, now, limit }`; `Alternate` imported from `public.ts`.
 
 ## Parent plan changes needed

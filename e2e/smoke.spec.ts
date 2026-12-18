@@ -24,7 +24,8 @@ test("root redirects by Accept-Language and the locale cookie", async ({ request
 test("visiting a locale saves it and the root then follows it", async ({ page, context }) => {
   await page.goto("/vi");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
-  await expect(page.getByTestId("placeholder")).toContainText("Tiếng Việt");
+  const languages = page.getByRole("navigation", { name: "Ngôn ngữ" });
+  await expect(languages.locator("[aria-current]")).toContainText("Tiếng Việt");
   const cookie = (await context.cookies()).find((c) => c.name === "locale");
   expect(cookie?.value).toBe("vi");
   expect(cookie?.sameSite).toBe("Lax");

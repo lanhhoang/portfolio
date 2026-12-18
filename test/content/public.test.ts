@@ -353,6 +353,22 @@ describe("public queries", () => {
     });
   });
 
+  test("profile links keep only http and https URLs when read", async () => {
+    const db = await createTestDb();
+    await makeProfile(db, {
+      links: [
+        { label: "GitHub", url: "https://github.com/me" },
+        { label: "Bad", url: "javascript:alert(1)" },
+        { label: "Data", url: "data:text/html,x" },
+        { label: "Broken", url: "not a url" },
+      ],
+      translations: [{ locale: "en", displayName: "Me", headline: "Engineer" }],
+    });
+    expect((await getProfile(db, "en")).links).toEqual([
+      { label: "GitHub", url: "https://github.com/me" },
+    ]);
+  });
+
   test("profile, experience, skills and résumé read only the requested locale", async () => {
     const db = await createTestDb();
     expect(await getProfile(db, "en")).toEqual({

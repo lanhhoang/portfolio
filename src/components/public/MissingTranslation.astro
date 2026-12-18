@@ -1,0 +1,26 @@
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+  /** The same page in English. */
+  enPath: string;
+}
+
+const { locale, enPath } = Astro.props;
+const t = dictionary(locale);
+---
+
+<aside data-missing-translation class="max-w-md bg-surface p-8">
+  <p class="text-lede">{t.missing.notice}</p>
+  <p class="mt-5">
+    <a
+      href={enPath}
+      hreflang="en"
+      class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+    >
+      {t.missing.readEnglish}
+    </a>
+  </p>
+</aside>

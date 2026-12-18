@@ -1,28 +1,149 @@
 ---
-import "../../styles/global.css";
-import { isLocale, LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
+import MissingTranslation from "../../components/public/MissingTranslation.astro";
+import PostCard from "../../components/public/PostCard.astro";
+import ProjectCard from "../../components/public/ProjectCard.astro";
+import { LOCALES, isLocale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { ownerFrom } from "../../lib/public/owner";
+import { routes } from "../../lib/routes";
+import { getDb } from "../../lib/server/context";
+import { getProfile, listPosts, listProjects } from "../../lib/server/content/public";
+import PublicLayout from "../../layouts/PublicLayout.astro";
 
 const { locale } = Astro.params;
 if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const t = dictionary(locale);
+const db = getDb();
+const now = new Date();
+const others = LOCALES.filter((l) => l !== locale);
+const [profile, projects, posts, ...otherProfiles] = await Promise.all([
+  getProfile(db, locale),
+  listProjects(db, { locale, now, limit: 3 }),
+  listPosts(db, { locale, now, limit: 3 }),
+  ...others.map((l) => getProfile(db, l)),
+]);
+
+const me = profile.translation;
+// The headline in the owner's other languages: identity on the label, shown only beside a translated page.
+const captions = others.flatMap((l, i) => {
+  const headline = otherProfiles[i]?.translation?.headline;
+  return headline ? [{ locale: l, headline }] : [];
+});
+const featured = projects.filter((p) => p.featured);
+const shown = (featured.length > 0 ? featured : projects).slice(0, 3);
+const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
+// Hyphenated words ("AI-powered") stay whole on the label; the spaces between words still wrap.
+const words = (text: string) => text.split(/(\S*-\S*)/);
+const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
 ---
 
-<html lang={locale}>
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex">
-    <title>Portfolio</title>
-  </head>
-  <body class="mx-auto max-w-prose p-6 font-sans">
-    <h1 class="text-2xl font-bold" data-testid="placeholder">
-      Portfolio ({LOCALE_LABELS[locale]})
-    </h1>
-    <nav class="mt-4 flex gap-4" aria-label="Language">
-      {LOCALES.map((l) => (
-        <a href={`/${l}`} lang={l} aria-current={l === locale ? "page" : undefined}>
-          {LOCALE_LABELS[l]}
-        </a>
-      ))}
-    </nav>
-  </body>
-</html>
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={me?.intro || me?.headline || t.site.fallbackName}
+  alternates="all"
+  path={(l) => routes.home(l)}
+  noindex={!me}
+  owner={ownerFrom(profile)}
+>
+  {me ? (
+    <>
+      <section
+        aria-labelledby="intro"
+        class="grid gap-10 pb-20 sm:pb-24 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24"
+      >
+        <h1 id="intro" class="text-display max-w-[10ch] break-words">
+          {me.displayName}
+        </h1>
+        <div class="wall-label bg-surface p-7 sm:p-8">
+          <p class="text-lede text-balance">
+            <span class="mr-2 align-[0.15em] text-xs font-bold tracking-widest text-accent uppercase">
+              {locale}
+            </span>
+            {words(me.headline).map((w) =>
+              w.includes("-") ? <span class="whitespace-nowrap">{w}</span> : w,
+            )}
+          </p>
+          {captions.length > 0 && (
+            <div class="mt-3">
+              <h2 class="sr-only">{t.home.alsoIn}</h2>
+              {captions.map((c) => (
+                <p lang={c.locale} class="mt-2 text-muted">
+                  <span class="mr-2 text-xs font-bold tracking-widest text-accent uppercase">
+                    {c.locale}
+                  </span>
+                  {words(c.headline).map((w) =>
+                    w.includes("-") ? <span class="whitespace-nowrap">{w}</span> : w,
+                  )}
+                </p>
+              ))}
+            </div>
+          )}
+          {me.availability && <p class="mt-5 font-medium">{me.availability}</p>}
+          <a
+            href={contactHref}
+            class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
+          >
+            {t.home.getInTouch}
+          </a>
+        </div>
+      </section>
+
+      <section aria-labelledby="work" class="pb-24 sm:pb-32">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+          <h2 id="work" class="text-title">
+            {t.home.workHeading}
+          </h2>
+          <a
+            href={routes.work(locale)}
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
+          >
+            {t.home.allWork}
+          </a>
+        </div>
+        <div class="mt-8 grid gap-12 md:grid-cols-3" data-testid="home-work">
+          {shown.length > 0 ? (
+            shown.map((project) => <ProjectCard locale={locale} project={project} />)
+          ) : (
+            <p class="text-muted">{t.home.emptyWork}</p>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="journal">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+          <h2 id="journal" class="text-title">
+            {t.home.journalHeading}
+          </h2>
+          <a
+            href={routes.journal(locale)}
+            class="inline-flex min-h-11 items-center font-medium underline underline-offset-6"
+          >
+            {t.home.allJournal}
+          </a>
+        </div>
+        <div class="mt-6" data-testid="home-journal">
+          {posts.length > 0 ? (
+            posts.map((post) => <PostCard locale={locale} post={post} />)
+          ) : (
+            <p class="text-muted">{t.home.emptyJournal}</p>
+          )}
+        </div>
+      </section>
+    </>
+  ) : (
+    <section aria-labelledby="missing" class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end">
+      <h1 id="missing" class="text-display">
+        {t.site.fallbackName}
+      </h1>
+      <div>
+        {locale === "en" ? (
+          <p class="bg-surface p-8 text-muted">{t.home.empty}</p>
+        ) : (
+          <MissingTranslation locale={locale} enPath={routes.home("en")} />
+        )}
+      </div>
+    </section>
+  )}
+</PublicLayout>

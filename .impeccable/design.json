@@ -1,0 +1,392 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T04:52:21.000Z",
+  "title": "Design System: Anthony Hoang Portfolio",
+  "extensions": {
+    "colorMeta": {
+      "canvas-light": {
+        "role": "neutral",
+        "displayName": "Off-White Wall",
+        "canonical": "#f4f4f2",
+        "tonalRamp": [
+          "oklch(20% 0.004 110)",
+          "oklch(35% 0.004 110)",
+          "oklch(50% 0.004 110)",
+          "oklch(65% 0.004 110)",
+          "oklch(78% 0.003 110)",
+          "oklch(87% 0.003 110)",
+          "oklch(94% 0.002 110)",
+          "oklch(98% 0.001 110)"
+        ]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Near-Black Wall",
+        "canonical": "#121413",
+        "tonalRamp": [
+          "oklch(12% 0.004 150)",
+          "oklch(18% 0.004 150)",
+          "oklch(24% 0.005 150)",
+          "oklch(32% 0.005 150)",
+          "oklch(42% 0.005 150)",
+          "oklch(55% 0.005 150)",
+          "oklch(70% 0.004 150)",
+          "oklch(88% 0.003 150)"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Label White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0 0)",
+          "oklch(35% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(65% 0 0)",
+          "oklch(78% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(94% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Label Charcoal",
+        "canonical": "#1b1e1c",
+        "tonalRamp": [
+          "oklch(12% 0.004 150)",
+          "oklch(18% 0.005 150)",
+          "oklch(24% 0.005 150)",
+          "oklch(32% 0.005 150)",
+          "oklch(42% 0.005 150)",
+          "oklch(55% 0.005 150)",
+          "oklch(70% 0.004 150)",
+          "oklch(88% 0.003 150)"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Near-Black Ink",
+        "canonical": "#161616",
+        "tonalRamp": [
+          "oklch(12% 0 0)",
+          "oklch(20% 0 0)",
+          "oklch(30% 0 0)",
+          "oklch(42% 0 0)",
+          "oklch(55% 0 0)",
+          "oklch(70% 0 0)",
+          "oklch(85% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Warm Paper Ink",
+        "canonical": "#ededea",
+        "tonalRamp": [
+          "oklch(20% 0.004 110)",
+          "oklch(35% 0.004 110)",
+          "oklch(50% 0.004 110)",
+          "oklch(65% 0.004 110)",
+          "oklch(78% 0.003 110)",
+          "oklch(87% 0.003 110)",
+          "oklch(94% 0.002 110)",
+          "oklch(98% 0.001 110)"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Gallery Grey",
+        "canonical": "#5d5d5d",
+        "tonalRamp": [
+          "oklch(25% 0 0)",
+          "oklch(35% 0 0)",
+          "oklch(45% 0 0)",
+          "oklch(52% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(72% 0 0)",
+          "oklch(85% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Soft Grey",
+        "canonical": "#a3a7a4",
+        "tonalRamp": [
+          "oklch(20% 0.004 150)",
+          "oklch(32% 0.005 150)",
+          "oklch(45% 0.005 150)",
+          "oklch(58% 0.005 150)",
+          "oklch(68% 0.005 150)",
+          "oklch(78% 0.005 150)",
+          "oklch(88% 0.004 150)",
+          "oklch(96% 0.003 150)"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Hairline Grey",
+        "canonical": "#dcdcd8",
+        "tonalRamp": [
+          "oklch(30% 0.004 110)",
+          "oklch(45% 0.004 110)",
+          "oklch(60% 0.004 110)",
+          "oklch(72% 0.004 110)",
+          "oklch(82% 0.004 110)",
+          "oklch(89% 0.003 110)",
+          "oklch(95% 0.002 110)",
+          "oklch(98% 0.001 110)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Dark Hairline",
+        "canonical": "#2e3330",
+        "tonalRamp": [
+          "oklch(12% 0.004 150)",
+          "oklch(18% 0.004 150)",
+          "oklch(24% 0.005 150)",
+          "oklch(30% 0.005 150)",
+          "oklch(40% 0.005 150)",
+          "oklch(55% 0.005 150)",
+          "oklch(72% 0.004 150)",
+          "oklch(90% 0.003 150)"
+        ]
+      },
+      "line-strong-light": {
+        "role": "neutral",
+        "displayName": "Ink Rule",
+        "canonical": "#161616",
+        "tonalRamp": [
+          "oklch(12% 0 0)",
+          "oklch(20% 0 0)",
+          "oklch(30% 0 0)",
+          "oklch(42% 0 0)",
+          "oklch(55% 0 0)",
+          "oklch(70% 0 0)",
+          "oklch(85% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Ink Rule (dark)",
+        "canonical": "#ededea",
+        "tonalRamp": [
+          "oklch(20% 0.004 110)",
+          "oklch(35% 0.004 110)",
+          "oklch(50% 0.004 110)",
+          "oklch(65% 0.004 110)",
+          "oklch(78% 0.003 110)",
+          "oklch(87% 0.003 110)",
+          "oklch(94% 0.002 110)",
+          "oklch(98% 0.001 110)"
+        ]
+      },
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Deep Gallery Green",
+        "canonical": "#2f5d50",
+        "tonalRamp": [
+          "oklch(22% 0.03 175)",
+          "oklch(30% 0.04 175)",
+          "oklch(37% 0.05 175)",
+          "oklch(44% 0.06 175)",
+          "oklch(55% 0.05 175)",
+          "oklch(66% 0.04 175)",
+          "oklch(80% 0.03 175)",
+          "oklch(92% 0.015 175)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Sage Green",
+        "canonical": "#8cc2b0",
+        "tonalRamp": [
+          "oklch(30% 0.03 170)",
+          "oklch(40% 0.04 170)",
+          "oklch(52% 0.05 170)",
+          "oklch(63% 0.05 170)",
+          "oklch(72% 0.06 170)",
+          "oklch(79% 0.06 170)",
+          "oklch(87% 0.04 170)",
+          "oklch(95% 0.02 170)"
+        ]
+      },
+      "accent-ink-light": {
+        "role": "neutral",
+        "displayName": "Accent Ink (light)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0 0)",
+          "oklch(35% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(65% 0 0)",
+          "oklch(78% 0 0)",
+          "oklch(87% 0 0)",
+          "oklch(94% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "accent-ink-dark": {
+        "role": "neutral",
+        "displayName": "Accent Ink (dark)",
+        "canonical": "#121413",
+        "tonalRamp": [
+          "oklch(12% 0.004 150)",
+          "oklch(18% 0.004 150)",
+          "oklch(24% 0.005 150)",
+          "oklch(32% 0.005 150)",
+          "oklch(42% 0.005 150)",
+          "oklch(55% 0.005 150)",
+          "oklch(70% 0.004 150)",
+          "oklch(88% 0.003 150)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Exhibition Title",
+        "purpose": "The name on the home page and the 404 numeral. The only large type on a page."
+      },
+      "title": {
+        "displayName": "Section Title",
+        "purpose": "Section headings: Selected work, From the journal."
+      },
+      "lede": {
+        "displayName": "Label Lede",
+        "purpose": "Main line of the wall label and notice titles."
+      },
+      "card-title": { "displayName": "Work Title", "purpose": "Work and journal entry titles." },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, summaries and excerpts, max-w-prose."
+      },
+      "label": {
+        "displayName": "Language Code",
+        "purpose": "EN, FR, VI codes only, uppercase, tracked."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "label-in",
+        "value": "opacity 0 to 1, 500ms cubic-bezier(0.16, 1, 0.3, 1), both",
+        "purpose": "The wall label fades in once after the title. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "view-transition-wall-label",
+        "value": "::view-transition-group(wall-label) animation-duration 180ms",
+        "purpose": "Keeps the wall label in place across a locale switch. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "link-colour",
+        "value": "text-decoration-color 120ms ease, color 120ms ease",
+        "purpose": "Hover and focus change on links and buttons. Off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "40rem" },
+      { "name": "md", "value": "48rem" },
+      { "name": "lg", "value": "64rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Wall Label",
+      "kind": "card",
+      "refersTo": "wall-label",
+      "description": "The identity card beside the name: headline in the current language, the same line in other languages, availability, and the one action.",
+      "html": "<div class=\"ds-wall-label\"><p class=\"ds-lede\"><span class=\"ds-code\">EN</span>Full-stack engineer building AI-powered products</p><p class=\"ds-caption\"><span class=\"ds-code\">FR</span>Ingénieur full-stack</p><p class=\"ds-avail\">Open to new roles</p><a class=\"ds-action\" href=\"#\">Get in touch</a></div>",
+      "css": ".ds-wall-label { background: #ffffff; color: #161616; padding: 2rem; font-family: \"Manrope Variable\", ui-sans-serif, system-ui, sans-serif; font-weight: 450; line-height: 1.6; } .ds-lede { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0; } .ds-caption { color: #5d5d5d; margin: 0.5rem 0 0; } .ds-avail { font-weight: 500; margin: 1.25rem 0 0; } .ds-code { color: #2f5d50; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin-right: 0.5rem; } @media (prefers-color-scheme: dark) { .ds-wall-label { background: #1b1e1c; color: #ededea; } .ds-caption { color: #a3a7a4; } .ds-code { color: #8cc2b0; } }"
+    },
+    {
+      "name": "Action Link",
+      "kind": "button",
+      "refersTo": "action-link",
+      "description": "The one action on the wall label: accent, bold, underlined in place, at least 44px tall.",
+      "html": "<a class=\"ds-action\" href=\"#\">Get in touch</a>",
+      "css": ".ds-action { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: #2f5d50; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; } .ds-action:focus-visible { outline: 3px solid #2f5d50; outline-offset: 3px; } @media (prefers-color-scheme: dark) { .ds-action { color: #8cc2b0; } .ds-action:focus-visible { outline-color: #8cc2b0; } }"
+    },
+    {
+      "name": "Work Label",
+      "kind": "card",
+      "refersTo": "work-label",
+      "description": "A work item on the wall: 5:2 plate, title and period on one line, then a one-line summary.",
+      "html": "<article class=\"ds-work\"><div class=\"ds-plate\"></div><h3 class=\"ds-work-title\"><a href=\"#\">pi-dcp: context pruning for the Pi coding agent</a><span class=\"ds-period\">, 2026 – present</span></h3><p class=\"ds-summary\">An open-source Pi extension that removes stale tool output from long agent sessions.</p></article>",
+      "css": ".ds-work { font-family: \"Manrope Variable\", ui-sans-serif, system-ui, sans-serif; color: #161616; } .ds-plate { aspect-ratio: 5 / 2; width: 100%; background: #dcdcd8; } .ds-work-title { margin: 1.25rem 0 0; font-size: 1.125rem; font-weight: 700; line-height: 1.75rem; } .ds-work-title a { text-decoration-thickness: 1.5px; text-underline-offset: 6px; color: inherit; } .ds-work-title a:hover { text-decoration: underline; } .ds-period { font-weight: 500; color: #5d5d5d; } .ds-summary { max-width: 65ch; margin: 0.25rem 0 0; color: #5d5d5d; } @media (prefers-color-scheme: dark) { .ds-work { color: #ededea; } .ds-plate { background: #2e3330; } .ds-period, .ds-summary { color: #a3a7a4; } }"
+    },
+    {
+      "name": "Missing Translation Notice",
+      "kind": "card",
+      "refersTo": "missing-translation",
+      "description": "Shown in place of content when a translation is not published. Never English presented as localized.",
+      "html": "<aside class=\"ds-notice\"><p class=\"ds-lede\">This page is not yet available in English.</p><p><a class=\"ds-action\" href=\"#\">Read the English version</a></p></aside>",
+      "css": ".ds-notice { max-width: 28rem; background: #ffffff; color: #161616; padding: 2rem; font-family: \"Manrope Variable\", ui-sans-serif, system-ui, sans-serif; } .ds-lede { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0; } .ds-notice p + p { margin-top: 1.25rem; } .ds-action { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: #2f5d50; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; } @media (prefers-color-scheme: dark) { .ds-notice { background: #1b1e1c; color: #ededea; } .ds-action { color: #8cc2b0; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Museum Wall Label",
+    "overview": "The public site is a gallery wall. The name hangs large at the bottom left of the first viewport, like an exhibition title. A small white label beside it says what he is, in English, French and Vietnamese, with one action. The work hangs below it, each piece with its own short label. Nothing else competes for the wall. The personality is quiet, exact and unhurried. Space is the main material: wide margins, a large gap between the hall and the works, and very few devices. Hierarchy comes from weight and size inside one typeface, not from colour, ornament or a second family.",
+    "keyCharacteristics": [
+      "One typeface, Manrope Variable, with weight carrying the hierarchy.",
+      "Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.",
+      "Square corners everywhere. No radius.",
+      "One deep green accent, used only for language tags and the action.",
+      "Underlined text links as the only interactive device.",
+      "Three languages stated as identity, with missing translations shown as a notice, never silently replaced by English."
+    ],
+    "rules": [
+      {
+        "name": "The One Green Rule",
+        "body": "The accent appears only on language codes and the single action in the wall label. If a new element wants green, it is probably wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink-Only Rule",
+        "body": "Text is ink or muted. The accent is the one exception, and only for language codes and the action. No other text colours are introduced.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "One typeface. Hierarchy is weight and size, never a second family.",
+        "section": "typography"
+      },
+      {
+        "name": "The Vietnamese Leading Rule",
+        "body": "Headings in lang=\"vi\" use line-height 1.25 instead of 1.1, so stacked diacritics are not clipped.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Date Rule",
+        "body": "time elements use tabular numerals so dates align down the journal list.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Wall Rule",
+        "body": "Surfaces are flat at rest. The only raised plane is the label card. Do not add shadows to lift anything.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do set every heading in Manrope Variable at weight 600, with the tight tracking of the display and title scales.",
+      "Do use the wall label, with its surface card and its language tag, for any identity statement that must appear in more than one language.",
+      "Do keep the accent to the language tags and the single action.",
+      "Do use underlined text as the link device.",
+      "Do keep the 404 on the hall layout: a large display numeral on the left and the label card on the right.",
+      "Do show a missing-translation notice in place of content when a translation is not published.",
+      "Do keep all motion inside prefers-reduced-motion: no-preference."
+    ],
+    "donts": [
+      "Don't add box-shadow, gradients, backdrop blur or any depth effect.",
+      "Don't add rounded corners or radius utilities.",
+      "Don't introduce a second typeface, including system display faces, to create contrast.",
+      "Don't use the accent as a fill, a header band or a decorative background.",
+      "Don't fall back silently to English on a non-English page.",
+      "Don't add section eyebrows or kicker labels above headings. The language tag is reserved for language codes in the wall label.",
+      "Don't add horizontal rules or dividers. Separation comes from space and the surface card.",
+      "Don't add icons, glyph markers or decorative shapes beside links or labels."
+    ]
+  }
+}

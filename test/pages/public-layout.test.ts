@@ -1,0 +1,87 @@
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import { expect, test } from "vitest";
+import PublicLayout from "../../src/layouts/PublicLayout.astro";
+import type { Locale } from "../../src/lib/i18n/locales";
+import { routes } from "../../src/lib/routes";
+
+async function render(
+  locale: Locale,
+  url: string,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
+  const container = await AstroContainer.create();
+  return container.renderToString(PublicLayout, {
+    props: {
+      locale,
+      title: "T",
+      description: "D",
+      alternates: "all",
+      path: (l: Locale) => routes.home(l),
+      ...extra,
+    },
+    slots: { default: "<p>body</p>" },
+    request: new Request(url),
+  });
+}
+
+test("the layout puts the skip link first, then the header, a labelled main and the footer", async () => {
+  const html = await render("fr", "http://localhost/fr");
+  expect(html).toContain('<html lang="fr"');
+  expect(html).toContain('data-theme="system"');
+  const skip = html.indexOf('href="#main"');
+  expect(skip).toBeGreaterThan(-1);
+  expect(skip).toBeLessThan(html.indexOf("<header"));
+  expect(html).toContain("Aller au contenu principal");
+  expect(html).toContain('id="main"');
+  expect(html.indexOf("<main")).toBeLessThan(html.indexOf("<footer"));
+});
+
+test("the header nav lists Work, Journal, About, Résumé and Contact in the page language", async () => {
+  const html = await render("vi", "http://localhost/vi/blog/bai-viet");
+  for (const href of ["/vi/projects", "/vi/blog", "/vi/about", "/vi/resume", "/vi/contact"]) {
+    expect(html).toContain(`href="${href}"`);
+  }
+  expect(html).toContain("Dự án");
+  expect(html).toContain("Hồ sơ");
+  // Only the current section is marked, and it matches by subtree.
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toMatch(/href="\/vi\/blog"[^>]*aria-current="page"/);
+});
+
+test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element", async () => {
+  const plain = await render("en", "http://localhost/en");
+  expect(plain).not.toContain('name="robots"');
+  expect(plain).not.toContain("ld+json");
+  const html = await render("en", "http://localhost/en", {
+    noindex: true,
+    jsonLd: [{ "@type": "Person", name: "</script><script>alert(1)</script>" }],
+  });
+  expect(html).toContain('content="noindex"');
+  expect(html).toContain("\\u003c/script>");
+  expect(html).not.toContain("</script><script>alert(1)");
+});
+
+test("the theme toggle is hidden until the script runs, so it never appears without working", async () => {
+  const html = await render("en", "http://localhost/en");
+  expect(html).toMatch(/<button[^>]*data-theme-toggle[^>]*hidden/);
+  // The toggle sits in the footer, so the header holds only name, languages and sections.
+  expect(html.indexOf("data-theme-toggle")).toBeGreaterThan(html.indexOf("<footer"));
+  expect(html).toContain('aria-pressed="false"');
+});
+
+test("pages can add head tags through the head slot", async () => {
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(PublicLayout, {
+    props: {
+      locale: "en",
+      title: "T",
+      description: "D",
+      alternates: "all",
+      path: (l: Locale) => routes.home(l),
+    },
+    slots: { default: "<p>body</p>", head: '<link rel="canonical" href="https://x.test/en">' },
+    request: new Request("http://localhost/en"),
+  });
+  expect(html.indexOf('rel="canonical"')).toBeGreaterThan(html.indexOf("<head"));
+  expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf("</head>"));
+});
