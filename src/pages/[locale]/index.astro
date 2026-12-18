@@ -49,17 +49,20 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
     <>
       <section
         aria-labelledby="intro"
-        class="grid gap-10 pb-24 sm:pb-32 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24"
+        class="grid gap-10 pb-20 sm:pb-24 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24"
       >
         <h1 id="intro" class="text-display max-w-[10ch] break-words">
           {me.displayName}
         </h1>
         <div class="wall-label bg-surface p-7 sm:p-8">
-          <p class="text-lede">{me.headline}</p>
-          {me.availability && <p class="mt-1 text-muted">{me.availability}</p>}
-          {me.intro && <p class="mt-5">{me.intro}</p>}
+          <p class="text-lede">
+            <span class="mr-2 align-[0.15em] text-xs font-bold tracking-widest text-accent uppercase">
+              {locale}
+            </span>
+            {me.headline.replace(/-/g, "\u2011")}
+          </p>
           {captions.length > 0 && (
-            <div class="mt-5">
+            <div class="mt-3">
               <h2 class="sr-only">{t.home.alsoIn}</h2>
               {captions.map((c) => (
                 <p lang={c.locale} class="mt-2 text-muted">
@@ -71,6 +74,7 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
               ))}
             </div>
           )}
+          {me.availability && <p class="mt-5 font-medium">{me.availability}</p>}
           <a
             href={contactHref}
             class="mt-6 inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"
@@ -92,7 +96,7 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
             {t.home.allWork}
           </a>
         </div>
-        <div class="mt-10 grid gap-12 md:grid-cols-3" data-testid="home-work">
+        <div class="mt-8 grid gap-12 md:grid-cols-3" data-testid="home-work">
           {shown.length > 0 ? (
             shown.map((project) => <ProjectCard locale={locale} project={project} />)
           ) : (

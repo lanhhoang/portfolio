@@ -105,6 +105,14 @@ test("the wall label captions the headline in the other translated languages onl
   expect(html).toContain('href="mailto:ada@example.test"');
 });
 
+test("the wall label tags its own language too and leaves the intro to the page description", async () => {
+  const html = await render("en");
+  expect(html).toMatch(/class="wall-label[\s\S]*?>en<\/span>[\s\S]*?Product engineer/);
+  const label = /class="wall-label[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  expect(label).not.toContain("I ship.");
+  expect(html).toContain('<meta name="description" content="I ship."');
+});
+
 test("home without a translated profile shows the notice, noindex and no English content", async () => {
   const html = await render("vi");
   expect(html).toMatch(/data-missing-translation[\s\S]*?href="\/en"/);

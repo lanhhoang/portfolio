@@ -1,6 +1,7 @@
 ---
 import type { Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
+import ThemeToggle from "./ThemeToggle.astro";
 import type { Owner } from "../../lib/public/owner";
 
 interface Props {
@@ -17,7 +18,10 @@ const name = owner?.name ?? t.site.fallbackName;
   <div
     class="mx-auto flex max-w-page flex-col gap-4 px-5 py-10 text-muted sm:flex-row sm:items-center sm:justify-between sm:px-10 lg:px-24"
   >
-    <p class="text-muted">{t.footer.rights(String(new Date().getFullYear()), name)}</p>
+    <p class="flex flex-wrap items-center gap-x-6">
+      <span>{t.footer.rights(String(new Date().getFullYear()), name)}</span>
+      <ThemeToggle locale={locale} />
+    </p>
     {owner && (owner.email || owner.links.length > 0) && (
       <nav aria-label={t.footer.elsewhere}>
         <ul class="flex flex-wrap gap-x-5">

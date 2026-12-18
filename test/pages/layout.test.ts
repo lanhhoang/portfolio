@@ -30,6 +30,14 @@ test("the language switcher links only the published translations", async () => 
   expect(html).toContain("not available in this language");
 });
 
+test("the language switcher shows short codes and names each language in full", async () => {
+  const html = await render(LanguageSwitcher, { locale: "en", alternates: "all", path });
+  expect(html).toMatch(/<a[^>]*aria-label="Tiếng Việt"[^>]*>\s*VI\s*<\/a>/);
+  expect(html).toMatch(
+    /aria-current="true"[^>]*>\s*<span aria-hidden="true">EN<\/span>\s*<span class="sr-only">English<\/span>/,
+  );
+});
+
 test("alternates all links every language and none links no other", async () => {
   const all = await render(LanguageSwitcher, { locale: "fr", alternates: "all", path });
   expect(all).toContain('href="/en"');

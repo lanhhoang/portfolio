@@ -64,6 +64,18 @@
     outline: 3px solid var(--accent);
     outline-offset: 3px;
   }
+  :root[data-theme] {
+    accent-color: var(--accent);
+    caret-color: var(--accent);
+    scrollbar-color: var(--line-strong) var(--canvas);
+  }
+  :root[data-theme] ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  :root[data-theme] time {
+    font-variant-numeric: tabular-nums;
+  }
   :root[data-theme] main:focus {
     outline: none;
   }
@@ -101,7 +113,7 @@
     animation-duration: 180ms;
   }
   .wall-label {
-    animation: label-in 400ms 150ms ease-out both;
+    animation: label-in 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
   @keyframes label-in {
     from {

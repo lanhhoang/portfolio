@@ -64,6 +64,8 @@ test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element
 test("the theme toggle is hidden until the script runs, so it never appears without working", async () => {
   const html = await render("en", "http://localhost/en");
   expect(html).toMatch(/<button[^>]*data-theme-toggle[^>]*hidden/);
+  // The toggle sits in the footer, so the header holds only name, languages and sections.
+  expect(html.indexOf("data-theme-toggle")).toBeGreaterThan(html.indexOf("<footer"));
   expect(html).toContain('aria-pressed="false"');
 });
 

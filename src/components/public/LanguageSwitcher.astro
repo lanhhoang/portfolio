@@ -23,7 +23,7 @@ function hrefFor(l: Locale): string | null {
 ---
 
 <nav aria-label={t.language.label}>
-  <ul class="flex flex-wrap gap-x-5 gap-y-1">
+  <ul class="flex flex-wrap gap-x-3 gap-y-0 sm:gap-x-5">
     {LOCALES.map((l) => {
       const href = hrefFor(l);
       return (
@@ -34,21 +34,27 @@ function hrefFor(l: Locale): string | null {
               aria-current="true"
               class="inline-flex min-h-11 items-center font-semibold underline decoration-[1.5px] underline-offset-8"
             >
-              {LOCALE_LABELS[l]}
+              <span aria-hidden="true">{l.toUpperCase()}</span>
+              <span class="sr-only">{LOCALE_LABELS[l]}</span>
             </span>
           ) : href ? (
             <a
               href={href}
               lang={l}
               hreflang={l}
+              aria-label={LOCALE_LABELS[l]}
               class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
             >
-              {LOCALE_LABELS[l]}
+              {l.toUpperCase()}
             </a>
           ) : (
             <span lang={l} class="inline-flex min-h-11 items-center text-muted">
-              {LOCALE_LABELS[l]}
-              <span class="sr-only">, {t.language.unavailable}</span>
+              <abbr title={LOCALE_LABELS[l]} class="no-underline">
+                {l.toUpperCase()}
+              </abbr>
+              <span class="sr-only">
+                {LOCALE_LABELS[l]}, {t.language.unavailable}
+              </span>
             </span>
           )}
         </li>

@@ -25,12 +25,12 @@ const period = [
       src={`/media/${project.coverKey}`}
       alt=""
       width="800"
-      height="500"
+      height="320"
       loading="lazy"
-      class="aspect-[8/5] w-full bg-line object-cover"
+      class="aspect-[5/2] w-full bg-line object-cover"
     />
   ) : (
-    <div aria-hidden="true" class="aspect-[8/5] w-full bg-line"></div>
+    <div aria-hidden="true" class="aspect-[5/2] w-full bg-line"></div>
   )}
   <h3 class="mt-5 text-lg font-bold">
     <a
@@ -41,6 +41,5 @@ const period = [
     </a>
     {period && <span class="font-medium text-muted">, {period}</span>}
   </h3>
-  {project.role && <p class="text-muted">{project.role}</p>}
-  {project.summary && <p class="mt-2 max-w-prose text-muted">{project.summary}</p>}
+  {project.summary && <p class="mt-1 max-w-prose text-muted">{project.summary}</p>}
 </article>
