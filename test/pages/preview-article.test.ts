@@ -9,7 +9,7 @@ vi.mock("../../src/lib/server/context", () => ({
 
 import Preview from "../../src/pages/admin/preview/[type]/[id]/[locale].astro";
 import { loadPreview } from "../../src/lib/server/content/admin/preview";
-import { createTestDb, days, makePost, makeProject, makeTag, T0 } from "../helpers/db";
+import { createTestDb, days, makePost, makeProfile, makeProject, makeTag, T0 } from "../helpers/db";
 
 test("a preview carries what the public article components render, whatever the state", async () => {
   const db = await createTestDb();
@@ -81,4 +81,28 @@ test("the preview page renders the public article inside the public layout, noin
   expect((await render("post", "fr", id)).status).toBe(404);
   expect((await render("page", "en", id)).status).toBe(404);
   expect((await render("post", "zz", id)).status).toBe(404);
+});
+
+test("the preview rechecks project links and shows the owner like the public page", async () => {
+  const db = await createTestDb();
+  holder.db = db;
+  await makeProfile(db, {
+    translations: [{ locale: "en", displayName: "Lan Hoang", headline: "Engineer" }],
+  });
+  const id = await makeProject(db, {
+    liveUrl: "javascript:alert(1)",
+    sourceUrl: "https://github.com/lan/site",
+    translations: [{ locale: "en", title: "Site", state: "draft" }],
+  });
+  const content = await loadPreview(db, { type: "project", id, locale: "en", now: T0 });
+  expect(content?.project?.liveUrl).toBeNull();
+  expect(content?.project?.sourceUrl).toBe("https://github.com/lan/site");
+
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(Preview, {
+    params: { type: "project", id: String(id), locale: "en" },
+    request: new Request(`http://localhost/admin/preview/project/${id}/en`),
+  });
+  expect(html).not.toContain("javascript:");
+  expect(html).toMatch(/© \d{4} Lan Hoang/);
 });

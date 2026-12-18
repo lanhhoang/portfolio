@@ -12,6 +12,7 @@ import {
   projects,
   tagTranslations,
 } from "../../db/schema";
+import { isWebUrl } from "../public";
 import { displayState, effectiveDate } from "../publishing";
 import type { TranslationStatus } from "./shared";
 
@@ -78,8 +79,8 @@ export async function loadPreview(
         role: p.role,
         startedOn: p.startedOn,
         endedOn: p.endedOn,
-        liveUrl: p.liveUrl,
-        sourceUrl: p.sourceUrl,
+        liveUrl: p.liveUrl && isWebUrl(p.liveUrl) ? p.liveUrl : null,
+        sourceUrl: p.sourceUrl && isWebUrl(p.sourceUrl) ? p.sourceUrl : null,
         coverKey: p.coverKey,
         images,
         tags,
