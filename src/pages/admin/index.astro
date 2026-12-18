@@ -14,14 +14,14 @@ const when = (date: Date | null) =>
   <PageHeader title="Dashboard" />
   <div class="mb-6 grid gap-3 sm:grid-cols-2">
     <a
-      href="/admin/messages"
+      href="/admin/messages?filter=unread"
       class="rounded border border-neutral-300 p-4"
       data-testid="unread-messages"
     >
       <span class="block text-3xl font-semibold">{dashboard.unreadMessages}</span> unread messages
     </a>
     <a
-      href="/admin/messages"
+      href="/admin/messages?filter=failed"
       class="rounded border border-neutral-300 p-4"
       data-testid="failed-deliveries"
     >

@@ -1,0 +1,72 @@
+---
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import {
+  listMessages,
+  MESSAGE_FILTERS,
+  type MessageFilter,
+} from "../../../lib/server/content/admin/messages";
+import { getDb } from "../../../lib/server/context";
+
+const asked = Astro.url.searchParams.get("filter");
+const filter: MessageFilter = MESSAGE_FILTERS.find((f) => f === asked) ?? "inbox";
+const messages = await listMessages(getDb(), filter);
+const when = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const LABELS: Record<MessageFilter, string> = {
+  inbox: "Inbox",
+  unread: "Unread",
+  read: "Read",
+  archived: "Archived",
+  failed: "Failed delivery",
+};
+---
+
+<AdminLayout title="Messages">
+  <PageHeader title="Messages" />
+  {Astro.url.searchParams.get("deleted") === "1" && (
+    <p role="status" class="mb-4 rounded border border-green-700 bg-green-50 p-3 text-green-900">
+      Message deleted.
+    </p>
+  )}
+  <nav aria-label="Message filters" class="mb-4 flex flex-wrap gap-3">
+    {MESSAGE_FILTERS.map((f) => (
+      <a
+        href={`/admin/messages?filter=${f}`}
+        class={`rounded border px-3 py-1 ${f === filter ? "border-neutral-900 font-semibold underline" : "border-neutral-300"}`}
+        aria-current={f === filter ? "page" : undefined}
+      >
+        {LABELS[f]}
+      </a>
+    ))}
+  </nav>
+  {messages.length === 0 && <p class="text-neutral-600">No messages here.</p>}
+  <ul class="grid gap-2">
+    {messages.map((m) => (
+      <li class="rounded border border-neutral-300 p-3" data-testid="message-row">
+        <a href={`/admin/messages/${m.id}`} class="underline underline-offset-4">
+          <span class={m.readState === "unread" ? "font-semibold" : ""}>{m.subject}</span>
+        </a>
+        <span class="text-sm text-neutral-600">
+          {" "}
+          from {m.name} &lt;{m.email}&gt; · {m.locale.toUpperCase()} · {when(m.createdAt)}
+        </span>
+        {m.readState === "unread" && (
+          <span class="ml-2 rounded border border-neutral-900 px-2 text-sm">Unread</span>
+        )}
+        {m.readState === "archived" && (
+          <span class="ml-2 rounded border border-dashed border-neutral-600 px-2 text-sm">
+            Archived
+          </span>
+        )}
+        {m.deliveryState !== "delivered" && (
+          <span
+            class="ml-2 rounded border border-red-700 bg-red-50 px-2 text-sm text-red-800"
+            data-testid="delivery-badge"
+          >
+            {m.deliveryState === "failed" ? "Delivery failed" : "Delivery pending"}
+          </span>
+        )}
+      </li>
+    ))}
+  </ul>
+</AdminLayout>

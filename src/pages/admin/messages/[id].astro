@@ -1,0 +1,108 @@
+---
+import { actions } from "astro:actions";
+import DeleteConfirm from "../../../components/admin/DeleteConfirm.astro";
+import FormMessage from "../../../components/admin/FormMessage.astro";
+import PageHeader from "../../../components/admin/PageHeader.astro";
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import { formErrors, wasOk } from "../../../lib/admin/form-state";
+import { buttonClass, primaryClass } from "../../../lib/admin/ui";
+import { getMessage, markOpened } from "../../../lib/server/content/admin/messages";
+import { getDb } from "../../../lib/server/context";
+
+const id = Number(Astro.params.id);
+if (!Number.isSafeInteger(id) || id < 1) return new Response(null, { status: 404 });
+
+const archive = Astro.getActionResult(actions.admin.messages.setReadState);
+const retry = Astro.getActionResult(actions.admin.messages.retry);
+const remove = Astro.getActionResult(actions.admin.messages.remove);
+if (wasOk(remove)) return Astro.redirect("/admin/messages?deleted=1", 303);
+if (wasOk(archive)) return Astro.redirect(`/admin/messages/${id}?saved=1`, 303);
+// `wasOk` returns a plain boolean and does not narrow, so read the result directly (as login.astro does).
+if (retry?.data?.ok) {
+  return Astro.redirect(`/admin/messages/${id}?retried=${retry.data.data?.state ?? "failed"}`, 303);
+}
+
+const db = getDb();
+if (!(await getMessage(db, id))) return new Response(null, { status: 404 });
+if (Astro.request.method === "GET") await markOpened(db, id);
+const message = await getMessage(db, id);
+if (!message) return new Response(null, { status: 404 });
+
+const actionError =
+  formErrors(archive)?.errors.form ??
+  formErrors(retry)?.errors.form ??
+  formErrors(remove)?.errors.form;
+const retried = Astro.url.searchParams.get("retried");
+const when = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+---
+
+<AdminLayout title={message.subject}>
+  <PageHeader title={message.subject} back={{ href: "/admin/messages", label: "Messages" }} />
+  <FormMessage error={actionError} saved={Astro.url.searchParams.get("saved") === "1"} />
+  {retried === "delivered" && (
+    <p role="status" class="mb-4 rounded border border-green-700 bg-green-50 p-3 text-green-900">
+      Delivered to your inbox.
+    </p>
+  )}
+  {retried === "failed" && (
+    <p role="alert" class="mb-4 rounded border border-red-700 bg-red-50 p-3 text-red-800">
+      Delivery failed again. The message is still saved.
+    </p>
+  )}
+  <dl class="mb-4 grid gap-1">
+    <div>
+      <dt class="inline font-medium">From:</dt>
+      <dd class="inline">
+        {message.name} <a href={`mailto:${message.email}`} class="underline">{message.email}</a>
+      </dd>
+    </div>
+    <div>
+      <dt class="inline font-medium">Received:</dt>
+      <dd class="inline">{when(message.createdAt)}</dd>
+    </div>
+    <div>
+      <dt class="inline font-medium">Language:</dt>
+      <dd class="inline">{message.locale.toUpperCase()}</dd>
+    </div>
+    <div>
+      <dt class="inline font-medium">State:</dt>
+      <dd class="inline" data-testid="message-state">{message.readState}</dd>
+    </div>
+    <div>
+      <dt class="inline font-medium">Email delivery:</dt>
+      <dd class="inline" data-testid="delivery-badge">{message.deliveryState}</dd>
+      {message.lastError && <dd class="text-sm text-red-800">{message.lastError}</dd>}
+    </div>
+  </dl>
+  <pre
+    class="mb-6 whitespace-pre-wrap rounded border border-neutral-300 p-4"
+    data-testid="message-body"
+  >{message.body}</pre>
+  <div class="mb-6 flex flex-wrap gap-3">
+    {message.deliveryState !== "delivered" && (
+      <form method="POST" action={actions.admin.messages.retry}>
+        <input type="hidden" name="id" value={message.id}>
+        <button type="submit" class={primaryClass} data-testid="retry-message">
+          Retry delivery
+        </button>
+      </form>
+    )}
+    <form method="POST" action={actions.admin.messages.setReadState}>
+      <input type="hidden" name="id" value={message.id}>
+      <input
+        type="hidden"
+        name="readState"
+        value={message.readState === "archived" ? "read" : "archived"}
+      >
+      <button type="submit" class={buttonClass} data-testid="archive-message">
+        {message.readState === "archived" ? "Move to inbox" : "Archive"}
+      </button>
+    </form>
+  </div>
+  <DeleteConfirm
+    action={actions.admin.messages.remove}
+    label="Delete message"
+    warning="This permanently deletes the message. It cannot be undone."
+    fields={{ id: message.id }}
+  />
+</AdminLayout>
