@@ -1,0 +1,70 @@
+---
+import "../styles/global.css";
+import SiteFooter from "../components/public/SiteFooter.astro";
+import SiteHeader from "../components/public/SiteHeader.astro";
+import type { Locale } from "../lib/i18n/locales";
+import { dictionary } from "../lib/i18n/t";
+import type { Owner } from "../lib/public/owner";
+import type { Alternate } from "../lib/server/content/public";
+import { THEME_INIT_SCRIPT } from "../lib/theme/init-script";
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description: string;
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+  noindex?: boolean;
+  jsonLd?: object[];
+  owner?: Owner;
+}
+
+const {
+  locale,
+  title,
+  description,
+  alternates,
+  path,
+  noindex = false,
+  jsonLd = [],
+  owner,
+} = Astro.props;
+const t = dictionary(locale);
+// "<" is escaped so no stored string can close the script element.
+const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c");
+---
+
+<!doctype html>
+<html lang={locale} data-theme="system">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>{title}</title>
+    <meta name="description" content={description}>
+    {noindex && <meta name="robots" content="noindex" />}
+    <slot name="head" />
+    <script is:inline set:html={THEME_INIT_SCRIPT} />
+    {jsonLd.map((data) => (
+      <script type="application/ld+json" is:inline set:html={jsonLdText(data)} />
+    ))}
+  </head>
+  <body class="min-h-dvh">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-accent focus:px-4 focus:py-3 focus:font-semibold focus:text-accent-ink"
+    >
+      {t.a11y.skip}
+    </a>
+    <SiteHeader
+      locale={locale}
+      name={owner?.name ?? t.site.fallbackName}
+      alternates={alternates}
+      path={path}
+    />
+    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-10 sm:px-10 sm:pt-20 lg:px-24">
+      <slot />
+    </main>
+    <SiteFooter locale={locale} owner={owner} />
+  </body>
+</html>

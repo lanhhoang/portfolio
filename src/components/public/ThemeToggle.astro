@@ -1,0 +1,53 @@
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+}
+
+const t = dictionary(Astro.props.locale);
+---
+
+<button
+  type="button"
+  data-theme-toggle
+  hidden
+  aria-pressed="false"
+  class="group inline-flex min-h-11 items-center gap-2 font-medium underline-offset-8 hover:underline"
+>
+  <span
+    aria-hidden="true"
+    class="inline-block size-2.5 border-[1.5px] border-current group-aria-pressed:bg-current"
+  ></span>
+  {t.theme.toggle}
+</button>
+
+<script>
+  import { THEME_STORAGE_KEY } from "../../lib/theme/init-script";
+
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () =>
+    root.dataset.theme === "dark" || (root.dataset.theme !== "light" && media.matches);
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
+  const sync = () => {
+    for (const button of buttons) button.setAttribute("aria-pressed", String(isDark()));
+  };
+
+  for (const button of buttons) {
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      const next = isDark() ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Storage blocked: the choice lasts for this page only.
+      }
+      sync();
+    });
+  }
+  media.addEventListener("change", sync);
+  sync();
+</script>

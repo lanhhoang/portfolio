@@ -1,0 +1,58 @@
+---
+import type { Alternate } from "../../lib/server/content/public";
+import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+
+interface Props {
+  locale: Locale;
+  /** "all": every language is a link (pages whose chrome exists in all three). A list: only those
+   *  languages are links, to their own slug. "none": no other language is a link. */
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+}
+
+const { locale, alternates, path } = Astro.props;
+const t = dictionary(locale);
+
+function hrefFor(l: Locale): string | null {
+  if (alternates === "all") return path(l);
+  if (alternates === "none") return null;
+  const match = alternates.find((a) => a.locale === l);
+  return match ? path(l, match.slug) : null;
+}
+---
+
+<nav aria-label={t.language.label}>
+  <ul class="flex flex-wrap gap-x-5 gap-y-1">
+    {LOCALES.map((l) => {
+      const href = hrefFor(l);
+      return (
+        <li>
+          {l === locale ? (
+            <span
+              lang={l}
+              aria-current="true"
+              class="inline-flex min-h-11 items-center font-semibold underline decoration-[1.5px] underline-offset-8"
+            >
+              {LOCALE_LABELS[l]}
+            </span>
+          ) : href ? (
+            <a
+              href={href}
+              lang={l}
+              hreflang={l}
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
+            >
+              {LOCALE_LABELS[l]}
+            </a>
+          ) : (
+            <span lang={l} class="inline-flex min-h-11 items-center text-muted">
+              {LOCALE_LABELS[l]}
+              <span class="sr-only">, {t.language.unavailable}</span>
+            </span>
+          )}
+        </li>
+      );
+    })}
+  </ul>
+</nav>

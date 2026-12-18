@@ -1,0 +1,56 @@
+---
+import type { Alternate } from "../../lib/server/content/public";
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { routes } from "../../lib/routes";
+import LanguageSwitcher from "./LanguageSwitcher.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+
+interface Props {
+  locale: Locale;
+  name: string;
+  alternates: Alternate[] | "all" | "none";
+  path: (l: Locale, slug?: string) => string;
+}
+
+const { locale, name, alternates, path } = Astro.props;
+const t = dictionary(locale);
+const here = Astro.url.pathname.replace(/\/+$/, "");
+const items = [
+  { href: routes.work(locale), label: t.nav.work },
+  { href: routes.journal(locale), label: t.nav.journal },
+  { href: routes.about(locale), label: t.nav.about },
+  { href: routes.resume(locale), label: t.nav.resume },
+  { href: routes.contact(locale), label: t.nav.contact },
+];
+const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`);
+---
+
+<header>
+  <div
+    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-4 sm:px-10 sm:py-7 lg:px-24"
+  >
+    <a href={routes.home(locale)} class="inline-flex min-h-11 items-center font-bold">
+      {name}
+    </a>
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-1 lg:ml-auto">
+      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+      <ThemeToggle locale={locale} />
+    </div>
+    <nav aria-label={t.a11y.mainNav} class="w-full lg:w-auto">
+      <ul class="flex flex-wrap gap-x-6 gap-y-0">
+        {items.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              aria-current={isCurrent(item.href) ? "page" : undefined}
+              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
+            >
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+</header>
