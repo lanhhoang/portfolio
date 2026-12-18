@@ -16,6 +16,7 @@ import {
   listResumeLocales,
   listSkillGroups,
 } from "../../lib/server/content/public";
+import { isPdfKey } from "../../lib/server/resume-pdf";
 
 const { locale } = Astro.params;
 if (!isLocale(locale)) return new Response(null, { status: 404 });
@@ -59,7 +60,7 @@ const alternates = locales.map((l) => ({ locale: l, slug: "" }));
     <>
       {resume.description && <p class="text-lede mt-4 max-w-prose">{resume.description}</p>}
       <p class="mt-6">
-        {resume.pdfKey ? (
+        {resume.pdfKey && isPdfKey(resume.pdfKey) ? (
           <a
             href={routes.resumePdf(locale)}
             class="inline-flex min-h-11 items-center font-bold text-accent underline decoration-[1.5px] underline-offset-6"

@@ -102,3 +102,18 @@ test("resume page links the pdf only when one is stored and speaks the page lang
   expect(viHtml).toContain("data-missing-translation");
   expect(viHtml).toContain('content="noindex"');
 });
+
+test("resume page does not link a stored key the pdf route would refuse", async () => {
+  const db = await createTestDb();
+  holder.db = db;
+  holder.storage = memoryStorage();
+  await makeResume(db, {
+    translations: [{ locale: "en", title: "Résumé", pdfKey: `${"c".repeat(32)}.png` }],
+  });
+  const container = await AstroContainer.create();
+  const en = await container.renderToString(Resume, {
+    params: { locale: "en" },
+    request: new Request("http://localhost/en/resume"),
+  });
+  expect(en).not.toContain("resume.pdf");
+});
