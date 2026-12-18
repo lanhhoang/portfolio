@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   CONTACT_MAX_PER_HOUR,
   type ContactInput,
+  DELIVERY_STALE_MS,
   retryDelivery,
   submitContact,
 } from "../../src/lib/server/content/contact";
@@ -168,6 +169,27 @@ describe("submitContact", () => {
     expect(await submitContact(deps, input())).toEqual({ ok: false, reason: "rate-limited" });
   });
 
+  test("a database error after saving still answers success and keeps the message", async () => {
+    const db = await createTestDb();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    });
+    const { mailer, sent } = fakeMailer();
+    vi.spyOn(db, "update").mockImplementation(() => {
+      throw new Error("database is locked");
+    });
+    const result = await submitContact({ db, mailer, to: "o@example.com", now: NOW }, input());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    vi.mocked(db.update).mockRestore();
+    expect(sent).toHaveLength(1);
+    expect((await row(db, result.id))?.deliveryState).toBe("pending");
+    expect(lines).toEqual([
+      `contact message ${result.id}: could not record delivery: Error: database is locked`,
+    ]);
+  });
+
   test("the message body never reaches logs or lastError", async () => {
     const db = await createTestDb();
     const lines: string[] = [];
@@ -213,6 +235,43 @@ describe("retryDelivery", () => {
       "failed",
     );
     expect((await row(db, result.id))?.lastError).toMatch(/^TypeError: fetch failed/);
+  });
+
+  test("two retries at once send one email", async () => {
+    const db = await createTestDb();
+    const { mailer, sent, state } = fakeMailer();
+    state.failing = true;
+    const deps = { db, mailer, to: "o@example.com", now: NOW };
+    const result = await submitContact(deps, input());
+    if (!result.ok) throw new Error("expected ok");
+    state.failing = false;
+    const later = { ...deps, now: new Date(NOW.getTime() + 60_000) };
+    const outcomes = await Promise.all([
+      retryDelivery(later, result.id),
+      retryDelivery(later, result.id),
+    ]);
+    expect(outcomes).toContain("delivered");
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a message stuck in pending can be retried once its last attempt is stale", async () => {
+    const db = await createTestDb();
+    const { mailer, sent } = fakeMailer();
+    const [stuck] = await db
+      .insert(contactMessages)
+      .values({ ...input(), createdAt: NOW, attemptedAt: NOW })
+      .returning();
+    if (!stuck) throw new Error("insert");
+    const at = (ms: number) => ({
+      db,
+      mailer,
+      to: "o@example.com",
+      now: new Date(NOW.getTime() + ms),
+    });
+    expect(await retryDelivery(at(DELIVERY_STALE_MS - 1), stuck.id)).toBe("pending");
+    expect(sent).toHaveLength(0);
+    expect(await retryDelivery(at(DELIVERY_STALE_MS + 1), stuck.id)).toBe("delivered");
+    expect(sent).toHaveLength(1);
   });
 
   test("throws for an unknown id", async () => {

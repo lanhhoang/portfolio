@@ -4,12 +4,13 @@ import {
   getMessage,
   listMessages,
   markOpened,
-  messageCounts,
   removeMessage,
   retryMessage,
   setMessageReadState,
   setReadState,
 } from "../../src/lib/server/content/admin/messages";
+import { loadDashboard } from "../../src/lib/server/content/admin/dashboard";
+import { DELIVERY_STALE_MS } from "../../src/lib/server/content/contact";
 import { contactMessages } from "../../src/lib/server/db/schema";
 import type { Mailer, MailMessage } from "../../src/lib/server/mailer";
 import { createTestDb } from "../helpers/db";
@@ -59,18 +60,18 @@ describe("inbox reads and writes", () => {
   test("filters list newest first; inbox hides archived", async () => {
     const db = await seed();
     const names = async (f: Parameters<typeof listMessages>[1]) =>
-      (await listMessages(db, f)).map((m) => m.name);
+      (await listMessages(db, f, NOW)).map((m) => m.name);
     expect(await names("inbox")).toEqual(["New unread", "Read failed", "Old unread"]);
     expect(await names("unread")).toEqual(["New unread", "Old unread"]);
     expect(await names("read")).toEqual(["Read failed"]);
     expect(await names("archived")).toEqual(["Archived"]);
-    expect(await names("failed")).toEqual(["New unread", "Read failed"]);
+    expect(await names("failed")).toEqual(["New unread", "Read failed", "Old unread"]);
   });
 
   test("opening an unread message marks it read but leaves archived alone", async () => {
     const db = await seed();
-    const [unread] = await listMessages(db, "unread");
-    const [archived] = await listMessages(db, "archived");
+    const [unread] = await listMessages(db, "unread", NOW);
+    const [archived] = await listMessages(db, "archived", NOW);
     if (!unread || !archived) throw new Error("seed");
     await markOpened(db, unread.id);
     await markOpened(db, archived.id);
@@ -80,7 +81,7 @@ describe("inbox reads and writes", () => {
 
   test("setReadState and deleteMessage report unknown ids", async () => {
     const db = await seed();
-    const [first] = await listMessages(db, "inbox");
+    const [first] = await listMessages(db, "inbox", NOW);
     if (!first) throw new Error("seed");
     expect(await setReadState(db, first.id, "archived")).toBe(true);
     expect((await getMessage(db, first.id))?.readState).toBe("archived");
@@ -90,9 +91,37 @@ describe("inbox reads and writes", () => {
     expect(await deleteMessage(db, first.id)).toBe(false);
   });
 
-  test("dashboard counts unread messages and failed deliveries", async () => {
-    const db = await seed();
-    expect(await messageCounts(db)).toEqual({ unread: 2, failed: 2 });
+  test("the failed filter shows failed and stuck messages that are not archived", async () => {
+    const db = await createTestDb();
+    const base = {
+      email: "v@example.com",
+      body: "b",
+      locale: "en" as const,
+      ipHash: "h",
+      subject: "s",
+    };
+    const stale = new Date(NOW.getTime() - DELIVERY_STALE_MS - 1);
+    const fresh = new Date(NOW.getTime() - 1000);
+    await db.insert(contactMessages).values([
+      { ...base, name: "Failed", deliveryState: "failed", createdAt: fresh },
+      {
+        ...base,
+        name: "Archived failed",
+        deliveryState: "failed",
+        readState: "archived",
+        createdAt: fresh,
+      },
+      { ...base, name: "Stuck", createdAt: stale, attemptedAt: stale },
+      { ...base, name: "Stuck before attempts were recorded", createdAt: stale },
+      { ...base, name: "Sending", createdAt: fresh, attemptedAt: fresh },
+      { ...base, name: "Delivered", deliveryState: "delivered", createdAt: stale },
+    ]);
+    expect((await listMessages(db, "failed", NOW)).map((m) => m.name).sort()).toEqual([
+      "Failed",
+      "Stuck",
+      "Stuck before attempts were recorded",
+    ]);
+    expect((await loadDashboard(db, NOW)).failedDeliveries).toBe(3);
   });
 });
 
@@ -101,7 +130,7 @@ describe("inbox form functions", () => {
 
   test("setMessageReadState archives, and rejects an unknown state or id", async () => {
     const db = await seed();
-    const [first] = await listMessages(db, "inbox");
+    const [first] = await listMessages(db, "inbox", NOW);
     if (!first) throw new Error("seed");
     const deps = { db, storage, now: NOW };
     expect(
@@ -127,7 +156,7 @@ describe("inbox form functions", () => {
         sent.push(m);
       },
     };
-    const [failed] = await listMessages(db, "failed");
+    const [failed] = await listMessages(db, "failed", NOW);
     if (!failed) throw new Error("seed");
     const result = await retryMessage(
       { db, mailer, to: "owner@example.com", now: NOW },
@@ -148,7 +177,7 @@ describe("inbox form functions", () => {
         throw new Error("still down");
       },
     };
-    const [failed] = await listMessages(db, "failed");
+    const [failed] = await listMessages(db, "failed", NOW);
     if (!failed) throw new Error("seed");
     expect(
       await retryMessage(
@@ -161,7 +190,7 @@ describe("inbox form functions", () => {
 
   test("removeMessage deletes the row", async () => {
     const db = await seed();
-    const [first] = await listMessages(db, "inbox");
+    const [first] = await listMessages(db, "inbox", NOW);
     if (!first) throw new Error("seed");
     expect(await removeMessage({ db, storage, now: NOW }, form({ id: String(first.id) }))).toEqual({
       ok: true,

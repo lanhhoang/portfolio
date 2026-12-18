@@ -1,8 +1,9 @@
-import { and, count, eq, ne } from "drizzle-orm";
+import { count, eq, ne } from "drizzle-orm";
 import type { Locale } from "../../../i18n/locales";
 import type { Db } from "../../db/client";
 import { contactMessages, postTranslations, projectTranslations } from "../../db/schema";
 import { displayState } from "../publishing";
+import { failedDeliveries } from "./messages";
 
 export interface DashboardItem {
   kind: "project" | "post";
@@ -74,9 +75,7 @@ export async function loadDashboard(db: Db, now: Date): Promise<Dashboard> {
   const [failed] = await db
     .select({ n: count() })
     .from(contactMessages)
-    .where(
-      and(eq(contactMessages.deliveryState, "failed"), ne(contactMessages.readState, "archived")),
-    );
+    .where(failedDeliveries(now));
   return {
     drafts,
     scheduled,

@@ -1,9 +1,9 @@
-import { and, count, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
 import { z } from "astro/zod";
 import type { Db } from "../../db/client";
 import { contactMessages, READ_STATES } from "../../db/schema";
 import { type FormResult, parseForm } from "../../forms";
-import { type ContactDeps, retryDelivery } from "../contact";
+import { type ContactDeps, type DeliveryOutcome, needsDelivery, retryDelivery } from "../contact";
 import { type AdminDeps, type Failure, idField } from "./shared";
 
 export const MESSAGE_FILTERS = ["inbox", "unread", "read", "archived", "failed"] as const;
@@ -17,13 +17,20 @@ export type MessageSummary = Pick<
   "id" | "name" | "email" | "subject" | "locale" | "readState" | "deliveryState" | "createdAt"
 >;
 
-/** "inbox" = unread + read; "failed" = failed delivery in any read state; newest first. */
-export async function listMessages(db: Db, filter: MessageFilter): Promise<MessageSummary[]> {
+/**
+ * "inbox" = unread + read; "failed" = failed or stuck delivery that is not archived (the same
+ * rule as the dashboard tile that links here); newest first.
+ */
+export async function listMessages(
+  db: Db,
+  filter: MessageFilter,
+  now: Date,
+): Promise<MessageSummary[]> {
   const where: SQL =
     filter === "inbox"
       ? inArray(contactMessages.readState, ["unread", "read"])
       : filter === "failed"
-        ? eq(contactMessages.deliveryState, "failed")
+        ? failedDeliveries(now)
         : eq(contactMessages.readState, filter);
   return db
     .select({
@@ -72,17 +79,9 @@ export async function deleteMessage(db: Db, id: number): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Unread messages and failed deliveries, all read states (the dashboard in Phase 4 counts failures that are not archived). */
-export async function messageCounts(db: Db): Promise<{ unread: number; failed: number }> {
-  const [unread] = await db
-    .select({ n: count() })
-    .from(contactMessages)
-    .where(eq(contactMessages.readState, "unread"));
-  const [failed] = await db
-    .select({ n: count() })
-    .from(contactMessages)
-    .where(eq(contactMessages.deliveryState, "failed"));
-  return { unread: unread?.n ?? 0, failed: failed?.n ?? 0 };
+/** Messages the owner should look at: failed or stuck delivery, not archived. */
+export function failedDeliveries(now: Date): SQL {
+  return and(needsDelivery(now), ne(contactMessages.readState, "archived")) as SQL;
 }
 
 // --- form functions behind the guarded actions (each takes the same (deps, FormData) shape as Phase 4) ---
@@ -101,7 +100,7 @@ export async function setMessageReadState(deps: AdminDeps, fd: FormData): Promis
 export async function retryMessage(
   deps: ContactDeps,
   fd: FormData,
-): Promise<FormResult<{ state: "delivered" | "failed" }>> {
+): Promise<FormResult<{ state: DeliveryOutcome }>> {
   const parsed = parseForm(z.object({ id: idField }), fd);
   if (!parsed.success) return { ok: false, errors: parsed.errors, values: parsed.values };
   if (!(await getMessage(deps.db, parsed.data.id))) return NOT_FOUND;

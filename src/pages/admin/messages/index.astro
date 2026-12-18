@@ -10,7 +10,7 @@ import { getDb } from "../../../lib/server/context";
 
 const asked = Astro.url.searchParams.get("filter");
 const filter: MessageFilter = MESSAGE_FILTERS.find((f) => f === asked) ?? "inbox";
-const messages = await listMessages(getDb(), filter);
+const messages = await listMessages(getDb(), filter, new Date());
 const when = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 const LABELS: Record<MessageFilter, string> = {
   inbox: "Inbox",

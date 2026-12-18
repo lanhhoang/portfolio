@@ -1,4 +1,4 @@
-import { and, count, eq, gt } from "drizzle-orm";
+import { and, count, eq, gt, or, type SQL, sql } from "drizzle-orm";
 import type { Locale } from "../../i18n/locales";
 import type { Db } from "../db/client";
 import { contactMessages } from "../db/schema";
@@ -7,6 +7,9 @@ import type { Mailer } from "../mailer";
 export const CONTACT_MAX_PER_HOUR = 3;
 const HOUR_MS = 60 * 60 * 1000;
 const ERROR_MAX = 200;
+/** A pending message whose last attempt started this long ago is treated as stuck: it shows as failed and can be retried. */
+export const DELIVERY_STALE_MS = 10 * 60 * 1000;
+export type DeliveryOutcome = "delivered" | "failed" | "pending";
 
 export interface ContactDeps {
   db: Db;
@@ -40,21 +43,45 @@ export async function submitContact(
 
   const [row] = await deps.db
     .insert(contactMessages)
-    .values({ ...input, createdAt: deps.now })
+    .values({ ...input, createdAt: deps.now, attemptedAt: deps.now })
     .returning();
   if (!row) throw new Error("contact message insert returned no row");
-  await deliver(deps, row);
+  try {
+    await deliver(deps, row);
+  } catch (error) {
+    // The message is saved; a failure to record the outcome must not make the visitor send it again.
+    console.error(`contact message ${row.id}: could not record delivery: ${safeError(error)}`);
+  }
   return { ok: true, id: row.id };
 }
 
-/** Sends a pending or failed message again. A delivered message is not sent twice. Throws when the id is unknown. */
-export async function retryDelivery(
-  deps: ContactDeps,
-  id: number,
-): Promise<"delivered" | "failed"> {
+/** Failed, or pending with no attempt started in the last DELIVERY_STALE_MS (the process died mid-delivery). */
+export function needsDelivery(now: Date): SQL {
+  const cutoff = now.getTime() - DELIVERY_STALE_MS;
+  return or(
+    eq(contactMessages.deliveryState, "failed"),
+    and(
+      eq(contactMessages.deliveryState, "pending"),
+      sql`coalesce(${contactMessages.attemptedAt}, ${contactMessages.createdAt}) <= ${cutoff}`,
+    ),
+  ) as SQL;
+}
+
+/**
+ * Sends a failed or stuck message again. A delivered message is not sent twice, and an attempt
+ * already in progress is left alone ("pending"): the row is claimed before sending, so a double
+ * click or two tabs send one email. Throws when the id is unknown.
+ */
+export async function retryDelivery(deps: ContactDeps, id: number): Promise<DeliveryOutcome> {
   const [row] = await deps.db.select().from(contactMessages).where(eq(contactMessages.id, id));
   if (!row) throw new Error(`contact message ${id} not found`);
   if (row.deliveryState === "delivered") return "delivered";
+  const claimed = await deps.db
+    .update(contactMessages)
+    .set({ deliveryState: "pending", attemptedAt: deps.now })
+    .where(and(eq(contactMessages.id, id), needsDelivery(deps.now)))
+    .returning({ id: contactMessages.id });
+  if (claimed.length === 0) return "pending";
   return deliver(deps, row);
 }
 

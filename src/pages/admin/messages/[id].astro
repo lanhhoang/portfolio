@@ -44,6 +44,11 @@ const when = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " "
       Delivered to your inbox.
     </p>
   )}
+  {retried === "pending" && (
+    <p role="status" class="mb-4 rounded border border-neutral-400 bg-neutral-50 p-3">
+      Delivery is already in progress. Reload in a minute to see the result.
+    </p>
+  )}
   {retried === "failed" && (
     <p role="alert" class="mb-4 rounded border border-red-700 bg-red-50 p-3 text-red-800">
       Delivery failed again. The message is still saved.

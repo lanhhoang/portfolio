@@ -111,7 +111,7 @@ Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alo
 
 Spam controls: a hidden `website` field (bots that fill it get a normal-looking success and nothing is saved), three messages per hour per network address, optional Turnstile. The address is stored only as a hash.
 
-Inbox: `/admin/messages` filters by inbox, unread, read, archived and failed delivery. Opening a message marks it read. If the email failed, the message page shows the error and a **Retry delivery** button. Delete asks for confirmation.
+Inbox: `/admin/messages` filters by inbox, unread, read, archived and failed delivery. The failed filter and the dashboard tile count the same messages: delivery failed, or still pending ten minutes after the last attempt (the server stopped mid-send), and not archived. Opening a message marks it read. If the email failed, the message page shows the error and a **Retry delivery** button; a second click while a retry is running sends nothing. Delete asks for confirmation.
 
 ## Portability rule
 
