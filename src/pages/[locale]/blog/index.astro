@@ -1,0 +1,75 @@
+---
+import PostCard from "../../../components/public/PostCard.astro";
+import SearchForm from "../../../components/public/SearchForm.astro";
+import SeoHead from "../../../components/public/SeoHead.astro";
+import TagChips from "../../../components/public/TagChips.astro";
+import PublicLayout from "../../../layouts/PublicLayout.astro";
+import { isLocale } from "../../../lib/i18n/locales";
+import { dictionary } from "../../../lib/i18n/t";
+import { ownerFrom } from "../../../lib/public/owner";
+import { routes } from "../../../lib/routes";
+import { getDb } from "../../../lib/server/context";
+import {
+  getProfile,
+  listPosts,
+  listPublicLocales,
+  listTags,
+} from "../../../lib/server/content/public";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const t = dictionary(locale);
+const db = getDb();
+const now = new Date();
+const q = Astro.url.searchParams.get("q")?.trim() || undefined;
+const tag = Astro.url.searchParams.get("tag") || undefined;
+const [posts, tags, profile, locales] = await Promise.all([
+  listPosts(db, { locale, now, q, tag }),
+  listTags(db, { locale, now, kind: "post" }),
+  getProfile(db, locale),
+  listPublicLocales(db, { now, kind: "post" }),
+]);
+const filtered = Boolean(q || tag);
+const owner = ownerFrom(profile);
+const title = owner ? `${t.journal.title} — ${owner.name}` : t.journal.title;
+// hreflang only for languages that have public posts; a search result page is not indexed.
+const alternates = locales.map((l) => ({ locale: l, slug: "" }));
+const noindex = Boolean(q) || !locales.includes(locale);
+---
+
+<PublicLayout
+  locale={locale}
+  title={title}
+  description={t.journal.description}
+  alternates="all"
+  path={(l) => routes.journal(l)}
+  noindex={noindex}
+  owner={owner}
+>
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={title}
+    description={t.journal.description}
+    alternates={alternates}
+    path={(l) => routes.journal(l)}
+    noindex={noindex}
+  />
+  <h1 class="text-title">{t.journal.title}</h1>
+  <p class="text-lede mt-4 max-w-prose">{t.journal.description}</p>
+  <div class="mt-8 grid gap-4">
+    <SearchForm locale={locale} action={routes.journal(locale)} q={q} tag={tag} />
+    <TagChips locale={locale} base={routes.journal(locale)} tags={tags} active={tag} q={q} />
+  </div>
+  <h2 class="sr-only">{t.journal.results}</h2>
+  <div class="mt-8" data-testid="post-list">
+    {posts.length > 0 ? (
+      posts.map((post) => <PostCard locale={locale} post={post} />)
+    ) : (
+      <p class="text-muted" data-testid="empty">
+        {filtered ? t.journal.noMatch : t.journal.empty}
+      </p>
+    )}
+  </div>
+</PublicLayout>
