@@ -6,6 +6,7 @@ import type { Locale } from "../lib/i18n/locales";
 import { dictionary } from "../lib/i18n/t";
 import type { Owner } from "../lib/public/owner";
 import type { Alternate } from "../lib/server/content/public";
+import { jsonLdText } from "../lib/server/seo";
 import { THEME_INIT_SCRIPT } from "../lib/theme/init-script";
 
 interface Props {
@@ -31,7 +32,6 @@ const {
 } = Astro.props;
 const t = dictionary(locale);
 // "<" is escaped so no stored string can close the script element.
-const jsonLdText = (data: object) => JSON.stringify(data).replace(/</g, "\\u003c");
 ---
 
 <!doctype html>
