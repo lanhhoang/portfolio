@@ -1,1 +1,117 @@
+@import "@fontsource-variable/manrope";
 @import "tailwindcss";
+
+/* Tokens: Museum Wall Label. One family; weight carries the hierarchy. DESIGN.md documents them (Task 5.8). */
+@theme inline {
+  --font-display: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --container-page: 78rem;
+}
+
+/* Everything below applies only to public pages: PublicLayout sets <html data-theme>.
+   The admin shell (no data-theme) keeps Tailwind's defaults. */
+:root[data-theme] {
+  color-scheme: light dark;
+  /* Wall, label card, ink, captions, plates, underlines, the one green. */
+  --canvas: light-dark(#f4f4f2, #121413);
+  --surface: light-dark(#ffffff, #1b1e1c);
+  --ink: light-dark(#161616, #ededea);
+  --muted: light-dark(#5d5d5d, #a3a7a4);
+  --line: light-dark(#dcdcd8, #2e3330);
+  --line-strong: light-dark(#161616, #ededea);
+  --accent: light-dark(#2f5d50, #8cc2b0);
+  --accent-ink: light-dark(#ffffff, #121413);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@layer base {
+  :root[data-theme] {
+    font-family: var(--font-body);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 1rem;
+  }
+  :root[data-theme] body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 1.0625rem;
+    font-weight: 450;
+    line-height: 1.6;
+  }
+  :root[data-theme] :is(h1, h2, h3) {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  /* Vietnamese stacks two diacritics on capitals; tight leading clips them. */
+  :root[data-theme]:lang(vi) :is(h1, h2, h3) {
+    line-height: 1.25;
+  }
+  :root[data-theme] :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  :root[data-theme] main:focus {
+    outline: none;
+  }
+}
+
+/* Type scale (DESIGN.md Typography). */
+/* Type scale (DESIGN.md Typography). The exhibition title is the only large type on a page. */
+@utility text-display {
+  font-size: clamp(3rem, 1.5rem + 6.5vw, 7rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+}
+@utility text-title {
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+@utility text-lede {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* The wall label keeps its place across a locale switch; only its words change. */
+.wall-label {
+  view-transition-name: wall-label;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-group(wall-label) {
+    animation-duration: 180ms;
+  }
+  .wall-label {
+    animation: label-in 400ms 150ms ease-out both;
+  }
+  @keyframes label-in {
+    from {
+      opacity: 0;
+    }
+  }
+  a,
+  button {
+    transition:
+      text-decoration-color 120ms ease,
+      color 120ms ease;
+  }
+}
