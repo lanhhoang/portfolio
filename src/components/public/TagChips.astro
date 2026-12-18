@@ -1,0 +1,51 @@
+---
+import type { Locale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import type { TagRef } from "../../lib/server/content/public";
+
+interface Props {
+  locale: Locale;
+  /** The list page the chips link to. */
+  base: string;
+  tags: TagRef[];
+  active?: string;
+  /** Kept when a chip is chosen, so a search survives a tag change. */
+  q?: string;
+}
+
+const { locale, base, tags, active, q } = Astro.props;
+const t = dictionary(locale);
+const hrefFor = (tag?: string) => {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (tag) params.set("tag", tag);
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
+};
+// The header nav's link style: underlined text, the current filter keeps its underline.
+const chip =
+  "inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current=true]:underline aria-[current=true]:decoration-[1.5px]";
+---
+
+{tags.length > 0 && (
+  <nav aria-label={t.search.tags}>
+    <ul class="flex flex-wrap gap-x-3 gap-y-0 sm:gap-x-6">
+      <li>
+        <a href={hrefFor()} aria-current={active ? undefined : "true"} class={chip}>
+          {t.search.allTags}
+        </a>
+      </li>
+      {tags.map((tag) => (
+        <li>
+          <a
+            href={hrefFor(tag.slug)}
+            aria-current={active === tag.slug ? "true" : undefined}
+            class={chip}
+          >
+            {tag.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}

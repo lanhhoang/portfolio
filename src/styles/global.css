@@ -123,3 +123,67 @@
       color 120ms ease;
   }
 }
+/* Stored markdown HTML (already sanitized at save time). Scoped like every public rule.
+   DESIGN.md: square corners, weight 600 headings, links in the default colour. */
+:root[data-theme] .prose-body {
+  max-width: 65ch;
+}
+:root[data-theme] .prose-body > * + * {
+  margin-top: 1.25em;
+}
+:root[data-theme] .prose-body :is(h2, h3, h4) {
+  margin-top: 2em;
+  font-weight: 600;
+}
+:root[data-theme] .prose-body h2 {
+  font-size: 1.6rem;
+}
+:root[data-theme] .prose-body h3 {
+  font-size: 1.3rem;
+}
+:root[data-theme] .prose-body a {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 6px;
+}
+:root[data-theme] .prose-body :is(ul, ol) {
+  padding-left: 1.5em;
+}
+:root[data-theme] .prose-body ul {
+  list-style: disc;
+}
+:root[data-theme] .prose-body ol {
+  list-style: decimal;
+}
+:root[data-theme] .prose-body li + li {
+  margin-top: 0.4em;
+}
+:root[data-theme] .prose-body blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 1em;
+  color: var(--muted);
+}
+:root[data-theme] .prose-body img {
+  height: auto;
+  max-width: 100%;
+}
+:root[data-theme] .prose-body :not(pre) > code {
+  background: var(--surface);
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+:root[data-theme] .prose-body pre {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 1em;
+  overflow-x: auto;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+/* Highlighting by weight and style only, so no colour needs its own contrast check. */
+:root[data-theme] .prose-body :is(.hljs-keyword, .hljs-built_in, .hljs-title, .hljs-attr) {
+  font-weight: 700;
+}
+:root[data-theme] .prose-body :is(.hljs-comment, .hljs-string, .hljs-quote) {
+  font-style: italic;
+}
