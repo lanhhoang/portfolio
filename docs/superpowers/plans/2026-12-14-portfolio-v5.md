@@ -225,8 +225,7 @@ export function getStorage(): Storage; // Phase 2: fsStorage(`${DATA_DIR}/upload
 export function getMailer(): Mailer; // Phase 7: resendMailer when RESEND_API_KEY+MAIL_FROM, else consoleMailer
 export function contactSettings(): {
   to: string | null;
-  turnstileSiteKey: string | null;
-  turnstileSecret: string | null;
+  turnstile: { siteKey: string; secretKey: string } | null; // non-null only when both keys are set
 }; // Phase 7
 export function siteUrl(): URL; // Phase 2
 ```

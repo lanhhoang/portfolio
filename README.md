@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with the public site and a single-owner admin (the contact form comes in a later phase). Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
+Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`.
 
@@ -19,11 +19,12 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - Saving a translation can draft, publish, schedule or unpublish it. A French or Vietnamese translation cannot be public or scheduled before the English one, and English cannot be unpublished or pushed later while another language depends on it; the error names the languages to fix first. Slugs are generated from titles (diacritics stripped) and changing a published slug needs a confirmation.
 - Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state, rendered by the same article components as the public pages inside the public layout.
 - Images (JPEG, PNG, WebP, AVIF, up to 5 MB) and résumé PDFs (up to 10 MB) are checked by content, stored under unguessable content-addressed names in `DATA_DIR/uploads` and served from `/media/<name>`. Removing a record or link does not delete the file.
-- The dashboard lists drafts, scheduled items, unread messages and failed email deliveries (messages arrive with the contact form in a later phase).
+- The dashboard lists drafts, scheduled items, unread messages and failed email deliveries.
 - `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline, the three languages, featured work and the latest posts, with a language switcher and a light/dark toggle (saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
 - `/:locale/projects` and `/:locale/blog` list public work and posts with a search box (`?q=`) and tag links (`?tag=`); both stay inside the page language, and a search result page is not indexed. `/:locale/projects/<slug>` and `/:locale/blog/<slug>` show one item (404 unless that translation is public). `/:locale/about` and `/:locale/resume` show the profile, experience and skills; `/:locale/resume.pdf` streams the stored PDF (404 when there is none).
 - Home, About and Résumé in a language with no translation show a notice linking to English and are marked `noindex`; the Work and Journal lists show a localized empty state instead. Detail pages link only the languages in which they are public.
 - Every indexable page has an absolute canonical, `hreflang` links only where it has more than one public translation, Open Graph tags, and `BlogPosting` (posts) or `Person` (About) JSON-LD. `/sitemap.xml` lists only public translations and `/robots.txt` blocks `/admin`. Absolute URLs come from `SITE_URL` (see [Configuration](#configuration)); set it to the public origin. The sitemap is cached for five minutes, so a newly due scheduled item can take that long to appear.
+- `/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor; every message is saved and listed in `/admin/messages` (filters, mark read, archive, retry a failed email, delete), and the email to the owner is a notification on top (see [Contact form](#contact-form)).
 - `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
 
 ## Design system
@@ -71,6 +72,11 @@ Server-only environment variables, declared in `astro.config.mjs`:
 | `SITE_URL`            | `http://localhost:4321` | Absolute public URL of the site                                               |
 | `ADMIN_EMAIL`         | unset                   | Owner login email. Login is refused while unset or empty                      |
 | `ADMIN_PASSWORD_HASH` | unset                   | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset |
+| `CONTACT_TO`          | unset                   | Where contact notifications go; see [Contact form](#contact-form)             |
+| `RESEND_API_KEY`      | unset                   | Resend API key for notification email; see [Contact form](#contact-form)      |
+| `MAIL_FROM`           | unset                   | Verified sender for notification email; see [Contact form](#contact-form)     |
+| `TURNSTILE_SITE_KEY`  | unset                   | Turnstile widget key; see [Contact form](#contact-form)                       |
+| `TURNSTILE_SECRET_KEY` | unset                  | Turnstile server secret; see [Contact form](#contact-form)                    |
 
 `PORT` and `HOST` are read by the Node adapter (`4321` and `0.0.0.0` in Docker).
 
@@ -92,6 +98,20 @@ ADMIN_PASSWORD_HASH=pbkdf2_sha256:100000:…
 ```
 
 Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alone. To rotate the password, make a new hash, update `.env`, and `docker compose up -d`; existing sessions stay valid until they expire or you sign out (delete rows from `admin_sessions` to end them all).
+
+## Contact form
+
+`/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor. Every message is saved first and shown in `/admin/messages`; the email to you is a notification on top.
+
+| Variable                                       | Effect                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `CONTACT_TO`                                   | Where notifications go. Unset: messages are saved and marked **Delivery failed** ("CONTACT_TO is not set"). |
+| `RESEND_API_KEY` and `MAIL_FROM`               | Both set: email through Resend (the sender must be on a domain verified in Resend). Otherwise the server only logs `mail to …: <subject>`, never the body. |
+| `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` | Both set: the form shows a Cloudflare Turnstile check and verifies it on the server. Otherwise no check. |
+
+Spam controls: a hidden `website` field (bots that fill it get a normal-looking success and nothing is saved), three messages per hour per network address, optional Turnstile. The address is stored only as a hash.
+
+Inbox: `/admin/messages` filters by inbox, unread, read, archived and failed delivery. The failed filter and the dashboard tile count the same messages: delivery failed, or still pending ten minutes after the last attempt (the server stopped mid-send), and not archived. Opening a message marks it read. If the email failed, the message page shows the error and a **Retry delivery** button; a second click while a retry is running sends nothing. Delete asks for confirmation.
 
 ## Portability rule
 

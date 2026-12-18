@@ -25,6 +25,7 @@ export default defineConfig({
       DATA_DIR: "tmp/e2e-data",
       SITE_URL: `http://127.0.0.1:${PORT}`,
       ADMIN_EMAIL,
+      CONTACT_TO: "owner@example.test",
       ADMIN_PASSWORD_HASH,
     },
   },

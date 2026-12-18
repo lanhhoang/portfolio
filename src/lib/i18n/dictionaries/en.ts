@@ -85,6 +85,28 @@ export const en = {
     elsewhere: "Elsewhere",
     email: "Email",
   },
+  contact: {
+    title: "Contact",
+    description: "Send me a message about a role, a project or something you read here.",
+    heading: "Get in touch",
+    intro: "I read every message and usually reply within a few days.",
+    name: "Name",
+    email: "Email",
+    subject: "Subject",
+    message: "Message",
+    honeypot: "Leave this field empty",
+    send: "Send message",
+    sentTitle: "Message sent",
+    sentBody: "Thank you. Your message has reached me and I will reply by email.",
+    errors: {
+      required: "This field is required.",
+      email: "Enter a valid email address.",
+      tooLong: "This is too long.",
+      rateLimited: "Too many messages from your network. Please try again in an hour.",
+      turnstile: "The anti-spam check failed. Please try again.",
+      generic: "Something went wrong. Please try again.",
+    },
+  },
 } as const;
 
 export type Dictionary = DeepWiden<typeof en>;

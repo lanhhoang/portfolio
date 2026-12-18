@@ -1,6 +1,6 @@
 # Portfolio v5 on the home Linux box (LAN only).
 #
-# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH)
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY, MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -34,6 +34,11 @@ services:
       # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      CONTACT_TO: ${CONTACT_TO:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       HOST: 0.0.0.0
       PORT: "4321"
     ports:

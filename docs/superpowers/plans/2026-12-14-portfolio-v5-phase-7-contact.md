@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md`. It holds the shared contracts this phase implements (Environment rows for Resend/Turnstile, **Contact**, **Composition root** `getMailer`, the `server` actions tree entries `admin.messages` and `contact`). The parent wins on conflict; edit both in one commit. Differences are listed under "Parent plan changes needed".
 
-**Branch:** `YYYYMMDD-v5-contact` (`date +%Y%m%d` at creation), from `master` after Phase 6 (`-v5-public-site`) merges. One phase, one PR.
+**Branch:** `YYYYMMDD-portfolio-v5-phase-7-contact` (`date +%Y%m%d` at creation; in use: `20261218-portfolio-v5-phase-7-contact`), from `master` after Phase 6 (`-portfolio-v5-phase-6-public-site`, PR #102) merged. One phase, one PR.
 
 **Depends on (earlier phases, by contract name):**
 
@@ -86,7 +86,7 @@ Phase-local items, each pinned to a test:
 - **Console mailer when unconfigured.** `getMailer()` returns `resendMailer` only when both `RESEND_API_KEY` and `MAIL_FROM` are non-empty (compose passes unset variables as empty strings). Otherwise `consoleMailer` logs `mail to <to>: <subject>` and delivery counts as delivered. The owner is told in the README that this means no email.
 - **`CONTACT_TO` unset** → the row is saved and marked `failed` with `CONTACT_TO is not set` (parent contract); the owner finds it in the inbox with the failed badge.
 - **Insert first, deliver second.** `submitContact` inserts the row as `pending`, then `deliver` flips it to `delivered` or `failed`. The visitor sees success either way, because the message is safe; only a rate limit or a validation error is shown as an error.
-- **Rate limit counts every row for the address in the last hour, delivered or not,** and the honeypot and validation failures create no rows, so they do not count.
+- **Rate limit counts every row for the address in the last hour, delivered or not,** and the honeypot and validation failures create no rows, so they do not count. The count-then-insert is not atomic: a burst of parallel posts from one address can get a few past the limit. That is accepted for a single-process LAN site (D1 has no interactive transactions anyway).
 - **Locale comes from a hidden `locale` field**, checked with `isLocale`, not from `context.params` (form actions run on whichever page path received the POST; the field removes the dependency). A bad value falls back to `en`.
 - **`mailto:` replies.** The email sets `reply_to` to the visitor's address. The visitor's `name` and `subject` are collapsed to one line before they enter the email subject or header-like line, so a visitor cannot inject headers or fake lines.
 - **Honeypot** is a text input `website` in an `aria-hidden` wrapper moved off-screen with `sr-only`-style classes and `tabindex="-1"` `autocomplete="off"`. A non-empty value returns `{ ok: true }` before validation, so a bot cannot tell it was caught.
@@ -400,6 +400,7 @@ export const TURNSTILE_VERIFY_URL = `${TURNSTILE_ORIGIN}/turnstile/v0/siteverify
 export const TURNSTILE_SCRIPT_URL = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js`;
 /** Field name the Turnstile widget adds to the form. */
 export const TURNSTILE_FIELD = "cf-turnstile-response";
+export const TURNSTILE_TIMEOUT_MS = 10_000;
 
 /** True only when Cloudflare answers `success: true`. Network errors and timeouts count as failure. */
 export async function verifyTurnstile(
@@ -415,7 +416,7 @@ export async function verifyTurnstile(
     const response = await fetchImpl(TURNSTILE_VERIFY_URL, {
       method: "POST",
       body,
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS),
     });
     if (!response.ok) return false;
     const result = (await response.json()) as { success?: unknown };
@@ -466,7 +467,9 @@ and extend the `security.csp` object Phase 5 made (keep its `hashes` entry and e
 # TURNSTILE_SECRET_KEY=
 ```
 
-`compose.yaml`, in the service's `environment:` block next to the admin variables (an unset variable becomes an empty string, which the app treats as unset):
+Separate the appended `.env.example` block from the admin block with one blank line, like the file's other sections.
+
+`compose.yaml`: append `, CONTACT_TO, RESEND_API_KEY, MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY` to the variable list in the `# Setup:` header comment (the parentheses are a list of variables to set, and an optional one is still worth naming). Then, in the service's `environment:` block next to the admin variables (an unset variable becomes an empty string, which the app treats as unset):
 
 <!-- prettier-ignore -->
 ```yaml
@@ -982,8 +985,8 @@ If Phase 5 or 6 already put a top-level `contact` key in the dictionaries (they 
 import { describe, expect, test } from "vitest";
 import { dictionary } from "../../src/lib/i18n/t";
 import { handleContactForm, HONEYPOT_FIELD } from "../../src/lib/server/content/contact-form";
-import { contactMessages } from "../../src/lib/server/db/schema";
 import { hashIp } from "../../src/lib/server/crypto";
+import { contactMessages } from "../../src/lib/server/db/schema";
 import type { Mailer, MailMessage } from "../../src/lib/server/mailer";
 import { TURNSTILE_FIELD } from "../../src/lib/server/turnstile";
 import { createTestDb } from "../helpers/db";
@@ -1333,7 +1336,7 @@ if (!isLocale(locale)) return new Response(null, { status: 404 });
 
 const result = Astro.getActionResult(actions.contact.send);
 // Post/Redirect/Get: a reload of the thank-you page never re-sends.
-if (result?.data?.ok) return Astro.redirect(routes.contact(locale));
+if (result?.data?.ok) return Astro.redirect(`${routes.contact(locale)}?sent=1`);
 const sent = Astro.url.searchParams.get("sent") === "1";
 const t = dictionary(locale);
 const d = t.contact;
@@ -1354,6 +1357,7 @@ const input = "mt-1 block w-full rounded-lg border border-line-strong bg-surface
   description={d.description}
   alternates="all"
   path={(l) => routes.contact(l)}
+  noindex={sent}
   owner={ownerFrom(profile)}
 >
   <SeoHead
@@ -1662,7 +1666,7 @@ import type { Db } from "../../db/client";
 import { contactMessages, READ_STATES } from "../../db/schema";
 import { type FormResult, parseForm } from "../../forms";
 import { type ContactDeps, retryDelivery } from "../contact";
-import type { AdminDeps } from "./shared";
+import { type AdminDeps, type Failure, idField } from "./shared";
 
 export const MESSAGE_FILTERS = ["inbox", "unread", "read", "archived", "failed"] as const;
 export type MessageFilter = (typeof MESSAGE_FILTERS)[number];
@@ -1745,8 +1749,8 @@ export async function messageCounts(db: Db): Promise<{ unread: number; failed: n
 
 // --- form functions behind the guarded actions (each takes the same (deps, FormData) shape as Phase 4) ---
 
-const idField = z.coerce.number().int().positive({ error: "Unknown message" });
-const NOT_FOUND: FormResult = { ok: false, errors: { form: "Message not found" }, values: {} };
+// `Failure` (not `FormResult`) so it is assignable to `FormResult<{ state }>` in `retryMessage`.
+const NOT_FOUND: Failure = { ok: false, errors: { form: "Message not found" }, values: {} };
 
 export async function setMessageReadState(deps: AdminDeps, fd: FormData): Promise<FormResult> {
   const parsed = parseForm(z.object({ id: idField, readState: z.enum(READ_STATES) }), fd);
@@ -1771,7 +1775,7 @@ export async function removeMessage(deps: AdminDeps, fd: FormData): Promise<Form
 }
 ```
 
-`messageCounts` stays as a tested helper for later use, but the dashboard keeps Phase 4's `loadDashboard`; the test above pins the numbers on both sides (`failed` here counts all failed rows, the dashboard excludes archived ones).
+`messageCounts` stays as a tested helper for later use, but the dashboard keeps Phase 4's `loadDashboard` (`failed` here counts all failed rows, the dashboard excludes archived ones; the dashboard numbers are pinned by the e2e test in Task 7.7, not here).
 
 - [ ] **Step 4: Implement the actions.** `src/actions/admin/messages.ts`:
 
@@ -1807,13 +1811,15 @@ In `src/actions/index.ts` add `import { messages } from "./admin/messages";` and
 pnpm vitest run test/admin/messages.test.ts && pnpm format && pnpm check; echo EXIT=$?
 ```
 
-Expected: `Tests  8 passed (8)` for the file. Phase 4's `test/actions/tree.test.ts` walks the `admin` tree and calls each action without a session; it now also covers `admin.messages.*` and must stay green (if it lists actions by hand instead of walking the tree, add the three names to it). `EXIT=0`.
+Before the gate, add `"messages.setReadState"`, `"messages.retry"`, `"messages.remove"` to the hand-written name list in `test/actions/tree.test.ts` (test `"the admin action tree has exactly the parent contract's names"` compares with `toEqual`, so it fails otherwise). Its other tests walk the tree and call each action without a session, so they cover `admin.messages.*` automatically.
+
+Expected: `Tests  8 passed (8)` for the file, the tree test green, `EXIT=0`.
 
 - [ ] **Step 6: Commit.**
 
 <!-- prettier-ignore -->
 ```bash
-git add src/lib/server/content/admin/messages.ts src/actions/admin/messages.ts src/actions/index.ts test/admin/messages.test.ts
+git add src/lib/server/content/admin/messages.ts src/actions/admin/messages.ts src/actions/index.ts test/admin/messages.test.ts test/actions/tree.test.ts
 git commit -m "feat(admin): inbox queries and guarded read-state, retry and delete actions"
 ```
 
@@ -1929,9 +1935,9 @@ const retry = Astro.getActionResult(actions.admin.messages.retry);
 const remove = Astro.getActionResult(actions.admin.messages.remove);
 if (wasOk(remove)) return Astro.redirect("/admin/messages?deleted=1", 303);
 if (wasOk(archive)) return Astro.redirect(`/admin/messages/${id}?saved=1`, 303);
-if (wasOk(retry)) {
-  const state = (retry.data as { data?: { state?: string } }).data?.state ?? "failed";
-  return Astro.redirect(`/admin/messages/${id}?retried=${state}`, 303);
+// `wasOk` returns a plain boolean and does not narrow, so read the result directly (as login.astro does).
+if (retry?.data?.ok) {
+  return Astro.redirect(`/admin/messages/${id}?retried=${retry.data.data?.state ?? "failed"}`, 303);
 }
 
 const db = getDb();
@@ -2113,7 +2119,7 @@ test("the owner retries a failed delivery and archives and deletes a message", a
   await expect(page.getByTestId("message-row")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Stuck mail" }).click();
-  await page.getByText("Delete message").click();
+  await page.getByText("Delete message", { exact: true }).click();
   await page.getByRole("button", { name: "Yes, delete message" }).click();
   await expect(page).toHaveURL(/\/admin\/messages\?deleted=1$/);
   await expect(page.getByText("Message deleted.")).toBeVisible();
@@ -2143,7 +2149,7 @@ test("the contact form is not reachable as an admin action", async ({ request })
 
 The e2e test ids `unread-messages` and `failed-deliveries` come from Phase 4's dashboard; `login(page)` lands on `/admin`.
 
-- [ ] **Step 3: Run.** On Linux or CI `pnpm e2e -- e2e/contact.spec.ts`; on the macOS host `pnpm e2e:docker` (it runs the whole suite).
+- [ ] **Step 3: Run.** On Linux or CI `pnpm e2e e2e/contact.spec.ts`; on the macOS host `pnpm e2e:docker e2e/contact.spec.ts` (the script passes its arguments to `pnpm e2e`). Task 7.8 runs the whole suite.
 
 Expected: 5 contact tests pass. If the first test's dashboard count is not `1`, an earlier spec left rows: check that `beforeEach` runs and that `contact_messages` is the table the pages read.
 
@@ -2163,7 +2169,12 @@ git commit -m "test(contact): visitor, inbox, retry and CSP flows in the browser
 
 - Modify: `README.md`
 
-- [ ] **Step 1: README.** Add a "Contact form" section (document only what works):
+- [ ] **Step 1: README.** Four edits, documenting only what works:
+
+1. Line 3 intro: drop "(the contact form comes in a later phase)" and mention the contact form with the public site.
+2. "What works today": add a bullet for the contact form and inbox, and drop "(messages arrive with the contact form in a later phase)" from the dashboard bullet.
+3. `## Configuration` table: add rows for `CONTACT_TO`, `RESEND_API_KEY`, `MAIL_FROM`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (default `unset`, one-line meaning each, pointing at the section below).
+4. Add this section right after `## Owner login`:
 
 <!-- prettier-ignore -->
 ```markdown
@@ -2212,12 +2223,12 @@ git commit -m "docs: contact form, inbox and mail setup"
 ## Self-review
 
 - **Spec coverage (Phase 7).** Env + compose + `.env.example` (7.1); `resendMailer` with 10 s timeout, `consoleMailer` without body (7.1); `verifyTurnstile` (7.1); `submitContact`/`retryDelivery`/`CONTACT_MAX_PER_HOUR` (7.2); `getMailer` (7.3); honeypot, localized validation, Turnstile on/off (7.3); public action + page with preserved values and `?sent=1` redirect (7.4); inbox with filters, failed badge, mark-read-on-open, archive, retry, delete with confirm, using Phase 4 `adminForm` and shared components (7.5–7.6); dashboard counts linked (7.6); CSP for Turnstile verified and made static (7.1, 7.7); Review Focus 5 test verbatim (7.2); visitor and owner e2e (7.7).
-- **Placeholder scan.** None; the only conditional is "if Phase 4's tree test lists actions by hand, add the names" in 7.5, which names the exact test.
+- **Placeholder scan.** None. The tree-test update in 7.5 is unconditional (the test lists names by hand).
 - **Contract names.** `MailMessage`, `Mailer`, `resendMailer`, `consoleMailer`, `verifyTurnstile`, `CONTACT_MAX_PER_HOUR`, `submitContact`, `retryDelivery`, `getMailer`, action tree `admin.messages.{setReadState,retry,remove}` and `contact.send` are as in the parent. `contactSettings()` is an addition to `context.ts` (see below).
 
 ## Parent plan changes needed
 
-1. **Composition root:** add `export function contactSettings(): { to: string | null; turnstile: { siteKey: string; secretKey: string } | null }` next to `getMailer()` in the `context.ts` contract (pages and actions must not import `astro:env` themselves).
+1. **Composition root:** the parent already declares `contactSettings()` as `{ to; turnstileSiteKey: string | null; turnstileSecret: string | null }` (`portfolio-v5.md`, Composition root). Change it to `{ to: string | null; turnstile: { siteKey: string; secretKey: string } | null }` (one nullable object, so "Turnstile on" means both keys are set). **Done** in the parent, in the same docs commit as this replan (2026-12-18).
 2. **Admin dashboard wording (Phase 4):** Phase 4's dashboard counts failed deliveries that are not archived, while `messageCounts` here counts all failed rows; the two are intentionally different and only the dashboard's is user-visible. No parent change, noted for reviewers.
 3. **CSP (parent fact 4 and Public UI paragraph):** record that `security.csp` also carries `scriptDirective.resources: ["'self'", "https://challenges.cloudflare.com"]` and `directives: ["frame-src https://challenges.cloudflare.com"]` for Turnstile (verified on Astro 7.5.1); `resources` replaces Astro's default `'self'`, so `'self'` must be listed.
 4. **Contact contract:** the honeypot is described as responding "as success without saving"; this plan also reads a hidden `locale` form field (not `context.params`) to choose the dictionary. Add `locale` to the form-field list.

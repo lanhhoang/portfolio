@@ -1,0 +1,1 @@
+ALTER TABLE `contact_messages` ADD `attempted_at` integer;

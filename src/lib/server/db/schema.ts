@@ -281,6 +281,8 @@ export const contactMessages = sqliteTable(
     readState: text({ enum: READ_STATES }).notNull().default("unread"),
     deliveryState: text({ enum: DELIVERY_STATES }).notNull().default("pending"),
     deliveredAt: timestamp(),
+    /** When the last delivery attempt started; a claim that stops two attempts overlapping. */
+    attemptedAt: timestamp(),
     lastError: text(),
     createdAt: timestamp().notNull(),
   },

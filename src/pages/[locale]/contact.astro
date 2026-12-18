@@ -1,0 +1,170 @@
+---
+import { actions } from "astro:actions";
+import SeoHead from "../../components/public/SeoHead.astro";
+import PublicLayout from "../../layouts/PublicLayout.astro";
+import { isLocale } from "../../lib/i18n/locales";
+import { dictionary } from "../../lib/i18n/t";
+import { ownerFrom } from "../../lib/public/owner";
+import { routes } from "../../lib/routes";
+import { contactSettings, getDb } from "../../lib/server/context";
+import { CONTACT_LIMITS } from "../../lib/server/content/contact-form";
+import { getProfile } from "../../lib/server/content/public";
+import { TURNSTILE_SCRIPT_URL } from "../../lib/server/turnstile";
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) return new Response(null, { status: 404 });
+
+const result = Astro.getActionResult(actions.contact.send);
+// Post/Redirect/Get: a reload of the thank-you page never re-sends.
+if (result?.data?.ok) return Astro.redirect(`${routes.contact(locale)}?sent=1`);
+const sent = Astro.url.searchParams.get("sent") === "1";
+const t = dictionary(locale);
+const d = t.contact;
+const failed = result?.data && !result.data.ok ? result.data : null;
+const generic = result?.error ? d.errors.generic : undefined;
+const errors: Record<string, string> = failed?.errors ?? {};
+const values: Record<string, string> = failed?.values ?? {};
+const formError = errors.form ?? generic;
+const turnstile = sent ? null : contactSettings().turnstile;
+const profile = await getProfile(getDb(), locale);
+
+const input = "mt-1 block w-full rounded-lg border border-line-strong bg-surface p-3 text-ink";
+---
+
+<PublicLayout
+  locale={locale}
+  title={d.title}
+  description={d.description}
+  alternates="all"
+  path={(l) => routes.contact(l)}
+  noindex={sent}
+  owner={ownerFrom(profile)}
+>
+  <SeoHead
+    slot="head"
+    locale={locale}
+    title={d.title}
+    description={d.description}
+    alternates={[]}
+    path={(l) => routes.contact(l)}
+    noindex={sent}
+  />
+  <h1 class="text-title">{d.heading}</h1>
+  {sent ? (
+    <section class="mt-8 max-w-prose" aria-labelledby="sent-title" data-testid="contact-sent">
+      <h2 id="sent-title" class="text-lede font-medium">
+        {d.sentTitle}
+      </h2>
+      <p class="mt-2">{d.sentBody}</p>
+    </section>
+  ) : (
+    <>
+      <p class="text-lede mt-4 max-w-prose">{d.intro}</p>
+      <form
+        method="POST"
+        action={actions.contact.send}
+        novalidate
+        class="mt-8 grid max-w-prose gap-6"
+      >
+        <input type="hidden" name="locale" value={locale}>
+        {formError && (
+          <p
+            role="alert"
+            class="rounded-lg border border-line-strong p-3 font-medium"
+            id="form-error"
+          >
+            {formError}
+          </p>
+        )}
+        <div>
+          <label for="name">{d.name}</label>
+          <input
+            id="name"
+            name="name"
+            type="text"
+            autocomplete="name"
+            maxlength={CONTACT_LIMITS.name}
+            value={values.name ?? ""}
+            class={input}
+            aria-invalid={errors.name ? "true" : undefined}
+            aria-describedby={errors.name ? "name-error" : undefined}
+          >
+          {errors.name && (
+            <p id="name-error" class="mt-1 font-medium">
+              {errors.name}
+            </p>
+          )}
+        </div>
+        <div>
+          <label for="email">{d.email}</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            maxlength={CONTACT_LIMITS.email}
+            value={values.email ?? ""}
+            class={input}
+            aria-invalid={errors.email ? "true" : undefined}
+            aria-describedby={errors.email ? "email-error" : undefined}
+          >
+          {errors.email && (
+            <p id="email-error" class="mt-1 font-medium">
+              {errors.email}
+            </p>
+          )}
+        </div>
+        <div>
+          <label for="subject">{d.subject}</label>
+          <input
+            id="subject"
+            name="subject"
+            type="text"
+            maxlength={CONTACT_LIMITS.subject}
+            value={values.subject ?? ""}
+            class={input}
+            aria-invalid={errors.subject ? "true" : undefined}
+            aria-describedby={errors.subject ? "subject-error" : undefined}
+          >
+          {errors.subject && (
+            <p id="subject-error" class="mt-1 font-medium">
+              {errors.subject}
+            </p>
+          )}
+        </div>
+        <div>
+          <label for="body">{d.message}</label>
+          <textarea
+            id="body"
+            name="body"
+            rows="8"
+            maxlength={CONTACT_LIMITS.body}
+            class={input}
+            aria-invalid={errors.body ? "true" : undefined}
+            aria-describedby={errors.body ? "body-error" : undefined}
+            set:text={values.body ?? ""}
+          />
+          {errors.body && (
+            <p id="body-error" class="mt-1 font-medium">
+              {errors.body}
+            </p>
+          )}
+        </div>
+        <div aria-hidden="true" class="absolute -left-[9999px] h-px w-px overflow-hidden">
+          <label for="website">{d.honeypot}</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        {turnstile && <div class="cf-turnstile" data-sitekey={turnstile.siteKey}></div>}
+        <div>
+          <button
+            type="submit"
+            class="inline-flex min-h-12 items-center rounded-lg bg-accent px-6 font-semibold text-accent-ink hover:brightness-110"
+          >
+            {d.send}
+          </button>
+        </div>
+      </form>
+      {turnstile && <script is:inline src={TURNSTILE_SCRIPT_URL} async defer></script>}
+    </>
+  )}
+</PublicLayout>
