@@ -63,14 +63,14 @@ test("owner creates an English post, adds French, publishes both and previews th
   await expect(row.locator('[data-locale="fr"]')).toContainText("Published");
   await expect(row.locator('[data-locale="vi"]')).toContainText("Missing");
 
-  // Previews render stored, sanitized HTML.
+  // Previews render the public article components over stored, sanitized HTML.
   const id = postUrl.split("/").pop();
   await page.goto(`/admin/preview/post/${id}/en`);
-  await expect(page.getByTestId("preview-title")).toHaveText("Shipping v5");
-  await expect(page.getByTestId("preview-body").locator("strong")).toHaveText("world");
-  expect(await page.getByTestId("preview-body").innerHTML()).not.toContain("script");
+  await expect(page.getByTestId("article-title")).toHaveText("Shipping v5");
+  await expect(page.getByTestId("article-body").locator("strong")).toHaveText("world");
+  expect(await page.getByTestId("article-body").innerHTML()).not.toContain("script");
   await page.goto(`/admin/preview/post/${id}/fr`);
-  await expect(page.getByTestId("preview-title")).toHaveText("Livrer la v5");
+  await expect(page.getByTestId("article-title")).toHaveText("Livrer la v5");
   expect((await page.request.get(`/admin/preview/post/${id}/vi`)).status()).toBe(404);
 });
 

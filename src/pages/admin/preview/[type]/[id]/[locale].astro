@@ -1,7 +1,9 @@
 ---
-import StatusBadge from "../../../../../components/admin/StatusBadge.astro";
-import AdminLayout from "../../../../../layouts/AdminLayout.astro";
+import PostArticle from "../../../../../components/public/PostArticle.astro";
+import ProjectArticle from "../../../../../components/public/ProjectArticle.astro";
+import PublicLayout from "../../../../../layouts/PublicLayout.astro";
 import { isLocale } from "../../../../../lib/i18n/locales";
+import { routes } from "../../../../../lib/routes";
 import { loadPreview } from "../../../../../lib/server/content/admin/preview";
 import { getDb } from "../../../../../lib/server/context";
 
@@ -16,15 +18,34 @@ if (!content) return new Response(null, { status: 404 });
 const editHref = `/admin/${kind}s/${content.id}?locale=${locale}`;
 ---
 
-<AdminLayout title={`Preview: ${content.title}`}>
-  <p class="mb-4 flex flex-wrap items-center gap-3 rounded border border-amber-700 bg-amber-50 p-3">
-    Preview of the {locale.toUpperCase()} {kind}, shown whatever its state.
-    <StatusBadge status={content.status} />
-    <a href={editHref} class="underline underline-offset-4">Back to editing</a>
+<!-- The same article components as the public pages, inside the public layout, so the preview matches
+     the real page. The page is under /admin: the middleware guards it and sets Cache-Control: no-store. -->
+<PublicLayout
+  locale={locale}
+  title={`Preview: ${content.title}`}
+  description={content.lead || content.title}
+  alternates="none"
+  path={(l) => routes.home(l)}
+  noindex
+>
+  <p
+    data-testid="preview-banner"
+    lang="en"
+    class="mb-10 flex flex-wrap items-center gap-x-4 gap-y-1 bg-surface p-4"
+  >
+    <strong>Preview</strong>
+    <span>
+      {locale.toUpperCase()}
+      {kind}, status: <span data-testid="preview-status">{content.status}</span> (shown whatever its
+      state)
+    </span>
+    <a
+      href={editHref}
+      class="inline-flex min-h-11 items-center font-medium underline decoration-[1.5px] underline-offset-6"
+    >
+      Back to editing
+    </a>
   </p>
-  <article lang={locale} class="mx-auto max-w-2xl">
-    <h1 class="text-3xl font-semibold" data-testid="preview-title">{content.title}</h1>
-    {content.lead && <p class="mt-2 text-lg text-neutral-700">{content.lead}</p>}
-    <div class="mt-6 grid gap-4" data-testid="preview-body" set:html={content.bodyHtml} />
-  </article>
-</AdminLayout>
+  {content.project && <ProjectArticle locale={locale} project={content.project} />}
+  {content.post && <PostArticle locale={locale} post={content.post} />}
+</PublicLayout>
