@@ -74,7 +74,7 @@ test("parseTotpSecret rejects unset, empty, invalid and short secrets", ...)
 
 - [ ] **Step 3: Implement `src/lib/server/auth/totp.ts`**
 
-`totpCode`: HMAC-SHA1 via `crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"])` over the step as an 8-byte big-endian counter (use `DataView.setBigUint64`), then RFC 4226 dynamic truncation (`offset = mac[19] & 0x0f`, 31-bit int, `% 10 ** digits`, `padStart`). `matchTotpStep` compares with `timingSafeEqual` from `../crypto.ts` on the encoded strings and checks all three steps (no early exit).
+`totpCode`: HMAC-SHA1 via `crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-1" }, false, ["sign"])` (the `as BufferSource` cast matches `crypto.ts`; TS 6 rejects a bare `Uint8Array` here) over the step as an 8-byte big-endian counter (`DataView.setBigUint64(0, BigInt(step))`), then RFC 4226 dynamic truncation (`offset = mac[19] & 0x0f`, 31-bit int, `% 10 ** digits`, `padStart`). `matchTotpStep` returns null early only for input that is not exactly 6 ASCII digits. For valid input it computes all three candidate codes, compares each with `timingSafeEqual` from `../crypto.ts`, which takes `Uint8Array`, so pass both sides through `TextEncoder`, and checks all three steps (no early exit on a match). Base32 is hand-written (RFC 4648 alphabet `A–Z2–7`): strip whitespace and `=`, upper-case, reject any other character.
 
 - [ ] **Step 4: Run** `pnpm vitest run test/auth/totp.test.ts`. Expected: PASS.
 
@@ -94,7 +94,7 @@ Parent Task 4 steps 1–4, plus the README Scripts row from step 5. The rest of 
 
 **Interfaces:**
 - Consumes: `encodeBase32`, `parseTotpSecret` (Task 1).
-- Produces: `otpauthUri(secret: string, account: string): string` exported from `scripts/admin-totp.ts` (main runs only when executed directly, e.g. `import.meta.main` or an `argv[1]` check, matching what Node 24 supports).
+- Produces: `otpauthUri(secret: string, account: string): string` exported from `scripts/admin-totp.ts`. The label is `Portfolio:` + `encodeURIComponent(account)`. Main runs only under `if (import.meta.main)`. Checked: Node 24.21 sets it to `true` when the file is executed directly, Vitest sets it to `false` on import, and `@types/node` declares it.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -105,7 +105,8 @@ test("otpauthUri has the issuer, account and parameters", () => {
   );
 });
 test("the script prints a secret that parses as 20 bytes and a matching URI", ...)
-  // spawn `node scripts/admin-totp.ts` with ADMIN_EMAIL set; stdout's first line is the secret
+  // execFile(process.execPath, ["scripts/admin-totp.ts"]) with cwd = repo root (pattern: test/db/migrate.test.ts)
+  // and ADMIN_EMAIL set; stdout's first line is the secret
   // (parseTotpSecret → 20 bytes); output contains otpauthUri(secret, ADMIN_EMAIL)
 test("without ADMIN_EMAIL the account is admin", ...)
   // spawn with ADMIN_EMAIL removed from env; output contains otpauthUri(secret, "admin")
@@ -113,12 +114,12 @@ test("without ADMIN_EMAIL the account is admin", ...)
 
 - [ ] **Step 2: Run** `pnpm vitest run test/scripts/admin-totp.test.ts`. Expected: FAIL.
 
-- [ ] **Step 3: Implement** `pnpm add -D uqr`; the script writes to stdout: line 1 the secret, then the URI, then `renderUnicodeCompact(uri)` from `uqr`. Account is `ADMIN_EMAIL` from the env, else `"admin"`. A closing stderr hint: `Set ADMIN_TOTP_SECRET=<secret> and scan the QR code with your authenticator app.`
+- [ ] **Step 3: Implement** `pnpm add -D uqr` (0.1.3, MIT, ESM, exports `renderUnicodeCompact`). The secret is `encodeBase32(crypto.getRandomValues(new Uint8Array(20)))`. The script writes to stdout: line 1 the secret, then the URI, then `renderUnicodeCompact(uri)` from `uqr`. Account is `ADMIN_EMAIL` from the env, else `"admin"`. A closing stderr hint: `Set ADMIN_TOTP_SECRET=<secret> and scan the QR code with your authenticator app.`
 
 - [ ] **Step 4: Run** `pnpm vitest run test/scripts/admin-totp.test.ts`. Expected: PASS.
 
 - [ ] **Step 5: README** Scripts table row: `pnpm admin:totp` | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan.
 
-- [ ] **Step 6: Verify** `pnpm check`. Expected: PASS. Run `pnpm admin:totp` once by hand and scan the QR with an authenticator app; it adds an entry named `Portfolio`.
+- [ ] **Step 6: Verify** `pnpm check`. Expected: PASS. Run `pnpm admin:totp` once and confirm it prints the secret, the URI and a QR block, and exits 0. The agent can't scan the QR. Scanning it with an authenticator app (expect an entry named `Portfolio`) is the owner's check at PR review; note that in the PR body.
 
 - [ ] **Step 7: Commit** `git commit -m "feat(auth): admin:totp script"`
