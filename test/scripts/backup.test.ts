@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { describe, expect, test } from "vitest";
 import {
+  assertAppStopped,
   backupsToDelete,
   listSnapshots,
   parseSnapshotName,
@@ -40,7 +43,13 @@ describe("backupsToDelete", () => {
 
   test("rotation ignores foreign names and clears leftover partial snapshots", () => {
     const names = [nightly(14), ".partial-2026-12-15T031500Z", "notes.txt", "lost+found"];
-    expect(backupsToDelete(names, 7)).toEqual([".partial-2026-12-15T031500Z"]);
+    expect(backupsToDelete(names, 7, at(16))).toEqual([".partial-2026-12-15T031500Z"]);
+  });
+
+  test("rotation leaves a partial snapshot that another run may still be writing", () => {
+    const running = ".partial-2026-12-16T031000Z"; // started five minutes before this run
+    const names = [nightly(16), running, ".partial-notes", ".partial-../etc"];
+    expect(backupsToDelete(names, 7, at(16))).toEqual([]);
   });
 
   test("rotation rejects a keep count below one", () => {
@@ -105,6 +114,14 @@ describe("runBackup and runRestore", () => {
     );
   });
 
+  test("a bad keep count fails before any snapshot is written", async () => {
+    const { dataDir, backupDir } = await liveData();
+    await expect(
+      runBackup({ dataDir, backupDir, now: at(14), keep: Number("seven") }),
+    ).rejects.toThrow("at least 1");
+    expect(existsSync(backupDir) ? readdirSync(backupDir) : []).toEqual([]);
+  });
+
   test("restore moves the current data aside and brings the snapshot back", async () => {
     const { dataDir, backupDir, app } = await liveData();
     await runBackup({ dataDir, backupDir, now: at(14) });
@@ -129,5 +146,17 @@ describe("runBackup and runRestore", () => {
       "no snapshot database",
     );
     expect(await count(join(dataDir, "portfolio.db"))).toBe(1);
+  });
+
+  test("restore refuses while the app answers on this machine", async () => {
+    const server = createServer((_, res) => res.end("ok"));
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    try {
+      await expect(assertAppStopped(port)).rejects.toThrow("stop the app first");
+    } finally {
+      await new Promise((done) => server.close(done));
+    }
+    await expect(assertAppStopped(port)).resolves.toBeUndefined();
   });
 });

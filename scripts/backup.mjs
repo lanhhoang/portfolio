@@ -23,6 +23,8 @@ export const DB_FILE = "portfolio.db";
 export const UPLOADS_DIR = "uploads";
 export const DEFAULT_KEEP = 7;
 export const PARTIAL_PREFIX = ".partial-";
+/** A partial younger than this may belong to a backup that is still running. */
+const STALE_PARTIAL_MS = 60 * 60 * 1000;
 const NAME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
 
 /**
@@ -49,17 +51,24 @@ export function parseSnapshotName(name) {
   return snapshotName(date) === name ? date : null;
 }
 
-/**
- * Names to delete from BACKUP_DIR: every snapshot except the newest one of each of the `keep`
- * most recent UTC days that have one, plus every leftover partial. Other names are never listed.
- * @param {string[]} names entries of BACKUP_DIR
- * @param {number} keep
- * @returns {string[]}
- */
-export function backupsToDelete(names, keep) {
+/** @param {number} keep */
+function assertKeep(keep) {
   if (!Number.isInteger(keep) || keep < 1) {
     throw new Error(`keep must be a whole number of days, at least 1 (got ${keep})`);
   }
+}
+
+/**
+ * Names to delete from BACKUP_DIR: every snapshot except the newest one of each of the `keep`
+ * most recent UTC days that have one, plus every partial snapshot started more than an hour
+ * before `now` (a younger one may be another run still writing). Other names are never listed.
+ * @param {string[]} names entries of BACKUP_DIR
+ * @param {number} keep
+ * @param {Date} [now]
+ * @returns {string[]}
+ */
+export function backupsToDelete(names, keep, now = new Date()) {
+  assertKeep(keep);
   const snapshots = names
     .filter((n) => parseSnapshotName(n) !== null)
     .sort()
@@ -71,7 +80,11 @@ export function backupsToDelete(names, keep) {
     if (!days.has(day) && days.size < keep) days.add(day);
     else remove.push(name);
   }
-  for (const name of names) if (name.startsWith(PARTIAL_PREFIX)) remove.push(name);
+  for (const name of names) {
+    if (!name.startsWith(PARTIAL_PREFIX)) continue;
+    const started = parseSnapshotName(name.slice(PARTIAL_PREFIX.length));
+    if (started && now.getTime() - started.getTime() > STALE_PARTIAL_MS) remove.push(name);
+  }
   return remove;
 }
 
@@ -93,6 +106,7 @@ async function integrityCheck(dbPath) {
  * @returns {Promise<{ name: string; path: string; removed: string[] }>}
  */
 export async function runBackup({ dataDir, backupDir, now = new Date(), keep = DEFAULT_KEEP }) {
+  assertKeep(keep);
   const dbPath = resolve(dataDir, DB_FILE);
   if (!existsSync(dbPath)) throw new Error(`no database at ${dbPath}`);
   const root = resolve(backupDir);
@@ -130,7 +144,7 @@ export async function runBackup({ dataDir, backupDir, now = new Date(), keep = D
     rmSync(partial, { recursive: true, force: true });
     throw error;
   }
-  const remove = backupsToDelete(readdirSync(root), keep);
+  const remove = backupsToDelete(readdirSync(root), keep, now);
   for (const old of remove) rmSync(join(root, old), { recursive: true, force: true });
   return { name, path: target, removed: remove };
 }
@@ -191,6 +205,29 @@ export async function runRestore({ dataDir, backupDir, name, now = new Date() })
   return { name, movedAside };
 }
 
+/**
+ * Refuse to restore under a running app, which would keep writing to the moved files. Probes this
+ * machine (`docker compose exec` into the live container) and the compose service name `app`
+ * (a `docker compose run` one-off shares the project network with the running service).
+ * @param {number} port
+ * @param {string[]} [hosts]
+ */
+export async function assertAppStopped(port, hosts = ["127.0.0.1", "app"]) {
+  const answers = await Promise.all(
+    hosts.map((host) =>
+      fetch(`http://${host}:${port}/healthz`, { signal: AbortSignal.timeout(2_000) }).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  if (answers.includes(true)) {
+    throw new Error(
+      `the app answers on port ${port}: stop the app first (docker compose stop app), then restore with docker compose run`,
+    );
+  }
+}
+
 /** @param {string[]} argv */
 async function main(argv) {
   const dataDir = process.env.DATA_DIR || "./data";
@@ -207,6 +244,7 @@ async function main(argv) {
       console.log(`${s.name}  db ${s.dbBytes ?? "?"} bytes  ${s.uploads ?? "?"} uploads`);
     }
   } else if (command === "restore" && name) {
+    await assertAppStopped(Number(process.env.PORT || 4321));
     const r = await runRestore({ dataDir, backupDir, name });
     const before = r.movedAside ? `moved to ${r.movedAside}` : "was empty";
     console.log(`backup: restored ${r.name}; previous data ${before}`);
