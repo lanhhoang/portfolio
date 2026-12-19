@@ -83,8 +83,8 @@ test("parseTotpSecret rejects unset, empty, invalid and short secrets", ...)
 **Files:**
 - Modify: `src/lib/server/db/schema.ts`
 - Create: `drizzle/<generated>_admin_totp_state.sql` (+ `drizzle/meta` updates) via `pnpm db:generate --name admin_totp_state`
-- Modify: `src/lib/server/auth/totp.ts`
-- Test: `test/auth/totp.test.ts`
+- Create: `src/lib/server/auth/totp-replay.ts` (kept out of `totp.ts`, which `scripts/admin-totp.ts` runs under plain `node` and must not import the DB)
+- Test: `test/auth/totp-replay.test.ts`
 
 **Interfaces:**
 - Consumes: `Db` from `../db/client`.
@@ -107,7 +107,7 @@ test("two concurrent claims of one step: exactly one wins", async () => {
 });
 ```
 
-- [ ] **Step 2: Run** `pnpm vitest run test/auth/totp.test.ts` — Expected: FAIL.
+- [ ] **Step 2: Run** `pnpm vitest run test/auth/totp-replay.test.ts` — Expected: FAIL.
 
 - [ ] **Step 3: Add the table to `schema.ts`, run `pnpm db:generate --name admin_totp_state`, implement `claimTotpStep`**
 
@@ -115,7 +115,7 @@ One statement: `db.insert(adminTotpState).values({ id: 1, lastStep: step }).onCo
 
 - [ ] **Step 4: Run** `pnpm vitest run test/auth && pnpm typecheck` — Expected: PASS.
 
-- [ ] **Step 5: Commit** `git commit -m "feat(auth): TOTP replay state"` (schema, `drizzle/`, totp, test).
+- [ ] **Step 5: Commit** `git commit -m "feat(auth): TOTP replay state"` (schema, `drizzle/`, `totp-replay.ts`, test).
 
 ---
 
@@ -155,7 +155,7 @@ Update existing assertions that expect the old message text to use `LOGIN_FAILED
 
 - [ ] **Step 3: Implement**
 
-- `login.ts`: parse the secret like the password hash; malformed and set → `console.error("ADMIN_TOTP_SECRET is malformed; generate a new one with `pnpm admin:totp`.")` and treat as unset. Unset secret makes `emailMatches` false (dummy hash still runs, as today). After the password matches: `code = input.code.replace(/\s+/g, "")`, `step = await matchTotpStep(secret, code, now)`; fail unless `step !== null && await claimTotpStep(db, step)`. Only then clear failures and create the session.
+- `login.ts`: `parseTotpSecret(deps.adminTotpSecret)`; null (unset, empty or malformed) → `console.error("ADMIN_TOTP_SECRET is unset or malformed; generate one with `pnpm admin:totp`.")`. Unset secret makes `emailMatches` false (dummy hash still runs, as today). After the password matches: `code = input.code.replace(/\s+/g, "")`, `step = await matchTotpStep(secret, code, now)`; fail unless `step !== null && await claimTotpStep(db, step)`. Only then clear failures and create the session.
 - `auth.ts`: schema gains `code: z.string().trim().min(1, "Enter the code from your authenticator app.")`; pass `adminTotpSecret: ADMIN_TOTP_SECRET` and `code`.
 - `login.astro`: third label "Authentication code", `name="code"`, `inputmode="numeric"`, `autocomplete="one-time-code"`, `pattern="\s*(\d\s*){6}"`, `maxlength="12"`, `required`, error span like the others; field never re-filled after a failure.
 
