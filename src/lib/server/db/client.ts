@@ -4,8 +4,14 @@ import * as schema from "./schema";
 
 export type Db = LibSQLDatabase<typeof schema>;
 
+/** Busy timeout: wait for a lock another process holds (a backup's VACUUM INTO) instead of failing. */
+const LOCK_WAIT_MS = 5_000;
+
 export function createDb(url: string): Db {
-  return drizzle(createClient({ url }), { casing: "snake_case", schema });
+  return drizzle(createClient({ url, timeout: LOCK_WAIT_MS }), {
+    casing: "snake_case",
+    schema,
+  });
 }
 
 /** True when the database answers a query against the migrated schema. */

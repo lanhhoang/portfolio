@@ -32,16 +32,18 @@ COPY --from=build /app/dist dist
 # Applied by the image CMD (scripts/migrate.mjs) before the server listens.
 COPY drizzle drizzle
 COPY scripts/migrate.mjs scripts/migrate.mjs
+# Online backup and restore, run with `docker compose exec` (docs/operations.md).
+COPY scripts/backup.mjs scripts/backup.mjs
 # uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
 RUN groupadd --system --gid 65532 app \
  && useradd --system --uid 65532 --gid app --home-dir /app --shell /usr/sbin/nologin app \
- && mkdir -p /data && chown app:app /data
+ && mkdir -p /data /backups && chown app:app /data /backups
 USER app
 # pnpm 12 runs an install before every script when it thinks node_modules is
 # stale. The non-root user can't write node_modules, and the runtime must
 # never install, so turn the check off.
 ENV pnpm_config_verify_deps_before_run=false
-ENV NODE_ENV=production DATA_DIR=/data PORT=4321 HOST=0.0.0.0
+ENV NODE_ENV=production DATA_DIR=/data BACKUP_DIR=/backups PORT=4321 HOST=0.0.0.0
 EXPOSE 4321
 # Same commands as `pnpm start` (migrate, then serve), run directly: pnpm 12
 # wraps scripts in a watchdog that SIGKILLs the process group, so node never

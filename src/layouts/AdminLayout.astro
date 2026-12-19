@@ -32,6 +32,12 @@ const isCurrent = (href: string) =>
     <title>{title} · Admin</title>
   </head>
   <body class="min-h-screen bg-white font-sans text-neutral-900">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:bg-neutral-900 focus:px-4 focus:py-3 focus:text-white"
+    >
+      Skip to main content
+    </a>
     {signedIn && (
       <header class="border-b border-neutral-200">
         <nav
@@ -55,7 +61,7 @@ const isCurrent = (href: string) =>
         </nav>
       </header>
     )}
-    <main class="mx-auto max-w-5xl p-4">
+    <main id="main" tabindex="-1" class="mx-auto max-w-5xl p-4">
       <slot />
     </main>
   </body>

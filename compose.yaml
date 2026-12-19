@@ -1,6 +1,8 @@
 # Portfolio v5 on the home Linux box (LAN only).
 #
-# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY, MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY)
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, HOST_BACKUP_DIR on a second
+#          disk, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY,
+#          MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; docs/operations.md)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -8,10 +10,11 @@
 # Data:    /data holds portfolio.db and uploads/. By default it is the named
 #          volume portfolio-data; set HOST_DATA_DIR in .env to bind a host
 #          folder instead.
-# Backup:  stop the app, copy /data out, start it again, e.g.
-#            docker compose stop
-#            docker run --rm -v portfolio-data:/data -v "$PWD:/out" alpine cp -a /data /out/portfolio-data-backup
-#            docker compose start
+# Backup:  /backups (volume portfolio-backups, or HOST_BACKUP_DIR). Nightly from
+#          the host's cron:
+#            15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs
+#          Restore (app stopped): docker compose run --rm --no-deps app node scripts/backup.mjs restore <name>
+#          Full runbook: docs/operations.md
 #
 # One process per portfolio.db: never run `pnpm start` on the host, or a
 # second container, against the same data folder while this one is up.
@@ -31,6 +34,7 @@ services:
       # Path inside the container; the host folder is the volume below.
       DATA_DIR: /data
       SITE_URL: ${SITE_URL:-http://localhost:4321}
+      BACKUP_KEEP: "${BACKUP_KEEP:-7}"
       # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
@@ -47,6 +51,9 @@ services:
       - "${PORT_BIND:-4321}:4321"
     volumes:
       - ${HOST_DATA_DIR:-portfolio-data}:/data
+      # Backups live outside /data so they survive a lost data volume. Point
+      # HOST_BACKUP_DIR at a folder on a second disk (docs/operations.md).
+      - ${HOST_BACKUP_DIR:-portfolio-backups}:/backups
     healthcheck:
       # The image has no curl; node is already there.
       test:
@@ -66,3 +73,5 @@ volumes:
   # Fixed name, so the commands above address this exact volume.
   portfolio-data:
     name: portfolio-data
+  portfolio-backups:
+    name: portfolio-backups

@@ -12,10 +12,11 @@ image="${1:-portfolio:smoke}"
 keep_image="${1:+yes}"
 name="portfolio-smoke-$$"
 data_volume="portfolio-smoke-data-$$"
+backup_volume="portfolio-smoke-backups-$$"
 
 cleanup() {
   docker rm -f "$name" >/dev/null 2>&1 || true
-  docker volume rm -f "$data_volume" >/dev/null 2>&1 || true
+  docker volume rm -f "$data_volume" "$backup_volume" >/dev/null 2>&1 || true
   # Drop the default throwaway tag; keep an image the caller named.
   [ -n "$keep_image" ] || docker image rm -f "$image" >/dev/null 2>&1 || true
 }
@@ -32,6 +33,7 @@ docker build -t "$image" .
 docker run -d --name "$name" \
   -p 127.0.0.1::4321 \
   -v "$data_volume":/data \
+  -v "$backup_volume":/backups \
   "$image" >/dev/null
 
 port=""
@@ -64,6 +66,10 @@ console.log((await c.execute("select count(*) as n from __drizzle_migrations")).
 expected="$(grep -c '"tag"' drizzle/meta/_journal.json)"
 [ "$applied" = "$expected" ] || fail "applied $applied migrations, expected $expected"
 
+docker exec "$name" node scripts/backup.mjs >/dev/null || fail "backup failed inside the image"
+[ "$(docker exec "$name" node scripts/backup.mjs list | wc -l | tr -d ' ')" = 1 ] \
+  || fail "backup list did not show exactly one snapshot"
+
 uid="$(docker exec "$name" id -u)"
 [ "$uid" = 65532 ] || fail "container runs as uid $uid, expected 65532"
 
@@ -91,4 +97,4 @@ exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143, /admin/login 200, /admin -> login)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143, /admin/login 200, /admin -> login, backup ok)"
