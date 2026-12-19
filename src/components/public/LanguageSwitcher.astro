@@ -32,7 +32,7 @@ function hrefFor(l: Locale): string | null {
             <span
               lang={l}
               aria-current="true"
-              class="inline-flex min-h-11 items-center font-semibold underline decoration-[1.5px] underline-offset-8"
+              class="inline-flex min-h-11 min-w-11 items-center justify-center sm:min-w-0 font-semibold underline decoration-[1.5px] underline-offset-8"
             >
               {l.toUpperCase()}
               <span class="sr-only"> {LOCALE_LABELS[l]}</span>
@@ -42,13 +42,13 @@ function hrefFor(l: Locale): string | null {
               href={href}
               lang={l}
               hreflang={l}
-              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline"
+              class="inline-flex min-h-11 min-w-11 items-center justify-center sm:min-w-0 font-medium underline-offset-8 hover:underline"
             >
               {l.toUpperCase()}
               <span class="sr-only"> {LOCALE_LABELS[l]}</span>
             </a>
           ) : (
-            <span class="inline-flex min-h-11 items-center text-muted">
+            <span class="inline-flex min-h-11 min-w-11 items-center justify-center sm:min-w-0 text-muted">
               <span aria-hidden="true">{l.toUpperCase()}</span>
               <span class="sr-only">
                 <span lang={l}>{LOCALE_LABELS[l]}</span>, {t.language.unavailable}
