@@ -68,3 +68,13 @@ test("parseTotpSecret rejects unset, empty, invalid and short secrets", () => {
   }
   expect(parseTotpSecret(encodeBase32(new Uint8Array(16)))).toEqual(new Uint8Array(16));
 });
+
+test("parseTotpSecret rejects a truncated secret instead of decoding a shorter one", () => {
+  // Dropping the last "Q" leaves "J" (01001) whose low 3 bits are non-zero padding.
+  expect(parseTotpSecret(encodeBase32(RFC_SECRET).slice(0, -1))).toBeNull();
+  expect(parseTotpSecret("A".repeat(27))).toBeNull(); // length 27 is not a Base32 length
+  for (const length of [16, 17, 18, 19, 21, 22, 23, 24, 25]) {
+    const bytes = crypto.getRandomValues(new Uint8Array(length));
+    expect(parseTotpSecret(encodeBase32(bytes))).toEqual(bytes);
+  }
+});

@@ -25,7 +25,7 @@ export function encodeBase32(bytes: Uint8Array): string {
   return out;
 }
 
-/** Decodes a Base32 secret, ignoring case, whitespace and `=`; null when unset, invalid or < 16 bytes. */
+/** Decodes a Base32 secret, ignoring case, whitespace and `=`; null when unset, invalid, non-canonical or < 16 bytes. */
 export function parseTotpSecret(value: string | undefined): Uint8Array | null {
   if (value === undefined) return null;
   const text = value.replace(/[\s=]/g, "").toUpperCase();
@@ -42,6 +42,8 @@ export function parseTotpSecret(value: string | undefined): Uint8Array | null {
       out.push((buffer >> bits) & 0xff);
     }
   }
+  // Canonical Base32 leaves under 5 zero bits; anything else is a truncated or mangled paste.
+  if (bits >= 5 || (buffer & ((1 << bits) - 1)) !== 0) return null;
   return out.length >= MIN_SECRET_BYTES ? Uint8Array.from(out) : null;
 }
 
