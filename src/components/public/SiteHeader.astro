@@ -42,7 +42,7 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
             <a
               href={item.href}
               aria-current={isCurrent(item.href) ? "page" : undefined}
-              class="inline-flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
+              class="inline-flex min-h-11 min-w-11 items-center justify-center font-medium underline-offset-8 sm:min-w-0 sm:justify-start hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
             >
               {item.label}
             </a>
