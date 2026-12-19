@@ -1,0 +1,34 @@
+# Stack rules
+
+## Astro and security
+
+- `security.checkOrigin` is on: scripted POSTs need `-H 'Sec-Fetch-Site: same-origin'` (environment.md). Don't add a
+  custom origin check.
+- CSP lives in `astro.config.mjs`. Inline-script hashes are computed there (`themeHash`); `insertScriptHash` from a
+  layout has no effect. The file is `@ts-check`: type a hash as ``/** @type {`sha256-${string}`} */``.
+- Env vars are declared in `env.schema` in `astro.config.mjs`; read them through `astro:env`. Adding one touches four
+  files (shipping.md, Docs upkeep).
+
+## Portability
+
+- `src/**` must run on Cloudflare Workers later (D1, R2). Biome bans `node:*` imports and `process` there
+  (`noNodejsModules`, `noProcessGlobal`); Node-only code goes in `src/lib/server/node/**`. Pass dependencies in
+  (`Storage`, `Db`) instead of reaching for Node APIs.
+
+## Database
+
+- Schema: `src/lib/server/db/schema.ts`. Generate with `pnpm db:generate --name <change>`; drizzle writes
+  `drizzle/<UTC YYYYMMDDHHmmss>_<change>.sql`. Never hand-edit `drizzle/` or rename its files.
+- `pnpm dev` doesn't migrate; `node scripts/migrate.mjs` does (environment.md).
+- drizzle's `exists()` doesn't parenthesise a `sql` fragment: write the raw ``sql`exists (select …)` `` instead.
+- SQLite `LIKE` folds case for ASCII only, so `É`/`é` and Vietnamese capitals don't match their lowercase. Escape
+  user input with `likePattern()` (`src/lib/server/content/public.ts`).
+- New table: add it to `test/db/schema.test.ts`.
+
+## i18n and design
+
+- Locales `en`, `fr`, `vi`. Dictionaries: `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; `fr` and `vi` are typed as
+  `Dictionary`, so a missing key fails `pnpm typecheck`. Add every new key in all three.
+- English is the required source for content; other locales are optional translations.
+- UI work starts from `PRODUCT.md` and `DESIGN.md`. Colour, font and contrast tokens in `DESIGN.md` and
+  `src/styles/global.css` move together (`test/design/*`).
