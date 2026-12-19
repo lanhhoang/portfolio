@@ -1,5 +1,5 @@
 import { defineAction } from "astro:actions";
-import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH } from "astro:env/server";
+import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "astro:env/server";
 import { z } from "astro/zod";
 import { attemptLogin, safeNext } from "../lib/server/auth/login";
 import { SESSION_COOKIE, sessionCookieOptions } from "../lib/server/auth/session";
@@ -10,6 +10,7 @@ import { type FormResult, parseForm } from "../lib/server/forms";
 const loginSchema = z.object({
   email: z.string().trim().min(1, "Enter your email."),
   password: z.string().min(1, "Enter your password."),
+  code: z.string().trim().min(1, "Enter the code from your authenticator app."),
 });
 
 export const login = defineAction({
@@ -30,6 +31,7 @@ export const login = defineAction({
         now: new Date(),
         adminEmail: ADMIN_EMAIL,
         adminPasswordHash: ADMIN_PASSWORD_HASH,
+        adminTotpSecret: ADMIN_TOTP_SECRET,
       },
       {
         ...parsed.data,

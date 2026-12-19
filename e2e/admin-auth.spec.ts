@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, login, resetAuthState, sql } from "./fixtures";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, currentCode, login, resetAuthState, sql } from "./fixtures";
+
+const FAILED = "Email, password or code is incorrect.";
 
 test.beforeEach(async () => {
   await resetAuthState();
@@ -91,14 +93,31 @@ test("wrong credentials show one generic error and keep the email", async ({ pag
   await page.goto("/admin/login");
   await page.getByLabel("Email").fill("someone@example.test");
   await page.getByLabel("Password").fill("not the password");
+  await page.getByLabel("Authentication code").fill("000000");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+  await expect(page.getByRole("alert")).toHaveText(FAILED);
   await expect(page.getByLabel("Email")).toHaveValue("someone@example.test");
+  // The code is never echoed back.
+  await expect(page.getByLabel("Authentication code")).toHaveValue("");
 
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill("not the password");
+  await page.getByLabel("Authentication code").fill("000000");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Email or password is incorrect.");
+  await expect(page.getByRole("alert")).toHaveText(FAILED);
+});
+
+test("the right password with a wrong code is refused", async ({ page }) => {
+  const right = await currentCode();
+  const wrong = right.slice(0, 5) + String((Number(right.at(-1)) + 5) % 10);
+  await page.goto("/admin/login");
+  await page.getByLabel("Email").fill(ADMIN_EMAIL);
+  await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Authentication code").fill(wrong);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toHaveText(FAILED);
+  await expect(page).toHaveURL(/\/admin\/login/);
+  expect(await sql("select count(*) as n from admin_sessions")).toMatchObject([{ n: 0 }]);
 });
 
 test("five failures block even the right password", async ({ page }) => {
@@ -106,11 +125,13 @@ test("five failures block even the right password", async ({ page }) => {
     await page.goto("/admin/login");
     await page.getByLabel("Email").fill(ADMIN_EMAIL);
     await page.getByLabel("Password").fill(`wrong ${i}`);
+    await page.getByLabel("Authentication code").fill("000000");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toContainText("incorrect");
+    await expect(page.getByRole("alert")).toHaveText(FAILED);
   }
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
+  await page.getByLabel("Authentication code").fill(await currentCode());
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toHaveText("Too many attempts. Try again in 15 minutes.");
   await expect(page).toHaveURL(/\/admin\/login/);
@@ -173,8 +194,10 @@ test("logout without a session still reaches the endpoint", async ({ request }) 
 test("signing in again while signed in replaces the old session", async ({ page }) => {
   await login(page);
   const [before] = await sql("select id from admin_sessions");
+  // The code from login() is spent; clear the replay state so the same window's code works again.
+  await sql("delete from admin_totp_state");
   const again = await page.request.post("/admin/login?_action=auth.login", {
-    form: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, next: "" },
+    form: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, code: await currentCode(), next: "" },
     headers: { "sec-fetch-site": "same-origin" },
     maxRedirects: 0,
   });

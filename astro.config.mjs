@@ -40,6 +40,7 @@ export default defineConfig({
       }),
       ADMIN_EMAIL: envField.string({ context: "server", access: "secret", optional: true }),
       ADMIN_PASSWORD_HASH: envField.string({ context: "server", access: "secret", optional: true }),
+      ADMIN_TOTP_SECRET: envField.string({ context: "server", access: "secret", optional: true }),
       RESEND_API_KEY: envField.string({ context: "server", access: "secret", optional: true }),
       MAIL_FROM: envField.string({ context: "server", access: "secret", optional: true }),
       CONTACT_TO: envField.string({ context: "server", access: "secret", optional: true }),

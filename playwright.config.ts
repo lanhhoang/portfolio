@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH } from "./e2e/fixtures";
+import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "./e2e/fixtures";
 
 const PORT = 4399;
 
@@ -27,6 +27,7 @@ export default defineConfig({
       ADMIN_EMAIL,
       CONTACT_TO: "owner@example.test",
       ADMIN_PASSWORD_HASH,
+      ADMIN_TOTP_SECRET,
     },
   },
 });
