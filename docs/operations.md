@@ -60,10 +60,10 @@ docker compose exec -T app node scripts/backup.mjs list
 Nightly at 03:15 from the host's cron (`crontab -e`, as a user in the `docker` group):
 
 ```cron
-15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs >> /var/log/portfolio-backup.log 2>&1
+15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs >> "$HOME/portfolio-backup.log" 2>&1
 ```
 
-(`-T` is required: cron has no terminal.) Check it the morning after: `tail -3 /var/log/portfolio-backup.log` ends with `backup: <stamp> written; removed …` and `list` shows the new stamp. A failed run prints `backup: <reason>` and exits 1; older snapshots stay.
+(`-T` is required: cron has no terminal.) Check it the morning after: `tail -3 ~/portfolio-backup.log` ends with `backup: <stamp> written; removed …` and `list` shows the new stamp. A failed run prints `backup: <reason>` and exits 1; older snapshots stay.
 
 Offsite copy (optional, recommended): copy `HOST_BACKUP_DIR` to another machine, e.g. `rsync -a /mnt/disk2/portfolio-backups/ nas:/backups/portfolio/`. Encrypted offsite backups are planned for the public-launch phase.
 

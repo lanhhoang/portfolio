@@ -131,7 +131,7 @@ Update: `git pull && docker compose up -d --build`. The full runbook (first inst
 Nightly, from the host's cron:
 
 ```cron
-15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs >> /var/log/portfolio-backup.log 2>&1
+15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs >> "$HOME/portfolio-backup.log" 2>&1
 ```
 
 Each run writes `/backups/<UTC stamp>/` (database via `VACUUM INTO`, `uploads/`) and keeps the 7 latest days. `/backups` is the volume `portfolio-backups`, or `HOST_BACKUP_DIR` (use a folder on a second disk). Restore, with the app stopped:
