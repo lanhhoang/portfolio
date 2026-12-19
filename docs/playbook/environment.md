@@ -1,0 +1,23 @@
+# Environment gotchas
+
+- Host is macOS 13.6 (Intel): Playwright ships no Chromium for it. Host `pnpm check`, `pnpm dev` and vitest are fine.
+  Browsers run in Docker via `pnpm e2e:docker`. Docker Desktop may be stopped: `open -a Docker`, wait for `docker info`.
+- The owner's live `portfolio` container holds port 4321 (`compose.yaml` pins the name and `PORT_BIND`). Run your own
+  servers on 4322 (`PORT=4322 HOST=127.0.0.1 DATA_DIR=tmp/<x> node dist/server/entry.mjs`). Never `docker compose up`,
+  `down` or `stop` it. The owner also runs `pnpm dev` themselves.
+- `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` first against a fresh `DATA_DIR`; `pnpm start` does both.
+- Scripted POSTs (curl, fetch) get 403 from Astro's `checkOrigin` unless they send
+  `-H 'Sec-Fetch-Site: same-origin'`. Browsers send it. Don't add a custom origin check (`docs/operations.md`).
+- BSD `sed`: `sed -i ''` for single-line edits only. Rewrite multi-line edits (e.g. `compose.yaml` env blocks) with
+  the edit tool or `python3 -I - <<'EOF'`, then re-read the file.
+- `npx --yes prettier@3` exits 127 on this host (npm 11). Use `pnpm dlx prettier@3 --check <file>`.
+- `astro check` also scans the gitignored `tmp/`. Name scratch files there `.txt`, or delete `.ts`/`.astro` scratch
+  before the gate.
+- TypeScript stays on `~6.0` (TS 7 breaks `@astrojs/check` and `@astrojs/svelte`). Don't bump it.
+- npm release dates: read `npm view <pkg> time --json` per version. `time.modified` is the registry's last write,
+  not a release date.
+- pnpm 12 `minimumReleaseAge` can block just-released versions; check `pnpm-workspace.yaml` after every install and
+  commit only what you meant.
+- The image runs as uid 65532 (`APP_UID`/`APP_GID`) with prod deps only. Bind-mounted host folders must be writable
+  by that uid.
+- Dates: use the system date (`date +%Y.%m.%d`, `date +%Y%m%d`) for PR titles and branch names, not commit dates.
