@@ -17,7 +17,7 @@ test("claimTotpStep accepts a newer step once and refuses the same or an older o
   expect(await db.select().from(adminTotpState)).toEqual([{ id: 1, lastStep: 101 }]);
 });
 
-test("two concurrent claims of one step: exactly one wins", async () => {
+test("two claims of one step: exactly one wins", async () => {
   const results = await Promise.all([claimTotpStep(db, 200), claimTotpStep(db, 200)]);
   expect(results.filter(Boolean)).toHaveLength(1);
 });
