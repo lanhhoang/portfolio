@@ -43,7 +43,7 @@ A later re-arm of `/en` with no file changes stayed at `GATE: FAIL 24 (round 1 o
 
 The 24 open FAILs are the taste-kit checks this checks-only use does not adopt, none a defect in this site: `container` and six `container-edges` (the kit's `.wrap`), `hero-screen`, `hero-fill`, `section-height`, `one-section`, `one-heading`, `section-gaps` (one-screen sections), `no-visual` and `text-only` (a feature section needs a picture), `cta` (a button in the hero and in the closing section), `moment-none`, `row-lines`, `split-pair`. The Phase 5 design is a quiet one-column wall by decision (DESIGN.md), so none was changed. The real findings the gate raised (tap size at 320 px, a focus-ring override) were fixed.
 
-## Waivers (`.taste-skill/waivers.json`, 5 of 5 used, 1 spare removed: 5 total)
+## Waivers (`.taste-skill/waivers.json`, 5 of the 5 allowed)
 
 1. `focus-ring` `:root[data-theme] main:focus`: main is the skip-link target (tabindex -1), reached programmatically; interactive elements keep the 3px `:focus-visible` ring (Phase 5).
 2. `copy-headline` `h1#intro`: the h1 is the owner's name as authored (PRODUCT.md brand commitment); the category line is directly under it.
