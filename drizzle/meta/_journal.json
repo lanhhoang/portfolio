@@ -15,6 +15,13 @@
       "when": 1797622123585,
       "tag": "20261218192843_chilly_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797688808047,
+      "tag": "20261219140008_admin_totp_state",
+      "breakpoints": true
     }
   ]
 }
