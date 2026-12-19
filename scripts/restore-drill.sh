@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Restore drill on throwaway volumes: boot the image, add a record and an upload,
-# take a backup, change both, stop the app, restore the backup with a one-off
-# container, start the app again and check the data is back as it was at the
-# backup and the later changes are kept aside. Real volumes are never touched.
+# take a backup, change both, stop the app, restore the backup with the
+# documented `docker compose run --rm --no-deps app` line, start the app again
+# and check the data is back as it was at the backup and the later changes are
+# kept aside. It runs as its own compose project with an empty env file, no
+# published port and its own volumes, so real volumes and .env are never touched.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -12,11 +14,35 @@ keep_image="${1:+yes}"
 name="portfolio-drill-$$"
 data_volume="portfolio-drill-data-$$"
 backup_volume="portfolio-drill-backups-$$"
+work="$(mktemp -d)"
+: >"$work/empty.env"
+# Same service as compose.yaml; only the names, port and volumes differ.
+cat >"$work/drill.yaml" <<YAML
+services:
+  app:
+    image: $image
+    container_name: $name
+    ports: !reset []
+    volumes: !override
+      - drill-data:/data
+      - drill-backups:/backups
+volumes:
+  drill-data:
+    name: $data_volume
+  drill-backups:
+    name: $backup_volume
+YAML
+compose() {
+  docker compose -p "$name" --env-file "$work/empty.env" -f compose.yaml -f "$work/drill.yaml" "$@"
+}
 
 cleanup() {
+  # No `down -v`: the base file declares the real volumes; remove only the drill's.
+  compose down --remove-orphans >/dev/null 2>&1 || true
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker volume rm -f "$data_volume" "$backup_volume" >/dev/null 2>&1 || true
   [ -n "$keep_image" ] || docker image rm -f "$image" >/dev/null 2>&1 || true
+  rm -rf "$work"
 }
 trap cleanup EXIT
 
@@ -47,7 +73,7 @@ console.log(Number((await c.execute("select count(*) as n from tags")).rows[0].n
 }
 
 docker build -t "$image" .
-docker run -d --name "$name" -v "$data_volume":/data -v "$backup_volume":/backups "$image" >/dev/null
+compose up -d --no-build app >/dev/null 2>&1 || fail "compose up failed"
 wait_healthy
 
 # 1. State worth keeping, then a backup of it.
@@ -61,11 +87,15 @@ snapshot="$(docker exec "$name" node scripts/backup.mjs list | head -1 | cut -d'
 [ "$(tags add)" = 2 ] || fail "could not add the second tag"
 docker exec "$name" sh -c 'echo after > /data/uploads/drill-after.txt'
 
-# 3. Stop the app, restore with a one-off container on the same volumes, start again.
-docker stop "$name" >/dev/null
-docker run --rm -v "$data_volume":/data -v "$backup_volume":/backups "$image" \
-  node scripts/backup.mjs restore "$snapshot" || fail "restore failed"
-docker start "$name" >/dev/null
+# 3. Restore refuses while the app runs; stop it, restore with the documented
+#    one-off line, start again.
+refusal="$(compose run --rm --no-deps app node scripts/backup.mjs restore "$snapshot" 2>&1)" \
+  && fail "restore ran while the app was up"
+grep -q 'stop the app first' <<<"$refusal" || fail "restore failed for another reason: $refusal"
+compose stop app >/dev/null 2>&1
+compose run --rm --no-deps app node scripts/backup.mjs restore "$snapshot" >/dev/null \
+  || fail "restore failed"
+compose up -d --no-build app >/dev/null 2>&1 || fail "compose up after restore failed"
 wait_healthy
 
 # 4. The backup's state is back; the later change is kept aside, not lost.
@@ -75,4 +105,4 @@ docker exec "$name" test ! -e /data/uploads/drill-after.txt || fail "the later u
 aside="$(docker exec "$name" sh -c 'ls -d /data/pre-restore-* | head -1')"
 docker exec "$name" test -f "$aside/uploads/drill-after.txt" || fail "the later upload was not kept aside"
 
-echo "restore-drill: OK ($image, snapshot $snapshot restored, 2 tags -> 1, later data kept in ${aside##*/})"
+echo "restore-drill: OK ($image, snapshot $snapshot restored, 2 tags -> 1, later data kept in ${aside##*/}, refused while running)"
