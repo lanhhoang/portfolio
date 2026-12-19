@@ -56,6 +56,9 @@
     line-height: 1.1;
     text-wrap: balance;
   }
+  :root[data-theme] p {
+    text-wrap: pretty;
+  }
   /* Vietnamese stacks two diacritics on capitals; tight leading clips them. */
   :root[data-theme]:lang(vi) :is(h1, h2, h3) {
     line-height: 1.25;
