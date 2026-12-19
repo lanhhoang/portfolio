@@ -1,6 +1,8 @@
 # Portfolio v5 on the home Linux box (LAN only).
 #
-# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY, MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY)
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, HOST_BACKUP_DIR on a second
+#          disk, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY,
+#          MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; docs/operations.md)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -8,10 +10,11 @@
 # Data:    /data holds portfolio.db and uploads/. By default it is the named
 #          volume portfolio-data; set HOST_DATA_DIR in .env to bind a host
 #          folder instead.
-# Backup:  stop the app, copy /data out, start it again, e.g.
-#            docker compose stop
-#            docker run --rm -v portfolio-data:/data -v "$PWD:/out" alpine cp -a /data /out/portfolio-data-backup
-#            docker compose start
+# Backup:  /backups (volume portfolio-backups, or HOST_BACKUP_DIR). Nightly from
+#          the host's cron:
+#            15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs
+#          Restore (app stopped): docker compose run --rm --no-deps app node scripts/backup.mjs restore <name>
+#          Full runbook: docs/operations.md
 #
 # One process per portfolio.db: never run `pnpm start` on the host, or a
 # second container, against the same data folder while this one is up.
