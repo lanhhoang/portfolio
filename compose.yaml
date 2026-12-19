@@ -31,6 +31,7 @@ services:
       # Path inside the container; the host folder is the volume below.
       DATA_DIR: /data
       SITE_URL: ${SITE_URL:-http://localhost:4321}
+      BACKUP_KEEP: "${BACKUP_KEEP:-7}"
       # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
@@ -47,6 +48,9 @@ services:
       - "${PORT_BIND:-4321}:4321"
     volumes:
       - ${HOST_DATA_DIR:-portfolio-data}:/data
+      # Backups live outside /data so they survive a lost data volume. Point
+      # HOST_BACKUP_DIR at a folder on a second disk (docs/operations.md).
+      - ${HOST_BACKUP_DIR:-portfolio-backups}:/backups
     healthcheck:
       # The image has no curl; node is already there.
       test:
@@ -66,3 +70,5 @@ volumes:
   # Fixed name, so the commands above address this exact volume.
   portfolio-data:
     name: portfolio-data
+  portfolio-backups:
+    name: portfolio-backups
