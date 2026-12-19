@@ -2,7 +2,7 @@
 
 Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
 
-Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`.
+Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`. Operations runbook: [`docs/operations.md`](docs/operations.md). Polish and audit results: [`docs/polish-audit.md`](docs/polish-audit.md).
 
 ## What works today
 
@@ -119,13 +119,30 @@ Code under `src/` uses only Web-standard APIs so it can move to Cloudflare Worke
 
 ## Deploy on the home box (LAN)
 
-```sh
-cp .env.example .env    # set SITE_URL, PORT_BIND; APP_UID/APP_GID only with HOST_DATA_DIR
+```bash
+cp .env.example .env    # SITE_URL, PORT_BIND, ADMIN_*, HOST_BACKUP_DIR, …
 docker compose up -d --build
-docker compose ps       # STATUS shows healthy
 ```
 
-Update: `git pull && docker compose up -d --build`. The container runs as uid/gid 65532 (override with `APP_UID`/`APP_GID`) and keeps its data in the `portfolio-data` volume, or in `HOST_DATA_DIR` when set. See the header of `compose.yaml` for backup and data notes.
+Update: `git pull && docker compose up -d --build`. The full runbook (first install, health, logs, rotating the admin password, checking contact email, troubleshooting, release checklist) is [`docs/operations.md`](docs/operations.md).
+
+## Backups
+
+Nightly, from the host's cron:
+
+```cron
+15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs >> /var/log/portfolio-backup.log 2>&1
+```
+
+Each run writes `/backups/<UTC stamp>/` (database via `VACUUM INTO`, `uploads/`) and keeps the 7 latest days. `/backups` is the volume `portfolio-backups`, or `HOST_BACKUP_DIR` (use a folder on a second disk). Restore, with the app stopped:
+
+```bash
+docker compose stop app
+docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>
+docker compose up -d
+```
+
+`bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes.
 
 ## CI
 
