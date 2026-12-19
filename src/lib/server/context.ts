@@ -7,25 +7,25 @@ import {
   TURNSTILE_SECRET_KEY,
   TURNSTILE_SITE_KEY,
 } from "astro:env/server";
+import { openDb, openStorage } from "#platform";
 import type { Db } from "./db/client";
-import { createDb } from "./node/db";
 import { consoleMailer, type Mailer, resendMailer } from "./mailer";
-import { fsStorage } from "./node/fs-storage";
 import type { Storage } from "./storage";
 
 // Composition root: the only module that reads astro:env and picks adapter implementations.
-// The Workers phase swaps these bodies for D1/R2 bindings; callers do not change.
+// Database and storage come from `#platform`, picked at build time (`package.json` `imports`;
+// the Cloudflare build aliases it).
 
 let db: Db | undefined;
 let storage: Storage | undefined;
 
 export function getDb(): Db {
-  db ??= createDb(`file:${DATA_DIR}/portfolio.db`);
+  db ??= openDb({ dataDir: DATA_DIR });
   return db;
 }
 
 export function getStorage(): Storage {
-  storage ??= fsStorage(`${DATA_DIR}/uploads`);
+  storage ??= openStorage({ dataDir: DATA_DIR });
   return storage;
 }
 

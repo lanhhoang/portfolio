@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { fsStorage } from "../../src/lib/server/node/fs-storage";
-import { memoryStorage, type Storage } from "../../src/lib/server/storage";
+import { contentTypeOf, memoryStorage, type Storage } from "../../src/lib/server/storage";
 
 const bytes = Uint8Array.of(1, 2, 3);
 
@@ -36,4 +36,14 @@ describe("storage", () => {
     expect(await readdir(dir)).toEqual(["uploads"]);
     expect(await readdir(join(dir, "uploads"))).toEqual(["escape.png"]);
   });
+});
+
+test("contentTypeOf maps known extensions case-insensitively, else octet-stream", () => {
+  expect(contentTypeOf("a.JPG")).toBe("image/jpeg");
+  expect(contentTypeOf("a.png")).toBe("image/png");
+  expect(contentTypeOf("a.webp")).toBe("image/webp");
+  expect(contentTypeOf("a.avif")).toBe("image/avif");
+  expect(contentTypeOf("x.pdf")).toBe("application/pdf");
+  expect(contentTypeOf("x.bin")).toBe("application/octet-stream");
+  expect(contentTypeOf("noext")).toBe("application/octet-stream");
 });
