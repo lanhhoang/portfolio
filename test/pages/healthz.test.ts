@@ -1,6 +1,7 @@
 import type { APIContext } from "astro";
 import { expect, test, vi } from "vitest";
-import { createDb, type Db } from "../../src/lib/server/db/client";
+import type { Db } from "../../src/lib/server/db/client";
+import { createDb } from "../../src/lib/server/node/db";
 import { createTestDb } from "../helpers/db";
 
 const getDb = vi.hoisted(() => vi.fn<() => Db>());

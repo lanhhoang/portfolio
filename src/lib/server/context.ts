@@ -7,7 +7,8 @@ import {
   TURNSTILE_SECRET_KEY,
   TURNSTILE_SITE_KEY,
 } from "astro:env/server";
-import { createDb, type Db } from "./db/client";
+import type { Db } from "./db/client";
+import { createDb } from "./node/db";
 import { consoleMailer, type Mailer, resendMailer } from "./mailer";
 import { fsStorage } from "./node/fs-storage";
 import type { Storage } from "./storage";

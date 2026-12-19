@@ -1,18 +1,14 @@
-import { createClient } from "@libsql/client";
-import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
+import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import * as schema from "./schema";
 
-export type Db = LibSQLDatabase<typeof schema>;
-
-/** Busy timeout: wait for a lock another process holds (a backup's VACUUM INTO) instead of failing. */
-const LOCK_WAIT_MS = 5_000;
-
-export function createDb(url: string): Db {
-  return drizzle(createClient({ url, timeout: LOCK_WAIT_MS }), {
-    casing: "snake_case",
-    schema,
-  });
-}
+/** Driver-neutral database: fits libsql (Node) and D1 (Workers). `run()` results are `unknown`. */
+export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema> & {
+  /** Same signature on libsql and D1. */
+  batch<U extends BatchItem<"sqlite">, T extends Readonly<[U, ...U[]]>>(
+    batch: T,
+  ): Promise<BatchResponse<T>>;
+};
 
 /** True when the database answers a query against the migrated schema. */
 export async function databaseReady(db: Db): Promise<boolean> {

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
-import { createDb, databaseReady } from "../../src/lib/server/db/client";
+import { databaseReady } from "../../src/lib/server/db/client";
+import { createDb } from "../../src/lib/server/node/db";
 import { createTestDb } from "../helpers/db";
 
 const run = promisify(execFile);
