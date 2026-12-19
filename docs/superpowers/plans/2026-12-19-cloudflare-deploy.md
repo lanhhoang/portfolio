@@ -141,10 +141,14 @@ Readonly<[U, ...U[]]>>(batch: T): Promise<BatchResponse<T>>`.
 ### Db (`src/lib/server/db/client.ts`, phase 1)
 
 ```ts
-import type { LibSQLDatabase } from "drizzle-orm/libsql"; // type-only: erased, adds no runtime import
+// No driver module at all, not even as a type (pinned by test/db/client.test.ts).
+import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
-export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema> &
-  Pick<LibSQLDatabase<typeof schema>, "batch">;
+export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema> & {
+  batch<U extends BatchItem<"sqlite">, T extends Readonly<[U, ...U[]]>>(
+    batch: T,
+  ): Promise<BatchResponse<T>>;
+}; // fact 1: the signature libsql and D1 both declare
 export async function databaseReady(db: Db): Promise<boolean>; // body unchanged
 ```
 

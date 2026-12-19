@@ -9,6 +9,20 @@ export interface Storage {
   delete(key: string): Promise<void>;
 }
 
+const CONTENT_TYPES: Record<string, string> = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  avif: "image/avif",
+  pdf: "application/pdf",
+};
+
+/** Content type from the key's extension (case-insensitive), else application/octet-stream. */
+export function contentTypeOf(key: string): string {
+  const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
+  return CONTENT_TYPES[ext] ?? "application/octet-stream";
+}
+
 /** In-memory storage for tests. Copies bytes in and out so callers cannot mutate stored files. */
 export function memoryStorage(): Storage {
   const files = new Map<string, StoredFile>();

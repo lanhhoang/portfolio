@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import type { Locale } from "../../src/lib/i18n/locales";
-import { createDb, type Db } from "../../src/lib/server/db/client";
+import type { Db } from "../../src/lib/server/db/client";
+import { createDb } from "../../src/lib/server/node/db";
 import {
   experiences,
   experienceTranslations,

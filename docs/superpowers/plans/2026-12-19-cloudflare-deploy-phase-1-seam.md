@@ -3,6 +3,20 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Revision notes (2026-12-19, pre-implementation dry run on `master` dab3e0b, scratch worktree):** Tasks 1.1–1.2
+> ran as written; `pnpm check` EXIT=0 after each task, `pnpm build` clean, no `#platform` left in `dist/server`.
+> Vitest 313 → 315 → 317. `DrizzleD1Database` type import needs no `@cloudflare/workers-types`. No caller outside
+> fact 5 (`scripts/`, `e2e/`, Dockerfile, `astro.config.mjs` checked). Fixes: Task 1.1 keeps the `createDb` test
+> import on the old path until Step 3 (else Step 2 also fails with TS2307); snippets merge into existing files; run
+> `pnpm format` before each gate (snippets are not Biome-formatted); `storage.test.ts` import note moved to its
+> bullet; branch is the existing `20261219-portfolio-v5-cloudflare-deploy-phase-1-seam`.
+
+> **Implementation notes (after final review):** the source guard in `test/db/client.test.ts` became
+> `runtimeDriverImports()`, which flags any statement naming `@libsql/*` or `drizzle-orm/(libsql|d1)` that is not
+> `import type`/`export type` (bare, dynamic, subpath and single-quoted imports included), with its own cases, and reads
+> `client.ts` via `import.meta.url`. `Db` no longer borrows `batch` from `LibSQLDatabase`: `client.ts` names no driver
+> module at all. Parent "Shared contracts → Db" updated to match. Vitest 328.
+
 **Goal:** Put the database driver and file storage behind one build-time platform module, with a `Db` type both libsql
 and D1 satisfy, without changing what the Node site does.
 
@@ -24,7 +38,8 @@ Biome 2.6.
 **Parent plan:** `docs/superpowers/plans/2026-12-19-cloudflare-deploy.md`, Tasks 1.1–1.3 and the Db, Platform,
 Module resolution and Storage contracts. The parent wins on conflict.
 
-**Branch:** `YYYYMMDD-cf-seam` (`date +%Y%m%d` at creation), from `master`. One phase, one PR.
+**Branch:** `20261219-portfolio-v5-cloudflare-deploy-phase-1-seam` (already created from `master` dab3e0b). One phase,
+one PR.
 
 ## Global Constraints
 
@@ -86,13 +101,14 @@ Parent Task 1.1.
 
 - Produces:
   - `src/lib/server/db/client.ts`:
-    `export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema> & Pick<LibSQLDatabase<typeof schema>, "batch">;`
-    and `databaseReady(db: Db): Promise<boolean>` (body unchanged).
+    `export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema> & { batch(…) }` (fact 1's signature, from
+    `drizzle-orm/batch` types; as shipped after the final review, see Implementation notes) and `databaseReady(db: Db): Promise<boolean>` (body unchanged).
   - `src/lib/server/node/db.ts`: `export function createDb(url: string): LibSQLDatabase<typeof schema>` (body and
     `LOCK_WAIT_MS` doc comment moved unchanged).
 
-- [ ] **Step 1: Write the failing tests** in `test/db/client.test.ts` (keep the existing busy-wait test; switch its
-      `createDb` import to `../../src/lib/server/node/db`)
+- [ ] **Step 1: Write the failing tests** in `test/db/client.test.ts`. Merge into the existing file: keep the
+      busy-wait test and its imports (`createDb` stays on `../../src/lib/server/db/client` until Step 3), add only
+      the new imports and tests below.
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -129,7 +145,8 @@ test("db/client.ts loads no database driver at runtime", async () => {
       file, `test/helpers/db.ts` included: `../../src/lib/server/node/db`). Only `createDb` moves: split imports
       such as `import { createDb, type Db } from ".../db/client"` into two lines.
 
-- [ ] **Step 4: Run** `pnpm check > tmp/check.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`.
+- [ ] **Step 4: Run** `pnpm format`, then `pnpm check > tmp/check.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`
+      (dry run: 315 tests).
 
 - [ ] **Step 5: Commit** `git commit -m "refactor(db): shared Db type for libsql and D1"`
 
@@ -181,7 +198,7 @@ Parent Task 1.2.
 
 - [ ] **Step 1: Write the failing tests**
 
-`test/server/storage.test.ts` gains:
+`test/server/storage.test.ts` gains (add `contentTypeOf` to the existing `../../src/lib/server/storage` import):
 
 ```ts
 test("contentTypeOf maps known extensions case-insensitively, else octet-stream", () => {
@@ -195,9 +212,7 @@ test("contentTypeOf maps known extensions case-insensitively, else octet-stream"
 });
 ```
 
-`test/server/platform.test.ts`:
-
-Add `contentTypeOf` to the existing `../../src/lib/server/storage` import.
+`test/server/platform.test.ts` (new file):
 
 ```ts
 import { mkdtemp, readdir, stat } from "node:fs/promises";
@@ -232,7 +247,8 @@ test("#platform is the Node platform: libsql file and uploads folder under dataD
 - [ ] **Step 3: Implement** the files and changes listed in Interfaces. `fs-storage.ts` imports `contentTypeOf` from
       `../storage` and drops its local copy.
 
-- [ ] **Step 4: Run** `pnpm check > tmp/check.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`. Then
+- [ ] **Step 4: Run** `pnpm format`, then `pnpm check > tmp/check.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`
+      (dry run: 317 tests). Then
       `grep -n "node/" src/lib/server/context.ts` prints nothing.
 
 - [ ] **Step 5: Run the Node target end to end.** `pnpm e2e:docker` (start Docker Desktop first if `docker info`
