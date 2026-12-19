@@ -12,6 +12,7 @@ describe("schema", () => {
     );
     expect(rows.map((r) => r.name)).toEqual([
       "admin_sessions",
+      "admin_totp_state",
       "contact_messages",
       "experience_translations",
       "experiences",

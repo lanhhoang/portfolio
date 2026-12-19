@@ -315,3 +315,9 @@ export const loginAttempts = sqliteTable(
   },
   (t) => [index("login_attempts_ip").on(t.ipHash, t.createdAt)],
 );
+
+/** Singleton row (id 1): the last accepted TOTP step, so each code works once. */
+export const adminTotpState = sqliteTable("admin_totp_state", {
+  id: integer().primaryKey(),
+  lastStep: integer().notNull(),
+});

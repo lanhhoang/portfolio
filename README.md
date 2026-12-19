@@ -12,7 +12,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/healthz` answers `200 ok` once the migrated database answers a query, `503` otherwise.
 - Every page has one URL: a trailing slash (`/en/`) answers `301` to the bare path (`trailingSlash: "never"`).
 - Every HTML page carries a `Content-Security-Policy` header with hashes for Astro's own scripts and styles; cross-origin form posts are rejected with 403.
-- `/admin/login` signs the owner in (one account: `ADMIN_EMAIL` plus a password checked against `ADMIN_PASSWORD_HASH`). A 14-day session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) slides forward with use; Sign out deletes it. `/admin` is the dashboard of the English admin shell (see the admin bullets below).
+- `/admin/login` signs the owner in (one account: `ADMIN_EMAIL`, a password checked against `ADMIN_PASSWORD_HASH`, and a 6-digit code from an authenticator app checked against `ADMIN_TOTP_SECRET`; each code works once). A 14-day session cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) slides forward with use; Sign out deletes it. `/admin` is the dashboard of the English admin shell (see the admin bullets below).
 - Anonymous requests to `/admin/**` redirect to `/admin/login`; anonymous admin actions are refused with 401 on any URL. Five failed logins from one address block it for 15 minutes.
 - Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy`; `/admin` responses are `Cache-Control: no-store`.
 - The admin (`/admin`, English, behind the sign-in) manages all content: profile (email, links, portrait, text per language), experience and skills (ordered), résumé (title, description, PDF per language), tags (names per language), projects (details, tags, cover, gallery, featured position) and posts. Each project and post has per-language tabs showing Missing / Draft / Scheduled / Published.
@@ -73,6 +73,7 @@ Server-only environment variables, declared in `astro.config.mjs`:
 | `SITE_URL`            | `http://localhost:4321` | Absolute public URL of the site                                               |
 | `ADMIN_EMAIL`         | unset                   | Owner login email. Login is refused while unset or empty                      |
 | `ADMIN_PASSWORD_HASH` | unset                   | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset |
+| `ADMIN_TOTP_SECRET`   | unset                   | Output of `pnpm admin:totp` (Base32). Login is refused while unset or malformed |
 | `CONTACT_TO`          | unset                   | Where contact notifications go; see [Contact form](#contact-form)             |
 | `RESEND_API_KEY`      | unset                   | Resend API key for notification email; see [Contact form](#contact-form)      |
 | `MAIL_FROM`           | unset                   | Verified sender for notification email; see [Contact form](#contact-form)     |
@@ -96,9 +97,11 @@ pnpm --silent admin:hash          # type the password twice; copy the printed li
 # in .env (or the shell for `pnpm start`):
 ADMIN_EMAIL=you@example.com
 ADMIN_PASSWORD_HASH=pbkdf2_sha256:100000:…
+pnpm --silent admin:totp          # scan the QR code with an authenticator app; copy line 1
+ADMIN_TOTP_SECRET=<Base32 secret>
 ```
 
-Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alone. To rotate the password, make a new hash, update `.env`, and `docker compose up -d`; existing sessions stay valid until they expire or you sign out (delete rows from `admin_sessions` to end them all).
+Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alone. `pnpm admin:totp` prints the secret on line 1, then an `otpauth://` URI and a terminal QR code; it reads `ADMIN_EMAIL` for the account label, so set that first. Sign in with the email, the password and the 6-digit "Authentication code" (spaces are ignored). Codes are accepted one step either side of the current one (about ±30 s) and a code that already signed you in is refused, so if you just signed in elsewhere, wait for the next one. A failed code counts toward the five-failures block, and the error never says which of the three was wrong. While `ADMIN_TOTP_SECRET` is unset or malformed every login is refused and the server logs ``ADMIN_TOTP_SECRET is unset or malformed; generate one with `pnpm admin:totp`.`` To rotate the password, make a new hash, update `.env`, and `docker compose up -d`; existing sessions stay valid until they expire or you sign out (delete rows from `admin_sessions` to end them all).
 
 ## Contact form
 
