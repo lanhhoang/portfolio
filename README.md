@@ -58,6 +58,7 @@ pnpm dev                   # http://localhost:4321
 | `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                       |
 | `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                      |
 | `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                |
+| `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                   |
 | `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                |
 
 On the macOS host, always use `pnpm e2e:docker`; Playwright has no Chromium build for it.
