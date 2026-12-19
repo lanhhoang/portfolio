@@ -14,6 +14,10 @@
 - `src/**` must run on Cloudflare Workers later (D1, R2). Biome bans `node:*` imports and `process` there
   (`noNodejsModules`, `noProcessGlobal`); Node-only code goes in `src/lib/server/node/**`. Pass dependencies in
   (`Storage`, `Db`) instead of reaching for Node APIs.
+- Platform seam: `context.ts` gets `openDb` / `openStorage` from `#platform` (`package.json` `imports`, Node file by
+  default). Platform code lives only in `src/lib/server/node/**` and (from the Cloudflare phase)
+  `src/lib/server/cloudflare/**`; nothing else imports them. `Db` in `db/client.ts` is driver-neutral: it names no
+  driver module (`test/db/client.test.ts`), and shared code uses no `ResultSet`/`$client`.
 
 ## Database
 

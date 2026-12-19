@@ -119,7 +119,7 @@ Inbox: `/admin/messages` filters by inbox, unread, read, archived and failed del
 
 ## Portability rule
 
-Code under `src/` uses only Web-standard APIs so it can move to Cloudflare Workers later. Biome rejects `node:*` imports and the `process` global in `src/**`, except in `src/lib/server/node/**`.
+Code under `src/` uses only Web-standard APIs so it can move to Cloudflare Workers later. Biome rejects `node:*` imports and the `process` global in `src/**`, except in `src/lib/server/node/**`. The database and file storage come from the `#platform` import, which `package.json` maps to `src/lib/server/node/platform.ts` (libsql file and uploads folder).
 
 ## Deploy on the home box (LAN)
 
