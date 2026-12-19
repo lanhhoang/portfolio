@@ -13,7 +13,8 @@ Tools: Vitest 5, `astro check` (typecheck), Biome 2 (format + lint), Playwright.
 - Prove a failure pre-exists in a scratch worktree: `git worktree add --detach /tmp/<name> master`, run it there,
   `git worktree remove --force /tmp/<name>`. Never `git checkout <sha> -- .` over the working tree.
 - UI changes: screenshot at iPhone 13 width and desktop, light and dark, in `en`, `fr` and `vi`, and read the PNGs
-  yourself. Check against `DESIGN.md`.
+  yourself. Check against `DESIGN.md`. Browsers run on this host only in the Playwright container (`pnpm e2e:docker`);
+  take screenshots there.
 
 ## Where tests live
 

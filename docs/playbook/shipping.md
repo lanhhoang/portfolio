@@ -23,13 +23,13 @@
 ## Dependency audit
 
 - A high advisory fails CI's `pnpm audit --prod --audit-level high`. Fix with an upgrade or an `overrides:` entry in
-  `pnpm-workspace.yaml`; never put `overrides` in `package.json` (pnpm 11+ ignores it). Name any ignore in Merge Danger.
+  `pnpm-workspace.yaml`; never use the `pnpm` field of `package.json` (`pnpm.overrides`); pnpm 11+ ignores it. Name any ignore in Merge Danger.
 
 ## Docs upkeep
 
 - In the phase that changes behaviour, update `README.md` ("What works today", the Configuration table),
   `.env.example`, `compose.yaml` and `docs/operations.md`. Document only what works.
-- Every new env var: the `env.schema` in `astro.config.mjs`, `.env.example`, the README table, and a `${X:-}` entry in
+- Every new env var the app reads (`src/**`): the `env.schema` in `astro.config.mjs`, `.env.example`, the README table, and a `${X:-}` entry in
   `compose.yaml` (compose passes only what it names).
 - Keep `PRODUCT.md` and `DESIGN.md` current; the design tests hold `DESIGN.md` to `src/styles/global.css`.
 - Delete shipped specs and plans (see workflow.md). Durable lessons go in `docs/playbook/` (see incidents.md).

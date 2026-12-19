@@ -6,8 +6,8 @@
   custom origin check.
 - CSP lives in `astro.config.mjs`. Inline-script hashes are computed there (`themeHash`); `insertScriptHash` from a
   layout has no effect. The file is `@ts-check`: type a hash as ``/** @type {`sha256-${string}`} */``.
-- Env vars are declared in `env.schema` in `astro.config.mjs`; read them through `astro:env`. Adding one touches four
-  files (shipping.md, Docs upkeep).
+- Env vars are declared in `env.schema` in `astro.config.mjs`; read them through `astro:env/server`. Script-only vars (`PORT`,
+  `HOST`, backup settings) stay out of it. Adding one: see shipping.md, Docs upkeep.
 
 ## Portability
 
