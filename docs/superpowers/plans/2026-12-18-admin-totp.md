@@ -70,7 +70,7 @@ test("parseTotpSecret rejects unset, empty, invalid and short secrets", ...)
 
 - [ ] **Step 3: Implement `src/lib/server/auth/totp.ts`**
 
-`totpCode`: HMAC-SHA1 via `crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"])` over the step as an 8-byte big-endian counter (use `DataView.setBigUint64`), then RFC 4226 dynamic truncation (`offset = mac[19] & 0x0f`, 31-bit int, `% 10 ** digits`, `padStart`). `matchTotpStep` compares with `timingSafeEqual` from `../crypto` on the encoded strings and checks all three steps (no early exit).
+`totpCode`: HMAC-SHA1 via `crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"])` over the step as an 8-byte big-endian counter (use `DataView.setBigUint64`), then RFC 4226 dynamic truncation (`offset = mac[19] & 0x0f`, 31-bit int, `% 10 ** digits`, `padStart`). `matchTotpStep` compares with `timingSafeEqual` from `../crypto.ts` (with the `.ts` extension, because `scripts/admin-totp.ts` runs this module directly under Node) on the encoded strings and checks all three steps (no early exit).
 
 - [ ] **Step 4: Run** `pnpm vitest run test/auth/totp.test.ts` — Expected: PASS.
 
@@ -197,6 +197,8 @@ test("otpauthUri has the issuer, account and parameters", () => {
 test("the script prints a secret that parses as 20 bytes and a matching URI", ...)
   // spawn `node scripts/admin-totp.ts` with ADMIN_EMAIL set; stdout's first line is the secret
   // (parseTotpSecret → 20 bytes); output contains otpauthUri(secret, ADMIN_EMAIL)
+test("without ADMIN_EMAIL the account is admin", ...)
+  // spawn with ADMIN_EMAIL removed from env; output contains otpauthUri(secret, "admin")
 ```
 
 - [ ] **Step 2: Run** `pnpm vitest run test/scripts/admin-totp.test.ts` — Expected: FAIL.
