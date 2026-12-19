@@ -10,12 +10,12 @@ Everything below runs in the repository folder on the box, e.g. `cd /srv/portfol
 2. `cp .env.example .env` and set at least:
    - `SITE_URL` – the address you type in the browser, e.g. `http://192.168.1.20:4321` (used for canonical links, the sitemap and email links).
    - `PORT_BIND` – the box's LAN address and port, e.g. `192.168.1.20:4321`, so the port is not published on other interfaces. `4321` alone publishes on every interface.
-   - `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` (next step).
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `ADMIN_TOTP_SECRET` (next step).
    - `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO` for contact email (see "Contact email"). Without `CONTACT_TO` messages are saved and show as failed in the inbox; with `CONTACT_TO` but without the Resend pair they are only logged (`mail to …`) and nothing is sent.
    - Optional: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (both, or the contact form shows no check).
    - On Linux, `APP_UID` and `APP_GID` (`id -u`, `id -g`) only when `HOST_DATA_DIR` or `HOST_BACKUP_DIR` are folders you own.
    - `HOST_BACKUP_DIR` – a folder on a **second disk**, e.g. `/mnt/disk2/portfolio-backups`. Create it and give the container's user write access: `sudo mkdir -p /mnt/disk2/portfolio-backups && sudo chown 65532:65532 /mnt/disk2/portfolio-backups` (use your `APP_UID:APP_GID` instead of 65532 when you set them). Leaving it unset keeps backups in a volume on the same disk, which does not survive a disk failure.
-3. Make the admin password hash. The running image has no TypeScript tooling, so use a one-off container built from the build stage:
+3. Make the admin password hash and the authenticator secret. The running image has no TypeScript tooling, so use a one-off container built from the build stage:
 
    ```bash
    docker build --target build -t portfolio-tools .
@@ -24,8 +24,16 @@ Everything below runs in the repository folder on the box, e.g. `cd /srv/portfol
 
    (or `pnpm install && pnpm admin:hash` with Node 24 on the box). It asks for the password twice without echo (at least 12 characters) and prints `pbkdf2_sha256:…`. Paste that into `.env` as `ADMIN_PASSWORD_HASH=…` unquoted; it contains no `$`, so Compose leaves it alone.
 
+   Then make the authenticator secret (set `ADMIN_EMAIL` first; it labels the account):
+
+   ```bash
+   docker run --rm -it -e ADMIN_EMAIL=you@example.com portfolio-tools pnpm --silent admin:totp
+   ```
+
+   Scan the QR code with an authenticator app. Line 1 of the output is the secret: paste it into `.env` as `ADMIN_TOTP_SECRET=…`. Login asks for the email, the password and the 6-digit code.
+
 4. `docker compose up -d --build`, then `docker compose ps` until `STATUS` shows `healthy` (about 30 s).
-5. From a phone on the same Wi-Fi open `SITE_URL`: `/` goes to your language, `/admin` asks for the login.
+5. From a phone on the same Wi-Fi open `SITE_URL`: `/` goes to your language, `/admin` asks for the login (email, password and authenticator code).
 
 ## Deploy an update
 
@@ -34,6 +42,8 @@ git pull && docker compose up -d --build
 docker compose ps                      # healthy
 docker compose logs app | grep migrate # "… is up to date" (migrations run on every start)
 ```
+
+The first update that includes the authenticator code refuses every login until `ADMIN_TOTP_SECRET` is set (see "First install" step 3), then `docker compose up -d`. The site itself keeps serving.
 
 Data and backups are in volumes or host folders and survive the rebuild. Roll back by checking out the previous commit and running the same `up` command; a migration that already ran is not undone, so restore a backup taken before the deploy if the schema changed.
 
@@ -106,6 +116,13 @@ Record the drill: date, snapshot name, result, in the log below.
 3. Existing sessions stay valid until they expire (14 days) or you sign out. To end every session now:
    `docker compose exec app node --input-type=module -e 'import {createClient} from "@libsql/client"; const c=createClient({url:"file:/data/portfolio.db"}); await c.execute("delete from admin_sessions")'`.
 
+## Replace the authenticator (lost phone)
+
+1. `docker run --rm -it -e ADMIN_EMAIL=you@example.com portfolio-tools pnpm --silent admin:totp` (rebuild the tools image after pulling: `docker build --target build -t portfolio-tools .`).
+2. Replace `ADMIN_TOTP_SECRET` in `.env` with line 1 of the output, then `docker compose up -d`.
+3. Scan the new QR code. Codes from the old app stop working.
+4. To end existing sessions as well, use the `delete from admin_sessions` command in "Rotate the admin password".
+
 ## Contact email (Resend) check
 
 1. In `.env`: `RESEND_API_KEY`, `MAIL_FROM` (a sender on a domain verified in Resend, e.g. `Portfolio <portfolio@your-domain>`), `CONTACT_TO` (your inbox). `docker compose up -d`.
@@ -115,6 +132,7 @@ Record the drill: date, snapshot name, result, in the log below.
 
 ## Troubleshooting
 
+- **Login always fails with the right password.** `docker compose logs app | grep ADMIN_TOTP_SECRET`: a line there means the secret is unset or malformed (see "Replace the authenticator"). Otherwise check the box's clock (NTP, `timedatectl`): codes are valid for about ±30 s. A code works once, so after a failed try wait for the next one.
 - **A form returns 403** (contact, login, admin save). Astro rejects the POST because the browser did not send `Sec-Fetch-Site: same-origin` (or `Origin` does not match). Every current browser sends it, so the usual causes are `curl` or a script (add `-H 'Sec-Fetch-Site: same-origin'`) and a proxy that strips the header. The app does not use `Host`/`X-Forwarded-*`, so a LAN IP, a hostname or a reverse proxy all work for browsers. Do not add a custom origin check.
 - **`healthy` never appears / `/healthz` is 503.** `docker compose logs app`. `EACCES` or `SQLITE_CANTOPEN` on `/data`: the data folder is not writable by the container's user. Named volume: it was created by an older image or by hand as root; fix once with `docker run --rm -v portfolio-data:/data alpine chown -R 65532:65532 /data`. Bind folder: `sudo chown -R "$APP_UID:$APP_GID" "$HOST_DATA_DIR"` with the same ids as in `.env` (`APP_UID`/`APP_GID` default to 65532).
 - **Backup fails with `EACCES` or `ENOENT` on `/backups`.** Same cause for the backups mount. A new `portfolio-backups` volume is created owned by 65532 even when `.env` sets `APP_UID`/`APP_GID`, so with other ids fix it once: `docker run --rm -v portfolio-backups:/backups alpine chown "${APP_UID:-65532}:${APP_GID:-65532}" /backups` (with `APP_UID`/`APP_GID` exported in the shell, or type the numbers). For a `HOST_BACKUP_DIR` folder: `sudo chown "$APP_UID:$APP_GID" "$HOST_BACKUP_DIR"`.

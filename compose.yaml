@@ -1,8 +1,8 @@
 # Portfolio v5 on the home Linux box (LAN only).
 #
 # Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, HOST_BACKUP_DIR on a second
-#          disk, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY,
-#          MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; docs/operations.md)
+#          disk, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET, CONTACT_TO,
+#          RESEND_API_KEY, MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; docs/operations.md)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -35,9 +35,10 @@ services:
       DATA_DIR: /data
       SITE_URL: ${SITE_URL:-http://localhost:4321}
       BACKUP_KEEP: "${BACKUP_KEEP:-7}"
-      # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`.
+      # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`, the secret with `pnpm admin:totp`.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
       CONTACT_TO: ${CONTACT_TO:-}
