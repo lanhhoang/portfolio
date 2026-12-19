@@ -5,6 +5,7 @@ export const TOTP_PERIOD_SECONDS = 30;
 export const TOTP_DIGITS = 6;
 const MIN_SECRET_BYTES = 16;
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const CODE_PATTERN = new RegExp(`^[0-9]{${TOTP_DIGITS}}$`);
 const encoder = new TextEncoder();
 
 /** RFC 4648 Base32, upper case, no padding. */
@@ -28,11 +29,13 @@ export function encodeBase32(bytes: Uint8Array): string {
 /** Decodes a Base32 secret, ignoring case, whitespace and `=`; null when unset, invalid, non-canonical or < 16 bytes. */
 export function parseTotpSecret(value: string | undefined): Uint8Array | null {
   if (value === undefined) return null;
-  const text = value.replace(/[\s=]/g, "").toUpperCase();
+  const text = value.replace(/[\s=]/g, "");
+  // Check before upper-casing: toUpperCase maps some non-ASCII letters (ı, ſ) into the alphabet.
+  if (!/^[A-Za-z2-7]*$/.test(text)) return null;
   const out: number[] = [];
   let buffer = 0;
   let bits = 0;
-  for (const ch of text) {
+  for (const ch of text.toUpperCase()) {
     const index = BASE32_ALPHABET.indexOf(ch);
     if (index === -1) return null;
     buffer = ((buffer << 5) | index) & 0xffff;
@@ -82,7 +85,7 @@ export async function matchTotpStep(
   code: string,
   now: Date,
 ): Promise<number | null> {
-  if (!/^[0-9]{6}$/.test(code)) return null;
+  if (!CODE_PATTERN.test(code)) return null;
   const given = encoder.encode(code);
   const current = totpStep(now);
   const steps = [current - 1, current, current + 1];

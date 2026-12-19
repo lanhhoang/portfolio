@@ -29,3 +29,8 @@ test("without ADMIN_EMAIL the account is admin", async () => {
   expect(parseTotpSecret(secret)?.length).toBe(20);
   expect(stdout).toContain(otpauthUri(secret, "admin"));
 });
+
+test("an empty ADMIN_EMAIL (the compose default) also gives admin", async () => {
+  const { secret, stdout } = await runScript({ ...process.env, ADMIN_EMAIL: "" });
+  expect(stdout).toContain(otpauthUri(secret, "admin"));
+});

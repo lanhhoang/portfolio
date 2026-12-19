@@ -62,6 +62,8 @@ test("parseTotpSecret rejects unset, empty, invalid and short secrets", () => {
     "   ",
     "not base32!",
     "0189",
+    "ı".repeat(32), // upper-cases to I outside ASCII
+    "ſ".repeat(32), // upper-cases to S outside ASCII
     encodeBase32(new Uint8Array(15)),
   ]) {
     expect(parseTotpSecret(value)).toBeNull();
