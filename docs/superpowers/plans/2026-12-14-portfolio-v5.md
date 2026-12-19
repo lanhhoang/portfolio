@@ -213,7 +213,7 @@ login_attempts      { id pk, ipHash, createdAt }  index (ipHash, createdAt)
 
 ```ts
 export type Db = LibSQLDatabase<typeof schema>;
-export function createDb(url: string): Db; // drizzle(createClient({ url }), { casing: "snake_case", schema })
+export function createDb(url: string): Db; // drizzle(createClient({ url, timeout: 5_000 }), …): waits for a backup's read lock (Phase 8)
 export function databaseReady(db: Db): Promise<boolean>; // select from profile; false on any error (used by /healthz)
 ```
 

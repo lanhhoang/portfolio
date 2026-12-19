@@ -16,7 +16,7 @@
 
 **Parent plan:** `docs/superpowers/plans/2026-12-14-portfolio-v5.md` (the parent wins on conflict; edit both together)
 
-**Branch:** `YYYYMMDD-v5-lan-release` (`date +%Y%m%d` at creation), from `master` after Phase 7 merges.
+**Branch:** `20261218-portfolio-v5-phase-8-lan-release` (already created from `master` at `1e30a18`, the Phase 7 merge).
 
 **Depends on (by contract name):**
 
@@ -52,7 +52,7 @@ Phase 8 additions:
 
 None of the parent's five items (publishing leaks, English-first rule, admin guard, markdown XSS, lost contact messages) is changed by this phase; their tests stay green in `pnpm check`. Phase-local items:
 
-- **L1. A backup taken while the app is writing is a consistent, restorable database, and a failed backup never removes older ones.** Tests `"backup snapshots a live WAL database and its uploads"` and `"a failed backup leaves no snapshot and removes nothing"`.
+- **L1. A backup taken while the app is writing is a consistent, restorable database, the app's writes wait for it instead of failing, and a failed backup never removes older ones.** Tests `"a write waits for another process's read instead of failing with SQLITE_BUSY"` (Task 8.0), `"backup snapshots a live WAL database and its uploads"` and `"a failed backup leaves no snapshot and removes nothing"`.
 - **L2. Rotation keeps exactly the newest snapshot of the 7 latest days and never deletes foreign files.** Tests `"rotation keeps the newest snapshot of each of the seven latest days"`, `"rotation ignores foreign names and clears leftover partial snapshots"`, `"nine nightly backups leave seven snapshots"`.
 - **L3. Restore is reversible and refuses anything that is not a snapshot name.** Tests `"restore moves the current data aside and brings the snapshot back"`, `"restore refuses a name that is not a snapshot"`; `scripts/restore-drill.sh` exercises it in the real image.
 
@@ -60,6 +60,7 @@ None of the parent's five items (publishing leaks, English-first rule, admin gua
 
 | File                                                                   | Responsibility                                                                         | Task |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---- |
+| `src/lib/server/db/client.ts`, `test/db/client.test.ts`                | App connection waits up to 5 s for a lock (busy timeout)                               | 8.0  |
 | `scripts/backup.mjs`, `test/scripts/backup.test.ts`                    | Snapshot, rotate, list, restore; pure `backupsToDelete`                                | 8.1  |
 | `Dockerfile`, `compose.yaml`, `.env.example`, `scripts/image-smoke.sh` | `/backups` mount owned by 65532, script in the image, `HOST_BACKUP_DIR`, `BACKUP_KEEP` | 8.2  |
 | `scripts/restore-drill.sh`                                             | Backup → change → stop → restore → start → health on throwaway volumes                 | 8.3  |
@@ -73,23 +74,122 @@ None of the parent's five items (publishing leaks, English-first rule, admin gua
 - **Backups go to a second mount, `/backups`, not `/data/backups`.** A folder inside `/data` dies with the data volume and would be copied into its own next snapshot. `/backups` is `${HOST_BACKUP_DIR:-portfolio-backups}`: by default a named volume (survives rebuilds and `down`, same disk), and the runbook tells the owner to set `HOST_BACKUP_DIR` to a folder on a second disk (spec §11).
 - **Ownership of the new volume.** The image creates `/backups` and chowns it to 65532 next to `/data`. Docker copies that ownership into a named volume the first time it is mounted (verified in the spike); a volume mounted at a path the image does not contain would be root-owned and unwritable. A `HOST_BACKUP_DIR` bind keeps the host's ownership: the runbook says `sudo chown "$(id -u):$(id -g)" <dir>` and to match `APP_UID`/`APP_GID` (same rule as `HOST_DATA_DIR`).
 - **`BACKUP_DIR=/backups` is an image `ENV`**, so `docker compose exec` and `docker compose run` need no flag. `BACKUP_KEEP` (default 7) is passed through compose.
-- **The spec says `sqlite3 .backup`; this plan uses `VACUUM INTO`** through `@libsql/client`: the image has no `sqlite3` binary and adding one is more attack surface than a script using the dependency already installed. `VACUUM INTO` is a transactionally consistent copy that works against a live database, and refuses to overwrite its target, so the script writes into a `.partial-<name>` folder, checks `PRAGMA integrity_check` on the copy and renames it into place (an interrupted run never looks like a good backup).
+- **`VACUUM INTO`, not `sqlite3 .backup`** (spec §11 already says so), through `@libsql/client`: the image has no `sqlite3` binary and adding one is more attack surface than a script using the dependency already installed. `VACUUM INTO` is a transactionally consistent copy that works against a live database, and refuses to overwrite its target, so the script writes into a `.partial-<name>` folder, checks `PRAGMA integrity_check` on the copy and renames it into place (an interrupted run never looks like a good backup).
 - **Names are UTC stamps**, `2026-12-14T031509Z` (sortable, no colons so they are safe on any filesystem). Rotation counts **days**, not files: the newest snapshot of each of the 7 latest UTC days is kept, so a manual extra backup does not push out a nightly one. Rotation runs after a successful backup only.
 - **Copy order.** Database first, then `uploads/`: media keys are content hashes and never change, so every file the snapshot's rows reference already exists when the copy of `uploads/` is taken (a file uploaded in between is merely extra).
 - **Restore is a command of the same script** (`restore <name>`), run in a one-off container while the app is stopped: `docker compose stop app && docker compose run --rm --no-deps app node scripts/backup.mjs restore <name> && docker compose up -d`. It checks the snapshot with `integrity_check` first, moves current data to `DATA_DIR/pre-restore-<stamp>/` and copies the snapshot in. The migration on the next start brings an older snapshot up to the current schema.
 - **`pnpm admin:hash` in the box setup uses a one-off container built from the `build` stage** (`docker build --target build -t portfolio-tools . && docker run --rm -it portfolio-tools pnpm admin:hash`), because the runtime image deliberately has no `src/` or TypeScript scripts. Host Node 24 + `pnpm install` is the alternative; both are in the runbook.
 - **The drill is a script on throwaway volumes** (`scripts/restore-drill.sh`), so it can run on the box without touching real data and anyone can repeat it after changing the backup code. Restoring a real snapshot is documented separately.
+- **The app's database client gets a 5 s busy timeout (Task 8.0).** Production runs SQLite in its default rollback-journal mode (`pragma journal_mode` on the owner's `data/portfolio.db` is `delete`; nothing sets WAL). `VACUUM INTO` holds a read lock for the whole copy, and `createDb` has no `timeout`, so every app write during a backup failed at once with `SQLITE_BUSY` (measured 2026-12-18: backup in a second process, 331 of 335 writes failed in `delete` mode, 0 in WAL, 0 with `timeout: 5000`). A failed contact insert is a lost message. The fix is one option on `createClient` (Web-portable; D1 later ignores it). Switching to WAL was rejected: a bigger change to the storage format, with `-wal`/`-shm` files to carry through backups and restores, for no gain at this traffic.
 - **No `@axe-core/playwright`.** A new dependency would need `minimumReleaseAge` handling and a lockfile change in a polish phase. The automated checks are the ones the spec names (320 px, zoom, keyboard, theme flash, reduced motion); contrast is already unit-tested in Phase 5 (`"text and control colours meet WCAG AA in both themes"`), and the `impeccable audit` pass covers admin contrast by hand.
 - **200% zoom** is checked as a 640 px wide viewport (a 1280 px desktop at 200%) and 320 × 256 (400%, WCAG 1.4.10 reflow); both must not scroll sideways.
+
+## Checked on the real repo (2026-12-18, `master` at `1e30a18`)
+
+- Task 8.1's test and script, copied verbatim: `pnpm vitest run test/scripts/backup.test.ts` → 9 passed; `biome check` on both files clean; `pnpm typecheck` 0 errors. The Step 5 CLI run prints exactly the documented lines; `restore nope` exits 1 with `backup: not a snapshot name: nope`.
+- Task 8.2 Step 1's Dockerfile edits plus Task 8.3's drill, verbatim, in a throwaway worktree: `restore-drill: OK (…, 2 tags -> 1, later data kept in pre-restore-…)`, exit 0. `tags` has only `id` and `created_at`.
+- `docker build --target build -t portfolio-tools .` then piping two passwords into `docker run --rm -i portfolio-tools pnpm --silent admin:hash` prints `pbkdf2_sha256:100000:…` (the interactive `-it` prompt was not tried).
+- `docker compose run --rm --no-deps app …` works while the fixed-name `portfolio` container exists (the one-off gets its own name) and runs as 65532.
+- Task 8.5's spec, verbatim, in `pnpm e2e:docker`: 9 passed, 1 failed, and that failure is a bug in the test: `/admin/login` has exactly 3 tab stops and the spec demanded more than 3 (fixed below). Overflow at 320/640/320×256 on public and admin pages, reduced motion, and the theme check already pass.
+- **Found:** app writes fail with `SQLITE_BUSY` during a backup (see the Builder call; Task 8.0 fixes it, RED/GREEN checked with the test in Task 8.0).
+- **Found:** the taste gate accepts `--kind` only from `tech|software|gaming|product|place|service`; Phase 5 used `service` with `--profile .taste-skill/chrome-gate`. `.taste-skill/` is git-ignored as a whole (it already holds one waiver from Phase 5), so waivers are recorded in `docs/polish-audit.md`, not committed.
+- **Found:** the `compose.yaml` Setup line has grown since Phase 1 (contact and Turnstile variables); Task 8.4 keeps them.
+- **Not run:** `scripts/image-smoke.sh` with the Task 8.2 additions, the runbook commands of Task 8.4 Step 3, the taste gate and the `impeccable` audit.
 
 ## Checked (spike, 2026-12-15, `/tmp/v5spike/p8`, a copy of the spike app)
 
 - `@libsql/client` `createClient({ url: "file:<path>" }).execute({ sql: "VACUUM INTO ?", args: [path] })` works from a **second** connection while the first stays open, in the default rollback-journal mode and in WAL (the snapshot reads `journal_mode = delete`, i.e. it is a plain single file). The target path may contain an apostrophe (bound parameter). A second `VACUUM INTO` to an existing file fails with `SQLITE_ERROR: output file already exists`, which is why the script writes into a partial folder.
-- Concurrency: with a WAL database of about 100 MB and the script running as a child process, three `INSERT`s and one `batch` from the app connection succeeded within about 1 ms each during the backup (`write ok ms 1`, `batch ok`); a `timeout: 10_000` on the backup connection covers short lock waits.
+- Concurrency: with a WAL database of about 100 MB and the script running as a child process, three `INSERT`s and one `batch` from the app connection succeeded within about 1 ms each during the backup (`write ok ms 1`, `batch ok`); a `timeout: 10_000` on the backup connection covers short lock waits. (Superseded 2026-12-18: true in WAL only; the app runs in rollback-journal mode, hence Task 8.0.)
 - `import.meta.main` is `true` when the script is the entry point and the module can be imported by Vitest without running (Node 24).
 - The Vitest file below: 9 tests pass (`vitest run test/scripts/backup.test.ts`); `biome check --write scripts test/scripts` is clean; the script is not flagged by `astro check` (the spike tree had unrelated stale errors elsewhere).
 - Docker: in an image whose `/data` and `/backups` are created and `chown`ed to 65532, a **fresh named volume mounted at `/backups` is owned by 65532 and writable**; a fresh named volume mounted at a path the image does not contain (`/other`) is root-owned and `touch` fails with `Permission denied`.
 - **Not run in the spike:** the real Dockerfile/compose of Phases 1–2 (not on this planning branch), so `scripts/image-smoke.sh` additions, `scripts/restore-drill.sh`, and every command in `docs/operations.md` are executed for the first time in Tasks 8.2–8.4 on the executing machine. Task 8.3 Step 2 says what to do if the drill fails.
+
+---
+
+### Task 8.0: The app waits for database locks instead of failing (L1)
+
+**Files:**
+
+- Modify: `src/lib/server/db/client.ts`
+- Create: `test/db/client.test.ts`
+
+**Interfaces:**
+
+- Consumes: `createDb(url)` (Phase 2), `tags` from `src/lib/server/db/schema.ts`.
+- Produces: `createDb` connections wait up to 5 s for a lock held by another process (the backup script, a one-off `docker compose run`) instead of failing with `SQLITE_BUSY`. Signature unchanged.
+
+- [ ] **Step 1: Write `test/db/client.test.ts`.** A child process holds a read transaction (what `VACUUM INTO` does for the length of a backup) while the app inserts.
+
+<!-- prettier-ignore -->
+```ts
+import { spawn } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createClient } from "@libsql/client";
+import { expect, test } from "vitest";
+import { createDb } from "../../src/lib/server/db/client";
+import { tags } from "../../src/lib/server/db/schema";
+
+// Runs in a second process, as the backup script does: hold a read lock for half a second.
+const READER = `import { createClient } from "@libsql/client";
+const c = createClient({ url: "file:" + process.argv[1] });
+const tx = await c.transaction("read");
+await tx.execute("select count(*) from tags");
+console.log("reading");
+await new Promise((r) => setTimeout(r, 500));
+await tx.commit();
+c.close();`;
+
+test("a write waits for another process's read instead of failing with SQLITE_BUSY", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "portfolio-busy-")), "portfolio.db");
+  const setup = createClient({ url: `file:${file}` });
+  await setup.execute(
+    "create table tags (id integer primary key autoincrement, created_at integer not null)",
+  );
+  setup.close();
+  const reader = spawn(process.execPath, ["--input-type=module", "-e", READER, file]);
+  const exited = new Promise((resolve) => reader.on("exit", resolve));
+  await new Promise<void>((resolve) =>
+    reader.stdout.on("data", (d) => String(d).includes("reading") && resolve()),
+  );
+  const db = createDb(`file:${file}`);
+  await expect(db.insert(tags).values({ createdAt: new Date() })).resolves.toBeDefined();
+  await exited;
+});
+```
+
+- [ ] **Step 2: Run to verify RED.**
+
+Run: `pnpm vitest run test/db/client.test.ts`
+Expected: FAIL, `LibsqlError: SQLITE_BUSY: database is locked`.
+
+- [ ] **Step 3: Add the timeout in `src/lib/server/db/client.ts`.**
+
+```ts
+/** Busy timeout: wait for a lock another process holds (a backup's VACUUM INTO) instead of failing. */
+const LOCK_WAIT_MS = 5_000;
+
+export function createDb(url: string): Db {
+  return drizzle(createClient({ url, timeout: LOCK_WAIT_MS }), {
+    casing: "snake_case",
+    schema,
+  });
+}
+```
+
+- [ ] **Step 4: Run to verify GREEN, then gate.**
+
+Run: `pnpm vitest run test/db/client.test.ts` → `Tests 1 passed (1)`.
+Run: `pnpm format && pnpm check; echo EXIT=$?` → `EXIT=0`.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/server/db/client.ts test/db/client.test.ts
+git commit -m "fix(db): wait for a lock instead of failing while a backup reads"
+```
 
 ---
 
@@ -744,7 +844,8 @@ Everything below runs in the repository folder on the box, e.g. `cd /srv/portfol
    - `SITE_URL` – the address you type in the browser, e.g. `http://192.168.1.20:4321` (used for canonical links, the sitemap and email links).
    - `PORT_BIND` – the box's LAN address and port, e.g. `192.168.1.20:4321`, so the port is not published on other interfaces. `4321` alone publishes on every interface.
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` (next step).
-   - `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO` for contact email (see "Contact email"). Without them the contact form still saves messages; they show as failed in the inbox and nothing is sent.
+   - `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO` for contact email (see "Contact email"). Without `CONTACT_TO` messages are saved and show as failed in the inbox; with `CONTACT_TO` but without the Resend pair they are only logged (`mail to …`) and nothing is sent.
+   - Optional: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (both, or the contact form shows no check).
    - On Linux, `APP_UID` and `APP_GID` (`id -u`, `id -g`) only when `HOST_DATA_DIR` or `HOST_BACKUP_DIR` are folders you own.
    - `HOST_BACKUP_DIR` – a folder on a **second disk**, e.g. `/mnt/disk2/portfolio-backups`. Create it and give the container's user write access: `sudo mkdir -p /mnt/disk2/portfolio-backups && sudo chown 65532:65532 /mnt/disk2/portfolio-backups` (use your `APP_UID:APP_GID` instead of 65532 when you set them). Leaving it unset keeps backups in a volume on the same disk, which does not survive a disk failure.
 3. Make the admin password hash. The running image has no TypeScript tooling, so use a one-off container built from the build stage:
@@ -872,8 +973,9 @@ Tick each item on the box, from a phone and a desktop on the LAN.
 - [ ] **Step 2: Update the `compose.yaml` header.** Replace the `# Backup:` paragraph (and the setup line) so it matches reality:
 
 ```yaml
-# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, ADMIN_EMAIL/ADMIN_PASSWORD_HASH,
-#          HOST_BACKUP_DIR on a second disk, APP_UID/APP_GID; docs/operations.md)
+# Setup:   cp .env.example .env   (SITE_URL, PORT_BIND, HOST_DATA_DIR, HOST_BACKUP_DIR on a second
+#          disk, APP_UID/APP_GID, ADMIN_EMAIL, ADMIN_PASSWORD_HASH, CONTACT_TO, RESEND_API_KEY,
+#          MAIL_FROM, TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; docs/operations.md)
 # Run:     docker compose up -d --build
 # Deploy:  git pull && docker compose up -d --build
 # Health:  docker compose ps   (STATUS shows healthy / unhealthy)
@@ -893,7 +995,7 @@ Keep every other header line (single process per `portfolio.db`, the uid/gid par
 - [ ] **Step 3: Verify the documented commands that this phase can run now.**
 
 Run: `docker compose config -q; echo EXIT=$?` → `EXIT=0`.
-Run: `docker compose up -d --build && sleep 40 && docker compose ps` → `healthy`.
+Run: `docker compose up -d --build && sleep 40 && docker compose ps` → `healthy`. On the dev machine this recreates the owner's running `portfolio` container (bound to `./data` via `HOST_DATA_DIR`) with the new image; that is intended, its data stays. Backups then land in the `portfolio-backups` volume unless `.env` sets `HOST_BACKUP_DIR`.
 Run: `docker compose exec -T app node scripts/backup.mjs && docker compose exec -T app node scripts/backup.mjs list` → one `written` line, one list line. (On the macOS dev machine, use `PORT_BIND=127.0.0.1:4321`; `docker compose down` afterwards, volumes stay.)
 Run: `docker run --rm -it portfolio-tools pnpm admin:hash` after `docker build --target build -t portfolio-tools .` → prompts twice, prints `pbkdf2_sha256:100000:…`.
 If any documented command behaves differently from the runbook, change the runbook to what actually happens.
@@ -1004,7 +1106,8 @@ async function expectVisibleFocus(page: Page, path: string, maxStops: number) {
     stops++;
     expect(focused.ring, `${path}: ${focused.label} has no visible focus ring`).toBe(true);
   }
-  expect(stops, `${path}: nothing was focusable`).toBeGreaterThan(3);
+  // /admin/login has exactly three stops (email, password, Sign in).
+  expect(stops, `${path}: fewer than three focusable controls`).toBeGreaterThanOrEqual(3);
 }
 
 test("keyboard focus is visible on public pages and the login form", async ({ page }) => {
@@ -1067,14 +1170,14 @@ test("reduced motion removes public transitions, animations and smooth scrolling
 
 - [ ] **Step 2: Run it.**
 
-Run (macOS host): `pnpm e2e:docker -- release-polish; echo EXIT=$?`; on Linux/CI: `pnpm e2e -- release-polish`.
-Expected: each failure names its page or control. Some may fail on the first run; that is the point of the check. (If a path in `PUBLIC_PATHS`/`ADMIN_PATHS` is a 404 because a phase named it differently, fix the list from `src/lib/routes.ts` and `src/pages/admin/**`, not the page.)
+Run (macOS host): `pnpm e2e:docker e2e/release-polish.spec.ts; echo EXIT=$?`; on Linux/CI: `pnpm e2e e2e/release-polish.spec.ts`.
+Expected (checked 2026-12-18 against `1e30a18` with the threshold fix above): `10 passed`, `EXIT=0`. The overflow and theme checks partly repeat `e2e/public-shell.spec.ts` (`/en`,`/fr`,`/vi` at 320 px, theme before first body) and extend them to every public and admin page, 200%/400% zoom and focus rings; keep both. If a later change makes one fail, each failure names its page or control. (If a path in `PUBLIC_PATHS`/`ADMIN_PATHS` is a 404 because a phase named it differently, fix the list from `src/lib/routes.ts` and `src/pages/admin/**`, not the page.)
 
 - [ ] **Step 3: Format.**
 
 Run: `pnpm format && pnpm check; echo EXIT=$?` → `EXIT=0` (Vitest/typecheck only; e2e is run in Step 2/4).
 
-- [ ] **Step 4: Fix each failing check in its own commit** (`fix(a11y): visible focus ring on admin form controls`, `fix(ui): stop sideways scroll on /admin/messages at 320 px`, …). Keep fixes minimal and inside existing components and tokens (`src/styles/global.css`, `src/components/**`, `src/layouts/**`). Rerun Step 2 after each; stop when the whole file passes. Record each fix (one line: finding → commit) in `docs/polish-audit.md` in Task 8.6.
+- [ ] **Step 4: Fix each failing check in its own commit, if any** (`fix(a11y): visible focus ring on admin form controls`, `fix(ui): stop sideways scroll on /admin/messages at 320 px`, …). Keep fixes minimal and inside existing components and tokens (`src/styles/global.css`, `src/components/**`, `src/layouts/**`). Rerun Step 2 after each; stop when the whole file passes. Record each fix (one line: finding → commit) in `docs/polish-audit.md` in Task 8.6.
 
 - [ ] **Step 5: Commit the spec** (its own commit, after the fixes or before them, but never mixed with a fix).
 
@@ -1097,20 +1200,23 @@ git commit -m "test(e2e): 320 px, zoom, focus, theme flash and reduced-motion ch
 - Consumes: `PRODUCT.md` and `DESIGN.md` (Phase 5), the running built site with seeded content, `/Users/lanh/.agents/skills/impeccable/SKILL.md` (commands `audit [target]` → `reference/audit.md`, `polish [target]` → `reference/polish.md`) and `/Users/lanh/.config/pi/skills/design-taste-frontend/SKILL.md` (§4 step 6 finish gate, §5 checklist, `scripts/gate.mjs`).
 - Produces: `docs/polish-audit.md` (scores, findings, fixes by commit, waivers, what could not be checked).
 
-- [ ] **Step 1: Run the site with real-looking content.** Seed enough content through the admin (or the e2e seed helpers) that every page has data: profile with portrait, two experiences, skill groups, a project with images, a post with a code block and an image, a résumé PDF, a French and a Vietnamese translation of both. `docker compose up -d --build` on the dev machine (`PORT_BIND=127.0.0.1:4321`) or `pnpm build && pnpm start`.
+- [ ] **Step 1: Run the site with real-looking content.** Seed enough content through the admin (or the e2e seed helpers) that every page has data: profile with portrait, two experiences, skill groups, a project with images, a post with a code block and an image, a résumé PDF, a French and a Vietnamese translation of both. Use a throwaway data folder, not the owner's `data/` (on 2026-12-18 it has 3 projects and 2 posts but no experience, skills or résumé): `rm -rf tmp/audit-data && pnpm build && DATA_DIR=tmp/audit-data HOST=127.0.0.1 PORT=4321 ADMIN_EMAIL=… ADMIN_PASSWORD_HASH=… pnpm start` (stop the owner's `portfolio` container first if it holds port 4321, and start it again afterwards with `docker compose up -d`).
 
 - [ ] **Step 2: `impeccable audit`.** Read `reference/audit.md` in the skill, then audit the public pages (`/en`, `/fr`, `/vi`, `/en/projects`, one project, `/en/blog`, one post, `/en/about`, `/en/resume`, `/en/contact`, the 404) and the admin pages (`/admin/login`, `/admin`, one edit page per record type, `/admin/messages`). The skill's audit documents findings and does not fix them. Write them to `docs/polish-audit.md` with its five dimension scores (accessibility, performance, theming, responsive, anti-patterns), each finding with page, severity (`blocking` / `should` / `nice`) and the checks in this order: 320 px, 200% zoom, keyboard pass, contrast in light and dark (both themes, the admin too), no theme flash, reduced motion (Task 8.5 covers these automatically for the public pages; do the manual look for what the e2e cannot see: focus order making sense, error messages reachable, the Markdown editor's tab pattern, the ScheduleInput).
 
-- [ ] **Step 3: Fix findings, one commit each.** Blocking first, then should. Each fix: change, run `pnpm check`, rerun `pnpm e2e:docker -- release-polish` if it touches layout, commit `fix(a11y|ui|perf): <finding>`. Then run `impeccable polish` (read `reference/polish.md`) on the public pages once, for the final pass (spacing, alignment, state coverage, copy), and commit its changes as `style(public): polish pass`. Do not redesign: Phase 5's `DESIGN.md` is normative; if a fix needs a token change, change `DESIGN.md` and `global.css` together (Phase 5's sync test enforces it).
+- [ ] **Step 3: Fix findings, one commit each.** Blocking first, then should. Each fix: change, run `pnpm check`, rerun `pnpm e2e:docker e2e/release-polish.spec.ts` if it touches layout, commit `fix(a11y|ui|perf): <finding>`. Then run `impeccable polish` (read `reference/polish.md`) on the public pages once, for the final pass (spacing, alignment, state coverage, copy), and commit its changes as `style(public): polish pass`. Do not redesign: Phase 5's `DESIGN.md` is normative; if a fix needs a token change, change `DESIGN.md` and `global.css` together (Phase 5's sync test enforces it).
 
 - [ ] **Step 4: `design-taste-frontend` finish gate.** The portfolio is a built site served locally, not a single HTML file; follow the skill's framework-build wording (§4 step 1 and 6): arm the gate with the dev server's URL, then run it.
 
+Use the same flags as Phase 5 Task 5.8 (`--kind` accepts only `tech|software|gaming|product|place|service`; a portfolio is `service`, people are hired; the primary action is the dictionary's `Get in touch`):
+
 ```bash
-node /Users/lanh/.config/pi/skills/design-taste-frontend/scripts/gate.mjs --start http://localhost:4321/en --kind portfolio --category "personal portfolio and blog" --primary "Contact me"
-node /Users/lanh/.config/pi/skills/design-taste-frontend/scripts/gate.mjs http://localhost:4321/en
+TASTE=~/.config/pi/skills/design-taste-frontend/scripts
+node "$TASTE/gate.mjs" --start http://127.0.0.1:4321/en --kind service --category "product engineering work" --primary "Get in touch" --profile .taste-skill/chrome-gate
+node "$TASTE/gate.mjs" http://127.0.0.1:4321/en --profile .taste-skill/chrome-gate
 ```
 
-Fix what it lists (three rounds at most, per the skill) and run it again until the last line is `GATE: PASS` or `GATE: OPEN`; run it for `/fr` and `/vi` too. A `GATE: SETUP` or `GATE: ERROR` is reported as is, not retried endlessly. A failing check you judge false goes to `.taste-skill/waivers.json` with its reason (never edit the kit); copy waivers and open FAILs into `docs/polish-audit.md`. Do not commit `.taste-skill/` state files beyond the waivers file; add the rest to `.gitignore` if the gate creates them. The gate's copy-lint is advisory for the owner's own words: a flagged word from the owner's real copy is waived, not rewritten.
+Fix real findings (three rounds at most, per the skill) and run it again until the last line is `GATE: PASS` or `GATE: OPEN`; then `--start` again for `/fr` and `/vi`. As in Phase 5, `GATE: OPEN` after round 3 is an expected result: the gate also holds taste-kit checks this checks-only use does not adopt (`hero-enter`, `moment-none`, the `.wrap` container rules). A `GATE: SETUP` or `GATE: ERROR` is reported as is, not retried endlessly. A check you judge false goes to `.taste-skill/waivers.json` with its reason (five at most; never edit the kit; Phase 5 already left one, for `main:focus`). `.taste-skill/` is git-ignored as a whole, so nothing from it is committed: copy the waivers and open FAILs into `docs/polish-audit.md`. The gate's copy-lint is advisory for the owner's own words: a flagged word from the owner's real copy is waived, not rewritten.
 
 - [ ] **Step 5: Finish `docs/polish-audit.md`.** Required content: date and commit hash audited; the table of findings with severity, page, status (`fixed in <hash>` / `waived: <reason>` / `open`); the five scores before and after; the `GATE:` lines (en, fr, vi); what could not be checked and why (for example screen-reader run, real phone hardware). No `blocking` item may stay open.
 
@@ -1199,11 +1305,10 @@ git commit -m "docs(readme): deploy, backups and runbook links"
 
 ## Self-review
 
-- **Spec coverage.** §11 Backups (nightly host cron, 7 daily copies, second disk, restore tested once): Tasks 8.1–8.4 (the deviation `VACUUM INTO` instead of `sqlite3 .backup` is a named Builder call; offsite stays with the public-launch phase). §13 presentation checks (320 px, 200% zoom, keyboard pass, contrast both themes, no theme flash, plus reduced motion from the audit skill): Task 8.5 automates all but contrast (Phase 5 unit test) and the admin contrast and focus-order eyeballing, which Task 8.6 does with `impeccable audit`; `design-taste-frontend` finish gate: Task 8.6 Step 4. §14 release boundary: the checklist in `docs/operations.md` (Task 8.4) and the owner task (Task 8.7 Step 4). Operations doc contents the owner asked for (first install with `.env` and `admin:hash` and `PORT_BIND`, deploy, health, logs, cron line, restore drill, password rotation, Resend/`CONTACT_TO` check, 403 and permission troubleshooting): Task 8.4. The compose header and README links: Tasks 8.4 and 8.7.
+- **Spec coverage.** §11 Backups (nightly host cron, 7 daily copies, second disk, restore tested once): Tasks 8.1–8.4 (Task 8.0 makes app writes wait for the backup's read lock; offsite stays with the public-launch phase). §13 presentation checks (320 px, 200% zoom, keyboard pass, contrast both themes, no theme flash, plus reduced motion from the audit skill): Task 8.5 automates all but contrast (Phase 5 unit test) and the admin contrast and focus-order eyeballing, which Task 8.6 does with `impeccable audit`; `design-taste-frontend` finish gate: Task 8.6 Step 4. §14 release boundary: the checklist in `docs/operations.md` (Task 8.4) and the owner task (Task 8.7 Step 4). Operations doc contents the owner asked for (first install with `.env` and `admin:hash` and `PORT_BIND`, deploy, health, logs, cron line, restore drill, password rotation, Resend/`CONTACT_TO` check, 403 and permission troubleshooting): Task 8.4. The compose header and README links: Tasks 8.4 and 8.7.
 - **Placeholder scan.** No `TODO`/`TBD`. The restore-drill log table and `docs/polish-audit.md` are records the owner and executor fill with real results; their required content is listed.
 - **Contract-name consistency.** `DATA_DIR`, `HOST_DATA_DIR`, `APP_UID`/`APP_GID`, `PORT_BIND`, `portfolio-data`, `/healthz`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO`, `pnpm admin:hash`, `login`/`resetAuthState` from `e2e/fixtures.ts`, `localStorage.theme`, `data-theme` as in the parent and earlier phases. New names introduced here (not in the parent's contracts): `BACKUP_DIR`, `BACKUP_KEEP`, `HOST_BACKUP_DIR`, `portfolio-backups`, `scripts/backup.mjs` exports.
 
 ## Parent plan changes needed
 
-1. **Environment table / `.env.example`:** add the operations variables that are not in the app's `env.schema` (read by `scripts/backup.mjs` and compose only, never by Astro): `BACKUP_DIR` (image `ENV`, `/backups`), `BACKUP_KEEP` (default 7), `HOST_BACKUP_DIR` (compose host path). Add `scripts/restore-drill.sh` and `test/scripts/backup.test.ts` to the directory layout next to `scripts/backup.mjs`.
-2. **Spec §11 wording (optional):** "`sqlite3 .backup`" becomes "`VACUUM INTO` via `@libsql/client` (no `sqlite3` binary in the image)".
+Already in the parent and the spec (checked 2026-12-18): `BACKUP_DIR`, `BACKUP_KEEP`, `HOST_BACKUP_DIR`; `scripts/backup.mjs`, `scripts/restore-drill.sh`, `test/scripts/backup.test.ts` in the layout; spec §11 names `VACUUM INTO`. Updated with this replan: the parent's `createDb` contract now shows `createClient({ url, timeout: 5_000 })` (Task 8.0).
