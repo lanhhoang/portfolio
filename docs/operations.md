@@ -48,7 +48,7 @@ docker compose restart app
 
 ## Backups
 
-`scripts/backup.mjs` copies `portfolio.db` with SQLite's `VACUUM INTO` (consistent while the site is serving) and `uploads/` into `/backups/<UTC stamp>/` (for example `2026-12-14T031509Z`), checks the copy, then deletes older snapshots so that the newest snapshot of each of the 7 latest days remains (`BACKUP_KEEP` changes 7).
+`scripts/backup.mjs` copies `portfolio.db` with SQLite's `VACUUM INTO` (consistent while the site is serving) and `uploads/` into `/backups/<UTC stamp>/` (for example `2026-12-14T031509Z`), checks the copy, then deletes older snapshots so that the newest snapshot of each of the 7 latest days remains (`BACKUP_KEEP` changes 7; a value that is not a whole number of at least 1 stops the backup before it writes anything).
 
 Take one now:
 
@@ -117,8 +117,9 @@ Record the drill: date, snapshot name, result, in the log below.
 
 - **A form returns 403** (contact, login, admin save). Astro rejects the POST because the browser did not send `Sec-Fetch-Site: same-origin` (or `Origin` does not match). Every current browser sends it, so the usual causes are `curl` or a script (add `-H 'Sec-Fetch-Site: same-origin'`) and a proxy that strips the header. The app does not use `Host`/`X-Forwarded-*`, so a LAN IP, a hostname or a reverse proxy all work for browsers. Do not add a custom origin check.
 - **`healthy` never appears / `/healthz` is 503.** `docker compose logs app`. `EACCES` or `SQLITE_CANTOPEN` on `/data`: the data folder is not writable by the container's user. Named volume: it was created by an older image or by hand as root; fix once with `docker run --rm -v portfolio-data:/data alpine chown -R 65532:65532 /data`. Bind folder: `sudo chown -R "$APP_UID:$APP_GID" "$HOST_DATA_DIR"` with the same ids as in `.env` (`APP_UID`/`APP_GID` default to 65532).
-- **Backup fails with `EACCES` or `ENOENT` on `/backups`.** Same cause for the backups mount: `docker run --rm -v portfolio-backups:/backups alpine chown 65532:65532 /backups`, or `sudo chown` the `HOST_BACKUP_DIR` folder.
-- **`backup: snapshot … already exists`.** Two backups in the same second; run once more.
+- **Backup fails with `EACCES` or `ENOENT` on `/backups`.** Same cause for the backups mount. A new `portfolio-backups` volume is created owned by 65532 even when `.env` sets `APP_UID`/`APP_GID`, so with other ids fix it once: `docker run --rm -v portfolio-backups:/backups alpine chown "${APP_UID:-65532}:${APP_GID:-65532}" /backups` (with `APP_UID`/`APP_GID` exported in the shell, or type the numbers). For a `HOST_BACKUP_DIR` folder: `sudo chown "$APP_UID:$APP_GID" "$HOST_BACKUP_DIR"`.
+- **`restore` says `the app answers on port 4321: stop the app first`.** Run `docker compose stop app` before `docker compose run --rm --no-deps app node scripts/backup.mjs restore <name>`, and never restore through `docker compose exec`: the running app would keep writing to the moved files.
+- **`backup: snapshot … already exists`.** Two backups in the same second; run once more. A backup that is cut off leaves a `.partial-<stamp>` folder; the next backup removes it once it is more than an hour old.
 - **Backup log says `database is locked`.** The script waits 10 s; a longer lock means something else holds the database (a second container or a host `pnpm start` on the same folder). One process per `portfolio.db`.
 - **Port not reachable from the phone.** `PORT_BIND` is the wrong address, or the box's firewall (`ufw allow from 192.168.1.0/24 to any port 4321 proto tcp`).
 - **Pages show the wrong host in links or the sitemap.** `SITE_URL` in `.env`; `docker compose up -d` after changing it.

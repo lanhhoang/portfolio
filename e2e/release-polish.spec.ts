@@ -78,7 +78,7 @@ async function expectVisibleFocus(page: Page, path: string, maxStops: number) {
     stops++;
     expect(focused.ring, `${path}: ${focused.label} has no visible focus ring`).toBe(true);
   }
-  // /admin/login has exactly three stops (email, password, Sign in).
+  // /admin/login has four stops: the skip link, email, password, Sign in.
   expect(stops, `${path}: fewer than three focusable controls`).toBeGreaterThanOrEqual(3);
 }
 
