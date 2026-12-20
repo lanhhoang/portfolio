@@ -194,13 +194,13 @@ pname="$(basename "$snapshot_src")"
 # `mkdir` without -p fails on an existing target instead of merging into it.
 docker run --rm --network none --user 0:0 --entrypoint sh \
   --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
-  -v "$snapshot_src:/pull-source:ro" -v "$backup_volume:/backups" "$image" \
+  --mount type=bind,src="$snapshot_src",dst=/pull-source,readonly -v "$backup_volume:/backups" "$image" \
   -c 'set -eu; mkdir "/backups/$1"; cp -a /pull-source/. "/backups/$1/"; chown -R 65532:65532 "/backups/$1"; chmod -R u+rwX "/backups/$1"' \
   sh "$pname" >/dev/null 2>&1 || fail "could not copy the pulled snapshot into the drill backup volume"
 
 # Expected state, taken from the read-only source before anything is mutated; kept in the
 # private work dir, never printed.
-docker run --rm --network none --entrypoint node -v "$snapshot_src:/pull-source:ro" "$image" \
+docker run --rm --network none --entrypoint node --mount type=bind,src="$snapshot_src",dst=/pull-source,readonly "$image" \
   --input-type=module -e "$state_js" /pull-source >"$work/expected.json" 2>/dev/null \
   || fail "could not read the pulled snapshot"
 

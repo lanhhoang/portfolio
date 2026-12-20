@@ -14,13 +14,13 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hostname } from "node:os";
 import { createClient } from "@libsql/client";
 import {
   backupsToDelete,
@@ -78,7 +78,9 @@ async function importDump(dbPath, sql) {
 }
 
 /**
- * @param {string} dir
+ * Media of the newest usable pulled snapshot. A snapshot directory or `uploads/` that is a symlink
+ * or not a directory is never trusted.
+ * @param {string} root
  * @param {{ accountId: string, databaseId: string, bucket: string }} source
  * @returns {Map<string, { etag: string, size: number }> & { dir?: string }}
  */
@@ -89,6 +91,13 @@ function trustedMedia(root, source) {
     .sort()
     .reverse();
   for (const name of names) {
+    try {
+      const snapshot = lstatSync(join(root, name));
+      const uploads = lstatSync(join(root, name, UPLOADS_DIR));
+      if (!snapshot.isDirectory() || !uploads.isDirectory()) continue;
+    } catch {
+      continue;
+    }
     let manifest;
     try {
       manifest = JSON.parse(readFileSync(join(root, name, "manifest.json"), "utf8"));
@@ -151,11 +160,25 @@ export async function runPull({
   try {
     mkdirSync(lock);
   } catch (error) {
-    if (error?.code === "EEXIST")
-      throw new Error(`another pull holds ${LOCK}; remove it only after confirming nothing runs`);
+    if (error?.code === "EEXIST") {
+      let owner = "";
+      try {
+        const o = JSON.parse(readFileSync(join(lock, "owner.json"), "utf8"));
+        if (Number.isSafeInteger(o?.pid) && typeof o.startedAt === "string")
+          owner = ` (pid ${o.pid}, started ${o.startedAt})`;
+      } catch {}
+      throw new Error(
+        `another pull holds ${LOCK}${owner}; remove it only after confirming nothing runs`,
+      );
+    }
     throw error;
   }
+  // The lock directory is ours from here on: every exit below removes it.
   try {
+    writeFileSync(
+      join(lock, "owner.json"),
+      `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname() })}\n`,
+    );
     const name = snapshotName(now);
     const target = join(root, name);
     const partial = join(root, PARTIAL_PREFIX + name);
@@ -242,9 +265,7 @@ export async function runPull({
     }
     return { name, path: target, removed: remove };
   } finally {
-    try {
-      rmdirSync(lock);
-    } catch {}
+    rmSync(lock, { recursive: true, force: true });
   }
 }
 

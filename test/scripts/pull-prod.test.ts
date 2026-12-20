@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -116,7 +117,7 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
         "uploads",
       ]);
       expect(listSnapshots(f.backupDir)).toEqual([
-        { name: r.name, dbBytes: expect.any(Number), uploads: 1 },
+        { name: r.name, dbBytes: expect.any(Number), uploads: 1, pulled: true },
       ]);
       const manifest = JSON.parse(readFileSync(join(r.path, "manifest.json"), "utf8"));
       expect(manifest).toMatchObject({ name: r.name, createdAt: "2026-12-19T03:15:00.000Z" });
@@ -287,6 +288,22 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
           writeFileSync(target, bytesFor(KEY_A));
           unlinkSync(file);
           symlinkSync(target, file);
+        },
+      ],
+      [
+        "a symlinked snapshot directory",
+        (p: string) => {
+          const real = `${p}-real`;
+          renameSync(p, real);
+          symlinkSync(real, p);
+        },
+      ],
+      [
+        "a symlinked uploads directory",
+        (p: string) => {
+          const real = join(p, "..", "uploads-real");
+          renameSync(join(p, "uploads"), real);
+          symlinkSync(real, join(p, "uploads"));
         },
       ],
     ])("does not reuse a snapshot with %s", async (_, damage) => {
@@ -480,6 +497,23 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
     });
   });
 
+  describe("the SQL download timeout", () => {
+    // The body streams for ~600 ms: longer than timeoutMs (per request), shorter than downloadTimeoutMs.
+    const slow = { chunks: 12, delayMs: 50 };
+
+    test("a short downloadTimeoutMs cuts a slow body", async () => {
+      const f = await fixture({ media: {}, apiOptions: { downloadTimeoutMs: 200 } });
+      f.state.slowSql = slow;
+      await expect(f.api.exportSql()).rejects.toThrow(/d1 download: interrupted/);
+    });
+
+    test("the per-request timeoutMs does not cut the download", async () => {
+      const f = await fixture({ media: {}, apiOptions: { timeoutMs: 200 } });
+      f.state.slowSql = slow;
+      expect(await f.api.exportSql()).toContain("__drizzle_migrations");
+    });
+  });
+
   describe("rotation, collisions and locking", () => {
     test("keeps seven newest distinct days and only the newest snapshot per day", async () => {
       const f = await fixture({ media: {} });
@@ -535,6 +569,35 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
       );
       expect(f.names()).toEqual([".pull-prod.lock"]);
       expect(f.log).toEqual([]);
+    });
+
+    test("a held lock's error names the owner's pid and start time", async () => {
+      const f = await fixture({ media: {} });
+      f.mkdir(".pull-prod.lock");
+      writeFileSync(
+        join(f.backupDir, ".pull-prod.lock", "owner.json"),
+        JSON.stringify({ pid: 4242, startedAt: "2026-12-19T03:00:00.000Z", host: "box" }),
+      );
+      await expect(f.pull(18)).rejects.toThrow(/pid 4242.*2026-12-19T03:00:00\.000Z/);
+      expect(existsSync(join(f.backupDir, ".pull-prod.lock", "owner.json"))).toBe(true);
+    });
+
+    test("the lock records its owner while the pull runs and is removed with it", async () => {
+      const f = await fixture({ media: { [KEY_A]: {} } });
+      const release = f.hold(KEY_A);
+      const running = f.pull(18);
+      await f.waitFor((e: { path: string }) => e.path.includes(KEY_A));
+      const owner = JSON.parse(
+        readFileSync(join(f.backupDir, ".pull-prod.lock", "owner.json"), "utf8"),
+      );
+      expect(owner).toEqual({
+        pid: process.pid,
+        startedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+        host: expect.any(String),
+      });
+      release();
+      await running;
+      expect(f.names()).toEqual(["2026-12-18T031500Z"]);
     });
 
     test("two concurrent pulls: one wins, the other leaves nothing behind", async () => {

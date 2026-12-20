@@ -1,10 +1,13 @@
 // Cloudflare transport for `pull:prod`: the D1 export REST API and the R2 REST object API, both
-// through plain `fetch` with one bearer token. Read-only by construction: there is no put/delete.
+// through plain `fetch` with one bearer token. This module never writes to Cloudflare; the token
+// itself can (D1 Edit).
 // Errors carry a stage and a status, never a token, signed URL, SQL or response body.
 import { assertAccount, readMediaBucket } from "./remote-config.mjs";
 
 export const API_BASE = "https://api.cloudflare.com/client/v4";
 const REQUEST_TIMEOUT_MS = 30_000;
+/** The SQL download streams the whole dump; bounded under the 45-minute pull deadline. */
+const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 const POLL_MS = 1_000;
 const DEADLINE_MS = 30 * 60 * 1000;
 /** Largest SQL dump held in memory. */
@@ -45,6 +48,7 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
  *   pollMs?: number,
  *   deadlineMs?: number,
  *   timeoutMs?: number,
+ *   downloadTimeoutMs?: number,
  * }} options
  */
 export function createPullApi({
@@ -54,6 +58,7 @@ export function createPullApi({
   pollMs = POLL_MS,
   deadlineMs = DEADLINE_MS,
   timeoutMs = REQUEST_TIMEOUT_MS,
+  downloadTimeoutMs = DOWNLOAD_TIMEOUT_MS,
 }) {
   const account = `${apiBase}/accounts/${config.accountId}`;
   const auth = { authorization: `Bearer ${config.token}` };
@@ -62,10 +67,11 @@ export function createPullApi({
    * @param {string} stage
    * @param {string} url
    * @param {RequestInit} init
+   * @param {number} [limitMs] covers the headers and, for a streamed body, the body too
    */
-  async function request(stage, url, init) {
+  async function request(stage, url, init, limitMs = timeoutMs) {
     try {
-      return await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      return await doFetch(url, { ...init, signal: AbortSignal.timeout(limitMs) });
     } catch {
       throw new Error(`${stage}: request failed or timed out`);
     }
@@ -138,7 +144,7 @@ export function createPullApi({
     if (parsed.protocol !== "https:" && apiBase === API_BASE)
       throw new Error("d1 export: download URL is not HTTPS");
     // No bearer header: the signed URL is its own credential and goes to another host.
-    const response = await request("d1 download", signed, { redirect: "error" });
+    const response = await request("d1 download", signed, { redirect: "error" }, downloadTimeoutMs);
     if (response.status !== 200 || !response.body)
       throw new Error(`d1 download: HTTP ${response.status}`);
     const chunks = [];

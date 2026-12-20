@@ -2,7 +2,6 @@
 // and without reading a token. Every remote script checks the account before calling `cf`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assertBuiltSiteUrl } from "./e2e-cloudflare.mjs";
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -134,9 +133,12 @@ export function readProductionOrigin({ cwd }) {
 /**
  * Fails unless the Cloudflare build output serves the production origin.
  * @param {{ cwd: string }} options
- * @returns {void}
+ * @returns {Promise<void>}
  */
-export function assertProductionBuild({ cwd }) {
+export async function assertProductionBuild({ cwd }) {
   const origin = readProductionOrigin({ cwd });
+  // Dynamic: e2e-cloudflare.mjs imports e2e/constants.ts (test credentials), which the pull
+  // path (readRemoteConfig, assertAccount, readMediaBucket) and the production image must not load.
+  const { assertBuiltSiteUrl } = await import("./e2e-cloudflare.mjs");
   assertBuiltSiteUrl(join(cwd, ".cloudflare/output/v1/workers/default/worker.config.json"), origin);
 }

@@ -79,6 +79,7 @@ await import("/app/scripts/pull-prod.mjs");
 const busy = process.getActiveResourcesInfo().filter((r) => !["TTYWrap", "PipeWrap"].includes(r));
 console.log(busy.length === 0 ? "clean" : busy.join(","));
 ' 2>/dev/null)" = clean ] || fail "importing the pull scripts failed or did I/O"
+docker exec "$name" test ! -e /app/e2e || fail "the image contains /app/e2e (test credentials)"
 if docker exec "$name" node -e 'import("miniflare").then(() => process.exit(0), () => process.exit(1))' 2>/dev/null; then
   fail "the image contains development dependencies (miniflare resolves)"
 fi

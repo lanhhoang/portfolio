@@ -51,6 +51,7 @@ export async function fixture({ sql, media, pageSize = 1000, apiOptions = {} } =
     fixedCursor: null,
     exportMode: "ok", // ok | fail | active
     exportPolls: 0,
+    slowSql: null, // { chunks, delayMs }: stream the dump slowly instead of at once
     listFailPage: null,
     getOverrides: new Map(), // key -> { status?, header?, body?, interrupt? }
     holds: new Map(),
@@ -117,6 +118,13 @@ export async function fixture({ sql, media, pageSize = 1000, apiOptions = {} } =
     }
     if (entry.path === "/signed/dump.sql") {
       res.writeHead(200, { "content-type": "application/octet-stream" });
+      if (state.slowSql) {
+        const { chunks, delayMs } = state.slowSql;
+        for (let i = 0; i < chunks; i++) {
+          res.write(" ");
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+      }
       return res.end(state.sql);
     }
     const objects = `${base}/r2/buckets/${BUCKET}/objects`;

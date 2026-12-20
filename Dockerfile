@@ -35,10 +35,10 @@ COPY scripts/migrate.mjs scripts/migrate.mjs
 # Online backup and restore, run with `docker compose exec` (docs/operations.md).
 COPY scripts/backup.mjs scripts/backup.mjs
 # Owner-run production pull (docs/operations.md). Every module it imports must be here:
-# remote-config.mjs reads cloudflare.config.ts as text and imports e2e-cloudflare.mjs, which
-# imports e2e/constants.ts. Nothing here runs at startup.
-COPY scripts/pull-prod.mjs scripts/pull-prod-api.mjs scripts/remote-config.mjs scripts/e2e-cloudflare.mjs scripts/
-COPY e2e/constants.ts e2e/constants.ts
+# remote-config.mjs reads cloudflare.config.ts as text; it loads e2e-cloudflare.mjs (and so the
+# test credentials in e2e/constants.ts) only inside assertProductionBuild, which the pull never
+# calls, so neither file ships. Nothing here runs at startup.
+COPY scripts/pull-prod.mjs scripts/pull-prod-api.mjs scripts/remote-config.mjs scripts/
 COPY cloudflare.config.ts cloudflare.config.ts
 # uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
 RUN groupadd --system --gid 65532 app \

@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { createClient } from "@libsql/client";
 import { describe, expect, test } from "vitest";
 import {
@@ -88,7 +89,7 @@ describe("runBackup and runRestore", () => {
     expect(await count(join(result.path, "portfolio.db"))).toBe(1);
     expect(readFileSync(join(result.path, "uploads", "a.png"), "utf8")).toBe("png bytes");
     expect(listSnapshots(backupDir)).toEqual([
-      { name: nightly(14), dbBytes: expect.any(Number), uploads: 1 },
+      { name: nightly(14), dbBytes: expect.any(Number), uploads: 1, pulled: false },
     ]);
   });
 
@@ -158,5 +159,26 @@ describe("runBackup and runRestore", () => {
       await new Promise((done) => server.close(done));
     }
     await expect(assertAppStopped(port)).resolves.toBeUndefined();
+  });
+});
+
+describe("backup.mjs list", () => {
+  test("marks pulled snapshots (manifest has a source) and only those", async () => {
+    const { dataDir, backupDir } = await liveData();
+    await runBackup({ dataDir, backupDir, now: at(14) });
+    await runBackup({ dataDir, backupDir, now: at(15) });
+    const manifest = join(backupDir, nightly(15), "manifest.json");
+    const parsed = JSON.parse(readFileSync(manifest, "utf8"));
+    parsed.source = { accountId: "a", databaseId: "d", bucket: "b" };
+    writeFileSync(manifest, JSON.stringify(parsed));
+    const result = spawnSync(process.execPath, ["scripts/backup.mjs", "list"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, BACKUP_DIR: backupDir },
+    });
+    expect(result.status).toBe(0);
+    const [pulled, local] = result.stdout.trimEnd().split("\n");
+    expect(pulled).toMatch(new RegExp(`^${nightly(15)}  db \\d+ bytes  1 uploads \\(pulled\\)$`));
+    expect(local).toMatch(new RegExp(`^${nightly(14)}  db \\d+ bytes  1 uploads$`));
   });
 });
