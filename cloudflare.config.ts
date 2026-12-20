@@ -6,6 +6,11 @@ export default defineConfig({
     name: "portfolio",
     compatibilityDate: "2026-12-01",
     workersDev: true,
+    observability: {
+      enabled: true,
+      headSamplingRate: 1,
+      logs: { enabled: true, invocationLogs: true },
+    },
     env: {
       DB: bindings.d1({ id: "b1a2a988-6df9-4369-bfeb-7f2d8a0fa671", name: "portfolio" }),
       MEDIA: bindings.r2({ name: "portfolio-media" }),
