@@ -111,3 +111,18 @@ test("the CLI names the file and specifier it rejects", () => {
   expect(result.stderr).toContain("entry.mjs");
   expect(result.stderr).toContain("@libsql/client");
 });
+
+test("prefixed and member require calls are checked", () => {
+  for (const call of [
+    '__require("node:fs");',
+    'globalThis.require("node:fs");',
+    'import.meta.require("node:fs");',
+  ])
+    expect(() => assertAllowed("cloudflare", call)).toThrow();
+  expect(() => assertAllowed("cloudflare", "__require(name);")).toThrow();
+  expect(() => assertAllowed("cloudflare", '__require("svelte");')).not.toThrow();
+});
+
+test("obfuscated_import accepts only literal arguments", () => {
+  expect(() => assertAllowed("cloudflare", `${SVELTE_SHAPE}\nobfuscated_import(x);`)).toThrow();
+});

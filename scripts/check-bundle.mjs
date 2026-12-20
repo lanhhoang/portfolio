@@ -35,12 +35,15 @@ const BUILTINS = new Set(builtinModules);
 const SVELTE_SHAPE =
   /var\s+obfuscated_import\s*=\s*\(\s*module_name\s*\)\s*=>\s*import\(\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)?module_name\s*,?\s*\)\s*;?/g;
 const OBFUSCATED_CALL = /(?<![\w$.])obfuscated_import\s*\(\s*(["'])((?:(?!\1)[^\\\n])*)\1\s*\)/g;
-const REQUIRE_CALL = /(?<![\w$.])require\s*\(/g;
-const REQUIRE_LITERAL = /(?<![\w$.])require\s*\(\s*(["'])((?:(?!\1)[^\\\n])*)\1\s*\)/g;
+// Every call except the declaration's own `obfuscated_import = (`: it must take a literal.
+const OBFUSCATED_ANY = /(?<![\w$.])obfuscated_import\s*\(/g;
+// Any identifier ending in `require`, bare or as a member: require, __require, globalThis.require.
+const REQUIRE_CALL = /(?<![\w$])[\w$]*require\s*\(/g;
+const REQUIRE_LITERAL = /(?<![\w$])[\w$]*require\s*\(\s*(["'])((?:(?!\1)[^\\\n])*)\1\s*\)/g;
 
 /**
  * @param {string} source
- * @returns {{ specifiers: string[], variableImports: number, dynamicRequires: number }}
+ * @returns {{ specifiers: string[], variableImports: number, dynamicRequires: number, dynamicObfuscated: number }}
  */
 function analyze(source) {
   /** @type {string[]} */
@@ -59,7 +62,9 @@ function analyze(source) {
   for (const m of source.matchAll(REQUIRE_LITERAL)) specifiers.push(m[2]);
   const dynamicRequires =
     [...source.matchAll(REQUIRE_CALL)].length - [...source.matchAll(REQUIRE_LITERAL)].length;
-  return { specifiers, variableImports, dynamicRequires };
+  const dynamicObfuscated =
+    [...source.matchAll(OBFUSCATED_ANY)].length - [...source.matchAll(OBFUSCATED_CALL)].length;
+  return { specifiers, variableImports, dynamicRequires, dynamicObfuscated };
 }
 
 /**
@@ -98,7 +103,7 @@ function denied(specifier) {
  * @returns {void}
  */
 export function assertAllowed(target, source) {
-  const { specifiers, variableImports, dynamicRequires } = analyze(source);
+  const { specifiers, variableImports, dynamicRequires, dynamicObfuscated } = analyze(source);
   if (target === "node") {
     if (specifiers.includes("cloudflare:workers")) {
       throw new Error('"cloudflare:workers" in Node output');
@@ -110,6 +115,7 @@ export function assertAllowed(target, source) {
     if (reason) throw new Error(`"${specifier}": ${reason}`);
   }
   if (dynamicRequires > 0) throw new Error("require() with a non-literal argument");
+  if (dynamicObfuscated > 0) throw new Error("obfuscated_import() with a non-literal argument");
   const svelteSites = [...source.matchAll(SVELTE_SHAPE)].length;
   if (svelteSites > 1) throw new Error(`svelte obfuscated_import found ${svelteSites} times`);
   if (variableImports > svelteSites) {

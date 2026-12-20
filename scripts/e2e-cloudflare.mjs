@@ -2,17 +2,31 @@
 // then `astro preview` in the foreground. Never touches the developer's `.dev.vars` or port 4321.
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "../e2e/constants.ts";
 
 const PORT = 4399;
+
+/**
+ * Resolves a scratch directory and refuses anything outside the repository's tmp/, because
+ * freshDir deletes it recursively and the path may come from the shell environment.
+ * @param {string} dir
+ * @returns {string}
+ */
+export function scratchDir(dir) {
+  const path = resolve(dir);
+  const rel = relative(resolve("tmp"), path);
+  if (rel === "" || rel.startsWith("..") || rel.startsWith(sep) || resolve("tmp", rel) !== path)
+    throw new Error(`refusing ${dir}: e2e scratch dirs must be inside tmp/`);
+  return path;
+}
 
 /**
  * @param {string} dir
  * @returns {string}
  */
 function freshDir(dir) {
-  const path = resolve(dir);
+  const path = scratchDir(dir);
   rmSync(path, { recursive: true, force: true });
   mkdirSync(path, { recursive: true });
   return path;
