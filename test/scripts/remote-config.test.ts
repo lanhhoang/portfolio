@@ -130,6 +130,8 @@ test("importing the remote scripts starts nothing", () => {
     "import('./scripts/remote-config.mjs')",
     ".then(() => import('./scripts/remote-d1.mjs'))",
     ".then(() => import('./scripts/cf-preflight.mjs'))",
+    ".then(() => import('./scripts/deploy-guard.mjs'))",
+    ".then(() => import('./scripts/d1-bookmark.mjs'))",
     ".then(() => { const h = process.getActiveResourcesInfo().filter((r) => !['TTYWrap', 'PipeWrap'].includes(r)); console.log(JSON.stringify(h)); })",
   ].join("");
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
