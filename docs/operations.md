@@ -216,6 +216,8 @@ The deploy workflow, `.github/workflows/deploy.yml`, is committed disabled. It r
 - the repository variable `CF_DEPLOY_ENABLED` is exactly `true`. Unset or `false` skips the job;
 - the GitHub environment `production` holds `CLOUDFLARE_API_TOKEN` (account-scoped: Workers Scripts edit and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`, and its deployment branches are limited to `master`.
 
+Before you set `CF_DEPLOY_ENABLED=true`, all of these must have passed: the Workers Paid upgrade, a full CPU sample on Paid with no `exceededCpu` outcome (login, 5 MB image, 10 MB PDF, `/en/blog`), the production client-address check (aggregated `login_attempts` counts from two connections), the remote migration check and the manual first deploy. On the first enabled run, check in its log that the deployment ref is `master`; if it is not, set the variable back to `false` and stop.
+
 Only the `Record bookmark`, `Apply migrations` and `Deploy` steps receive those two credentials. They are never in the app's environment schema (`astro.config.mjs`), `.env.example` or `compose.yaml`. No application secret value appears in the workflow.
 
 ### Quality, then Deploy
@@ -223,6 +225,8 @@ Only the `Record bookmark`, `Apply migrations` and `Deploy` steps receive those 
 Deploy follows a successful Quality run on a push to `master`. It checks out the exact commit that Quality tested, then runs `pnpm build:cf:prod`, the bundle check, the preflight, the bookmark, `pnpm db:migrate:cf --remote` and `cf deploy --prebuilt --no-provision`, with the commit SHA as the message. Pull requests, failed or cancelled Quality runs and other branches do not deploy.
 
 Deploy runs are serialized in the group `deploy-production`, and running deploys are never cancelled. GitHub concurrency is not a first-in-first-out queue: a pending run can be replaced, and runs can arrive out of order. Each run deploys its own SHA, never the current `master`. If a Deploy log shows a stale deployment, report it before you change anything.
+
+Do not re-run a Quality run for an older `master` commit once a newer one has deployed: its success triggers Deploy, which puts that older SHA back in production.
 
 ### Where the bookmark appears
 
@@ -240,7 +244,7 @@ When the Quality run for a merge to `master` passes, Deploy runs with no action 
 
 ### Laptop deploy (`pnpm deploy:cf`)
 
-Use this only as a break-glass path. It runs, in order: `scripts/deploy-guard.mjs`, `pnpm build:cf:prod`, the bundle check, the preflight, the bookmark, `pnpm db:migrate:cf --remote` and `cf deploy --prebuilt --no-provision`. It takes no arguments and has no override.
+Use this only as a break-glass path. It runs, in order: `scripts/deploy-guard.mjs`, `pnpm install --frozen-lockfile` (so the bundle uses the locked dependencies), `pnpm build:cf:prod`, the bundle check, the preflight, the bookmark, `pnpm db:migrate:cf --remote` and `cf deploy --prebuilt --no-provision`. It takes no arguments and has no override.
 
 The guard works like this:
 

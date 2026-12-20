@@ -270,7 +270,7 @@ test("bookmark is validated and logged before returning", async () => {
 
 ```json
 {
-  "deploy:cf": "node scripts/deploy-guard.mjs && pnpm build:cf:prod && node scripts/check-bundle.mjs cloudflare && node scripts/cf-preflight.mjs && node scripts/d1-bookmark.mjs && pnpm db:migrate:cf --remote && DEPLOY_TARGET=cloudflare pnpm exec cf deploy --prebuilt --no-provision --message \"$(git rev-parse HEAD)\""
+  "deploy:cf": "node scripts/deploy-guard.mjs && pnpm install --frozen-lockfile && pnpm build:cf:prod && node scripts/check-bundle.mjs cloudflare && node scripts/cf-preflight.mjs && node scripts/d1-bookmark.mjs && pnpm db:migrate:cf --remote && DEPLOY_TARGET=cloudflare pnpm exec cf deploy --prebuilt --no-provision --message \"$(git rev-parse HEAD)\""
 }
 ```
 

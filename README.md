@@ -49,25 +49,25 @@ pnpm dev                   # http://localhost:4321
 
 ## Scripts
 
-| Command                       | What it does                                                                                            |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Astro dev server                                                                                        |
-| `pnpm build`                  | Production build into `dist/`                                                                           |
-| `pnpm start`                  | Applies migrations, then runs the built server (`PORT`, `HOST`, `DATA_DIR`, `SITE_URL` from the env)    |
-| `pnpm db:generate`            | Generates a migration in `drizzle/` from `schema.ts`; pass `--name <change>`                            |
-| `pnpm format`                 | Biome format, writing changes                                                                           |
-| `pnpm check`                  | `format:check`, `lint` (Biome), `typecheck` (`astro check`), `test` (Vitest)                            |
-| `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                          |
-| `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                         |
-| `pnpm build:cf`               | Cloudflare Worker build into `.cloudflare/output` (`DEPLOY_TARGET=cloudflare cf build`)                 |
-| `pnpm build:cf:prod`          | `build:cf` with the production `SITE_URL` (`https://portfolio.hanthony.workers.dev`); used for deploys  |
-| `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                       |
-| `pnpm db:migrate:cf --local`  | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`); `--remote` targets the remote D1 |
-| `pnpm deploy:cf`              | Guarded laptop deploy: clean, equal `master` only; build, checks, bookmark, migrate, deploy             |
-| `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)         |
-| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                   |
-| `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                      |
-| `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                   |
+| Command                       | What it does                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Astro dev server                                                                                            |
+| `pnpm build`                  | Production build into `dist/`                                                                               |
+| `pnpm start`                  | Applies migrations, then runs the built server (`PORT`, `HOST`, `DATA_DIR`, `SITE_URL` from the env)        |
+| `pnpm db:generate`            | Generates a migration in `drizzle/` from `schema.ts`; pass `--name <change>`                                |
+| `pnpm format`                 | Biome format, writing changes                                                                               |
+| `pnpm check`                  | `format:check`, `lint` (Biome), `typecheck` (`astro check`), `test` (Vitest)                                |
+| `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                              |
+| `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                             |
+| `pnpm build:cf`               | Cloudflare Worker build into `.cloudflare/output` (`DEPLOY_TARGET=cloudflare cf build`)                     |
+| `pnpm build:cf:prod`          | `build:cf` with the production `SITE_URL` (`https://portfolio.hanthony.workers.dev`); used for deploys      |
+| `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                           |
+| `pnpm db:migrate:cf --local`  | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`); `--remote` targets the remote D1     |
+| `pnpm deploy:cf`              | Guarded laptop deploy: clean, equal `master` only; frozen install, build, checks, bookmark, migrate, deploy |
+| `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)             |
+| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                       |
+| `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                          |
+| `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                       |
 
 On the macOS host, always use `pnpm e2e:docker`; Playwright has no Chromium build for it.
 
