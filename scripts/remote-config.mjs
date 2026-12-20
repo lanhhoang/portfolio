@@ -6,6 +6,7 @@ import { assertBuiltSiteUrl } from "./e2e-cloudflare.mjs";
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const BUILD_PROD = new RegExp(
   `^SITE_URL=(https://${LABEL}\\.${LABEL}\\.workers\\.dev) pnpm build:cf$`,
@@ -75,6 +76,28 @@ export function readRemoteConfig({ cwd }) {
   const databaseId = only(db, /\bid\s*:\s*"([^"\n]*)"/g, 'DB id: "<literal>"');
   if (!UUID.test(databaseId)) throw new Error("cloudflare.config.ts: DB id must be a UUID");
   return { accountId, databaseId };
+}
+
+/**
+ * The literal R2 bucket name of the `MEDIA` binding (not its key) from `<cwd>/cloudflare.config.ts`.
+ * @param {{ cwd: string }} options
+ * @returns {string}
+ */
+export function readMediaBucket({ cwd }) {
+  const text = stripComments(readFileSync(join(cwd, "cloudflare.config.ts"), "utf8"));
+  only(text, /\b(MEDIA)\s*:/g, "MEDIA binding");
+  const media = only(
+    text,
+    /\bMEDIA\s*:\s*bindings\.r2\(\s*\{([^{}]*)\}\s*\)/g,
+    "MEDIA: bindings.r2({...})",
+  );
+  only(media, /\b(name)\s*:/g, "MEDIA name key");
+  const name = only(media, /\bname\s*:\s*"([^"\n]*)"/g, 'MEDIA name: "<literal>"');
+  if (!BUCKET.test(name))
+    throw new Error(
+      "cloudflare.config.ts: MEDIA bucket name must be 3-63 lowercase letters, digits or hyphens",
+    );
+  return name;
 }
 
 /**

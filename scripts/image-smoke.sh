@@ -70,6 +70,23 @@ docker exec "$name" node scripts/backup.mjs >/dev/null || fail "backup failed in
 [ "$(docker exec "$name" node scripts/backup.mjs list | wc -l | tr -d ' ')" = 1 ] \
   || fail "backup list did not show exactly one snapshot"
 
+# The production pull ships in the image: its whole import graph loads with no credentials, does no
+# I/O on import, needs no development dependency, and refuses to run unconfigured.
+docker exec "$name" test -f scripts/pull-prod.mjs || fail "scripts/pull-prod.mjs is missing from the image"
+[ "$(docker exec "$name" node --input-type=module -e '
+await import("/app/scripts/pull-prod-api.mjs");
+await import("/app/scripts/pull-prod.mjs");
+const busy = process.getActiveResourcesInfo().filter((r) => !["TTYWrap", "PipeWrap"].includes(r));
+console.log(busy.length === 0 ? "clean" : busy.join(","));
+' 2>/dev/null)" = clean ] || fail "importing the pull scripts failed or did I/O"
+if docker exec "$name" node -e 'import("miniflare").then(() => process.exit(0), () => process.exit(1))' 2>/dev/null; then
+  fail "the image contains development dependencies (miniflare resolves)"
+fi
+if pull_out="$(docker exec -e BACKUP_DIR=/backups -e CF_PULL_TOKEN= "$name" node scripts/pull-prod.mjs 2>&1)"; then
+  fail "pull-prod succeeded without credentials"
+fi
+grep -q '^pull-prod: ' <<<"$pull_out" || fail "pull-prod did not fail with a redacted reason: $pull_out"
+
 uid="$(docker exec "$name" id -u)"
 [ "$uid" = 65532 ] || fail "container runs as uid $uid, expected 65532"
 
@@ -97,4 +114,4 @@ exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 # size under Docker Desktop's containerd image store.
 size="$(docker image ls --format '{{.Size}}' "$image" | head -1)"
 
-echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143, /admin/login 200, /admin -> login, backup ok)"
+echo "image-smoke: OK ($image, $size, uid 65532, /healthz 200, /data writable, migrations $applied/$expected, / -> /fr, /en 200, /zz 404, stop 143, /admin/login 200, /admin -> login, backup ok, pull-prod importable)"

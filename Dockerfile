@@ -34,6 +34,12 @@ COPY drizzle drizzle
 COPY scripts/migrate.mjs scripts/migrate.mjs
 # Online backup and restore, run with `docker compose exec` (docs/operations.md).
 COPY scripts/backup.mjs scripts/backup.mjs
+# Owner-run production pull (docs/operations.md). Every module it imports must be here:
+# remote-config.mjs reads cloudflare.config.ts as text and imports e2e-cloudflare.mjs, which
+# imports e2e/constants.ts. Nothing here runs at startup.
+COPY scripts/pull-prod.mjs scripts/pull-prod-api.mjs scripts/remote-config.mjs scripts/e2e-cloudflare.mjs scripts/
+COPY e2e/constants.ts e2e/constants.ts
+COPY cloudflare.config.ts cloudflare.config.ts
 # uid/gid 65532 is the distroless "nonroot" id; it avoids typical host users.
 RUN groupadd --system --gid 65532 app \
  && useradd --system --uid 65532 --gid app --home-dir /app --shell /usr/sbin/nologin app \

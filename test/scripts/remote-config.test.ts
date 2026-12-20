@@ -4,6 +4,7 @@ import { runPreflight } from "../../scripts/cf-preflight.mjs";
 import {
   assertAccount,
   assertProductionBuild,
+  readMediaBucket,
   readProductionOrigin,
   readRemoteConfig,
 } from "../../scripts/remote-config.mjs";
@@ -140,3 +141,36 @@ test("importing the remote scripts starts nothing", () => {
   expect(result.status).toBe(0);
   expect(JSON.parse(result.stdout.trim())).toEqual([]);
 }, 30_000);
+
+test("reads the literal MEDIA bucket name, not its binding key", () => {
+  expect(readMediaBucket({ cwd: fixture() })).toBe("portfolio-media");
+});
+
+test.each([
+  ["missing", configText().replace(/ {6}MEDIA: .*\n/, "")],
+  ["no options", configText().replace('bindings.r2({ name: "portfolio-media" })', "bindings.r2()")],
+  [
+    "no name",
+    configText().replace(
+      'bindings.r2({ name: "portfolio-media" })',
+      'bindings.r2({ jurisdiction: "eu" })',
+    ),
+  ],
+  ["from the environment", configText().replace('"portfolio-media"', "process.env.BUCKET")],
+  ["malformed name", configText().replace("portfolio-media", "Not_A_Bucket")],
+  ["duplicate binding", configText({ extra: 'MEDIA: bindings.r2({ name: "other-media" }),' })],
+  [
+    "decoy comment only",
+    configText().replace(/MEDIA: .*\n/, '// MEDIA: bindings.r2({ name: "portfolio-media" }),\n'),
+  ],
+])("MEDIA bucket %s fails", (_, config) => {
+  expect(() => readMediaBucket({ cwd: fixture({ config }) })).toThrow();
+});
+
+test("a commented-out MEDIA decoy beside the real one is ignored", () => {
+  const config = configText().replace(
+    /MEDIA: .*\n/,
+    '// MEDIA: bindings.r2({ name: "decoy-media" }),\n      MEDIA: bindings.r2({ name: "portfolio-media" }),\n',
+  );
+  expect(readMediaBucket({ cwd: fixture({ config }) })).toBe("portfolio-media");
+});
