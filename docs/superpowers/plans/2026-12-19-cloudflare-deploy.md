@@ -32,8 +32,9 @@ Playwright 1.66, GitHub Actions.
   `docker compose up -d --build`, `scripts/backup.mjs`, `scripts/restore-drill.sh` keep working unchanged.
 - No runtime platform branching in `src/` (spec anti-goal). Platform code lives only in `src/lib/server/node/**` and
   `src/lib/server/cloudflare/**`; nothing else imports from either folder except `context.ts` through `#platform`.
-- The Node bundle never contains `cloudflare:workers`; the Workers bundle never contains `@libsql/client`, `node:fs`
-  or `node:path`. Enforced by `scripts/check-bundle.mjs` in CI from phase 2.
+- The Node bundle never contains `cloudflare:workers`; the Workers bundle never contains `@libsql/client`, `libsql`,
+  `@libsql/*`, `node:fs`, `node:fs/promises` or `node:path`. Every other Node builtin in the Workers bundle must be on the
+  checker's allowlist with a reason (Option A, phase 2). Enforced by `scripts/check-bundle.mjs` in CI from phase 2.
 - `context.ts` keeps its exports and signatures: `getDb(): Db`, `getStorage(): Storage`, `siteUrl(): URL`,
   `getMailer(): Mailer`, `contactSettings(): ContactSettings`. It stays the only reader of `astro:env`.
 - Biome: `noNodejsModules` / `noProcessGlobal` keep applying to `src/**` except `src/lib/server/node/**`. That includes
@@ -84,8 +85,12 @@ Readonly<[U, ...U[]]>>(batch: T): Promise<BatchResponse<T>>`.
    (already set) and `cf` as a devDependency for `cf/config`.
 10. `@astrojs/cloudflare@15` peers `astro ^7.5.0` and depends on `@cloudflare/vite-plugin ^2.0.3` and `vite ^8.4.2`.
 11. `sanitize-html` pulls `postcss`, whose `lib/{input,map-generator,previous-map}.js` require `fs`/`path`. It is
-    imported only on admin save paths (`content/markdown.ts`), but it is in the Workers bundle. Phase 2 must prove it
-    loads under workerd (likely `compatibilityFlags: ["nodejs_compat"]`).
+    imported only on admin save paths (`content/markdown.ts`), but it is in the Workers bundle. **Measured (2026-12-19,
+    `master` 6c3ffd4):** the bundle has bare `fs`, `path` and `url` imports (postcss, source-map-js, nanoid via
+    sanitize-html). workerd at compatibility date `2026-12-01` resolves them with no flags, so `nodejs_compat` is not
+    set. Owner decision (Option A): these three are allowlisted in the checker; `node:fs`, `node:path` and libsql stay
+    denied. Fallback C, adding `nodejs_compat` if the Cloudflare upload or the first admin save rejects bare builtins,
+    is recorded in phase 3.
 12. Quality workflow uses `concurrency: quality-${{ github.ref }}` with `cancel-in-progress: true`; a deploy job inside
     it could be cancelled mid-migration, so deploy is a separate workflow.
 13. Sibling repos (`yourtube`, `alf`) have only `quality.yml`; no deploy workflow to copy.
@@ -95,15 +100,15 @@ Readonly<[U, ...U[]]>>(batch: T): Promise<BatchResponse<T>>`.
 
 ## Open questions each phase must close first (throwaway script, pinned versions)
 
-| #   | Question                                                                                                           | Phase | Fallback if "no"                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------- |
-| Q1  | Does the Cloudflare build resolve `#platform` through `vite.resolve.alias` set in `astro.config.mjs`?              | 2     | Alias in the Cloudflare Vite plugin config, or a `workerd` condition in `package.json` `imports`     |
-| Q2  | Do the five `last_insert_rowid()` batches return the same ids on D1 (Miniflare) as on libsql?                      | 2     | Rewrite those five to insert the parent with `.returning()`, then batch the children (smallest diff) |
-| Q3  | Does `drizzle-orm/d1/migrator` apply `drizzle/` to a Miniflare D1 unchanged?                                       | 2     | Stop and report: the one-tracking-table rule depends on it                                           |
-| Q4  | How do Node scripts reach local D1 (e2e `sql()`, local migrate)?                                                   | 2     | Miniflare `getD1Database` with the same persist dir as `astro preview`; else `cf d1 execute --local` |
-| Q5  | How is remote D1 migrated with drizzle's tracking rows (D1 REST `/query` from `scripts/migrate-d1.mjs`, or other)? | 3     | Owner decision; do not switch to `d1_migrations` without updating pull/push                          |
-| Q6  | Which API exports D1 and lists/reads R2 with the narrowest token (D1 export REST + R2 REST, or R2 S3 API)?         | 4     | Use what works; record the token scopes in `docs/operations.md`                                      |
-| Q7  | Does workerd give a stable non-empty `context.clientAddress` locally, and `cf-connecting-ip` in prod?              | 2, 3  | Locally: set the header in the e2e server; prod mismatch is a stop-and-report                        |
+| #   | Question                                                                                                           | Phase | Fallback if "no"                                                                                                                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Does the Cloudflare build resolve `#platform` through `vite.resolve.alias` set in `astro.config.mjs`?              | 2     | Proven in scratch (6c3ffd4): the alias wins; the Worker bundle imports `cloudflare:workers` and the Node build does not. Else alias in the Cloudflare Vite plugin config, or a `workerd` condition in `package.json` `imports`           |
+| Q2  | Do the five `last_insert_rowid()` batches return the same ids on D1 (Miniflare) as on libsql?                      | 2     | Rewrite those five to insert the parent with `.returning()`, then batch the children (smallest diff)                                                                                                                                     |
+| Q3  | Does `drizzle-orm/d1/migrator` apply `drizzle/` to a Miniflare D1 unchanged?                                       | 2     | Stop and report: the one-tracking-table rule depends on it                                                                                                                                                                               |
+| Q4  | How do Node scripts reach local D1 (e2e `sql()`, local migrate)?                                                   | 2     | Proven: Miniflare 5 native options (`resourcePersistencePath` = preview's `.cloudflare/state/v3`, `env: { DB: { type: "d1" } }`, no D1 id) reach the same database, both ways; else stop and ask (`cf d1 execute` is absent in cf 1.2.0) |
+| Q5  | How is remote D1 migrated with drizzle's tracking rows (D1 REST `/query` from `scripts/migrate-d1.mjs`, or other)? | 3     | Owner decision; do not switch to `d1_migrations` without updating pull/push                                                                                                                                                              |
+| Q6  | Which API exports D1 and lists/reads R2 with the narrowest token (D1 export REST + R2 REST, or R2 S3 API)?         | 4     | Use what works; record the token scopes in `docs/operations.md`                                                                                                                                                                          |
+| Q7  | Does workerd give a stable non-empty `context.clientAddress` locally, and `cf-connecting-ip` in prod?              | 2, 3  | Locally proven in scratch: `astro preview` gives `127.0.0.1` for both, so no header shim is needed; prod mismatch is a stop-and-report                                                                                                   |
 
 ---
 
@@ -199,7 +204,7 @@ Bundler`), Vitest and the Node build all resolve it there with no config.
 ### Cloudflare config (`cloudflare.config.ts`, phase 2)
 
 - `worker.name: "portfolio"`, `compatibilityDate: "2026-12-01"` (≥ 2026-08-04; use the newest date the installed
-  workerd accepts), `compatibilityFlags` only if Q-fact 11 needs `nodejs_compat`.
+  workerd accepts). No `compatibilityFlags`: fact 11 is closed without `nodejs_compat` (Option A).
 - `worker.env`: `DB` = D1 binding, `MEDIA` = R2 binding, `SITE_URL` plain value. Resource ids/names filled in phase 3
   (`portfolio` D1 database, `portfolio-media` R2 bucket). No KV, no Images.
 - Secrets (set with `cf`, not in the file): `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET`,
@@ -291,12 +296,12 @@ then get → `null`; returned bytes are a copy (mutating them does not change a 
 **Task 2.3: D1 proof tests.** `test/d1/batch.test.ts` on Miniflare D1: apply `drizzle/` with `drizzle-orm/d1/migrator`
 (Q3); assert `__drizzle_migrations` hashes equal the libsql migrator's on `createTestDb()`; run `createProject`,
 `createTag`, the skills, experience and post create paths through `Db` and assert the child rows reference the parent
-id returned (Q2); `claimLoginAttempt` returns the inserted id. Fix per the Q2 fallback if needed. Mark the file so it
+id returned (Q2); `claimLoginAttempt` returns a boolean and reads the inserted id internally from `.returning({ id })` (test that dependency; keep the boolean API). Fix per the Q2 fallback if needed. Mark the file so it
 skips with a clear message only if Miniflare cannot start on the host, and runs in CI always.
 
 **Task 2.4: Bundle check.** `scripts/check-bundle.mjs <node|cloudflare>`: fails if the target's server output
 contains a forbidden specifier (Global Constraints) or, for `cloudflare`, the gzipped Worker bundle is ≥ 3 MB; prints
-the size. Close fact 11 (`nodejs_compat` or not) here.
+the size. Fact 11 is closed by the Option A allowlist and deny list (no `nodejs_compat`).
 
 **Task 2.5: Local workerd run and e2e.** `preview:cf`, `db:migrate:cf --local` (close Q4), `E2E_TARGET` in
 `playwright.config.ts` (cloudflare: migrate local D1 fresh, serve the Cloudflare build on 4399 with `.dev.vars` values
@@ -371,7 +376,7 @@ this phase merges, delete this feature's spec and plans (workflow.md step 4).
 
 ## Review Focus
 
-- **Workers bundle drags in Node-only code** (a shared module imports `node/**`, `@libsql/client` or `node:fs` through
+- **Workers bundle drags in Node-only code** (a shared module imports `node/**`, `@libsql/client` or `node:fs`/`node:path` through
   a new path) → build or first request fails in production only. Pinned by `scripts/check-bundle.mjs` in CI (Task
   2.4) plus the workerd e2e job (Task 2.6).
 - **Snapshot moved between targets is not recognised as migrated** (tracking table mismatch) → home box
