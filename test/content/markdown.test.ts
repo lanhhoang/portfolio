@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { PARITY_HTML, PARITY_SAMPLE } from "../../e2e/markdown-parity";
 import { renderMarkdown } from "../../src/lib/content/markdown";
 
 describe("renderMarkdown", () => {
@@ -61,4 +62,8 @@ describe("renderMarkdown", () => {
   test("escapes HTML inside code blocks instead of dropping it", () => {
     expect(renderMarkdown("`<script>`")).toBe("<p><code>&lt;script&gt;</code></p>\n");
   });
+});
+
+test("Node markdown output is pinned for Worker parity", () => {
+  expect(renderMarkdown(PARITY_SAMPLE)).toBe(PARITY_HTML);
 });
