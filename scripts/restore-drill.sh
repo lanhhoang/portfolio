@@ -50,6 +50,14 @@ if [ -n "$snapshot_src" ]; then
     || { echo "restore-drill: --snapshot must be a snapshot directory holding portfolio.db" >&2; exit 2; }
 fi
 
+# The default pulled-snapshot cycle runs on the host: it needs Node and the dev dependencies.
+if [ -z "$snapshot_src" ]; then
+  if ! command -v node >/dev/null 2>&1 || ! node --input-type=module -e 'await import("miniflare")' >/dev/null 2>&1; then
+    echo "restore-drill: generating a pulled snapshot needs Node 24 and dev dependencies (pnpm install); or pass --snapshot <abs-dir>" >&2
+    exit 2
+  fi
+fi
+
 image="${image_arg:-portfolio:drill}"
 keep_image="${image_arg:+yes}"
 name="portfolio-drill-$$"

@@ -177,7 +177,7 @@ docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>
 docker compose up -d
 ```
 
-`bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one.
+`bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one. The default run generates it on the host, so it needs Node 24 and `pnpm install`; on a Docker-only box pass `--snapshot`.
 
 ### Script and backup settings
 
@@ -217,7 +217,7 @@ Cron has three states:
 
 3. After the phase-5 cutover: the owner replaces the `backup.mjs` line with the uncommented pull line. To switch back, stop any running producer before changing cron.
 
-Use one producer at a time. Rotation is shared, so a manual pull can evict authoritative home-box backups: archive them elsewhere first. Adding credentials does not start any schedule.
+Use one producer at a time. Rotation is shared, so a manual pull can evict authoritative home-box backups: before cutover run trial pulls with `-e BACKUP_DIR=/backups/pull-trial` (see `docs/operations.md`). Adding credentials does not start any schedule.
 
 ## CI
 

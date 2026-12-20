@@ -649,6 +649,29 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
     });
   });
 
+  describe("deadline", () => {
+    test("deadline exceeded publishes nothing, leaves no partial and keeps earlier snapshots", async () => {
+      const f = await fixture();
+      await f.pull(18);
+      const before = f.names();
+      let t = 0;
+      const api = {
+        ...f.api,
+        exportSql: async () => {
+          const sql = await f.api.exportSql();
+          t = 46 * 60 * 1000; // the export "took" 46 minutes
+          return sql;
+        },
+      };
+      await expect(f.pull(19, 7, { api, clock: () => t })).rejects.toThrow("deadline exceeded");
+      expect(f.names()).toEqual(before);
+      expect(leftovers(f)).toEqual([]);
+      expect(listSnapshots(f.backupDir).map((s: { name: string }) => s.name)).toEqual([
+        "2026-12-18T031500Z",
+      ]);
+    });
+  });
+
   describe("entrypoints", () => {
     test("importing the pull modules performs no I/O", () => {
       const code = [

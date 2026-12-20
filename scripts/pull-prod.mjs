@@ -36,6 +36,8 @@ import { createPullApi, readPullConfig } from "./pull-prod-api.mjs";
 /** Same pattern as `MEDIA_KEY` in src/lib/content/uploads.ts (a test pins the parity). */
 export const MEDIA_KEY = /^[a-f0-9]{32}\.(jpg|png|webp|avif|pdf)$/;
 const LOCK = ".pull-prod.lock";
+/** Total bound for one pull, under the one-hour stale-partial threshold of `backupsToDelete`. */
+const DEFAULT_DEADLINE_MS = 45 * 60 * 1000;
 const LINK_FALLBACK = new Set(["EXDEV", "EPERM", "EOPNOTSUPP"]);
 
 /**
@@ -123,6 +125,8 @@ function trustedMedia(root, source) {
  *     getObject(object: { key: string, etag: string, size: number }): Promise<Uint8Array>,
  *   },
  *   link?: (existing: string, target: string) => void,
+ *   deadlineMs?: number,
+ *   clock?: () => number,
  * }} options
  * @returns {Promise<{ name: string, path: string, removed: string[] }>}
  */
@@ -133,7 +137,13 @@ export async function runPull({
   source,
   api,
   link = linkSync,
+  deadlineMs = DEFAULT_DEADLINE_MS,
+  clock = Date.now,
 }) {
+  const started = clock();
+  const checkDeadline = () => {
+    if (clock() - started > deadlineMs) throw new Error("deadline exceeded");
+  };
   backupsToDelete([], keep, now); // rejects an invalid keep before any I/O
   const root = resolve(backupDir);
   mkdirSync(root, { recursive: true });
@@ -181,6 +191,7 @@ export async function runPull({
       const uploads = join(partial, UPLOADS_DIR);
       mkdirSync(uploads);
       for (const object of listed) {
+        checkDeadline();
         const out = join(uploads, object.key);
         const old = trusted.get(object.key);
         let reused = false;
@@ -217,6 +228,7 @@ export async function runPull({
         media: listed.map(({ key, etag, size }) => ({ key, etag, size })),
       };
       writeFileSync(join(partial, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+      checkDeadline();
       renameSync(partial, target);
     } catch (error) {
       rmSync(partial, { recursive: true, force: true });

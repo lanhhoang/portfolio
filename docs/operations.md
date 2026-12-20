@@ -105,7 +105,7 @@ bash scripts/restore-drill.sh
 
 The last line is `restore-drill: OK (…)`. Run it after the first install, and again after changing the Dockerfile or `scripts/backup.mjs`. Then do one real restore of a real snapshot, from your backup folder, on the box before you rely on it: restore the newest snapshot as above, confirm the site, and (to undo) restore the `pre-restore` folder by moving its `portfolio.db` and `uploads` back.
 
-The drill has two cycles: a local backup, then a pulled snapshot. For the second it generates a snapshot from a Miniflare D1 export of synthetic data. To rehearse a real pulled snapshot, run `bash scripts/restore-drill.sh <image> --snapshot <absolute-snapshot-directory>`: the directory must be named like `2026-12-14T031509Z` and hold `portfolio.db`. It is mounted read-only and copied into the drill's own volume, and only counts are logged. Both cycles must print `restore-drill: OK (…)`.
+The drill has two cycles: a local backup, then a pulled snapshot. For the second it generates a snapshot from a Miniflare D1 export of synthetic data. To rehearse a real pulled snapshot, run `bash scripts/restore-drill.sh <image> --snapshot <absolute-snapshot-directory>`: the directory must be named like `2026-12-14T031509Z` and hold `portfolio.db`. It is mounted read-only and copied into the drill's own volume, and only counts are logged. Both cycles must print `restore-drill: OK (…)`. The default run generates the snapshot on the host, so the machine needs Node 24 and the dev dependencies (`pnpm install`); on a Docker-only box pass `--snapshot`. Without either, the script exits 2 before any Docker work.
 
 Record the drill: date, snapshot name, result, in the log below. For a pulled snapshot, write "pulled" in Notes.
 
@@ -155,14 +155,21 @@ docker compose exec -T app node scripts/backup.mjs list
 
 A successful run prints `pull-prod: <stamp> written; removed …`. A failure prints `pull-prod: <reason>` and exits 1; older snapshots stay. Messages name the stage (`d1 export`, `r2 list`, `r2 get`, `import`), never a token, signed URL or SQL. To check the log, look at the last lines of `~/portfolio-pull.log` for those two forms only.
 
-First pull: confirm the snapshot is listed, then restore it with the drill (see "Restore drill"). Incremental check: pull again and confirm `uploads/` in the new snapshot has the same file count (or more) and compare the two snapshots' inodes (`ls -li`): unchanged media shares one. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
+First pull: confirm the snapshot is listed, then restore it with the drill (see "Restore drill"). Before cutover, run manual or trial pulls into a separate root so they never evict the home box's authoritative backups, and so two same-day pulls both survive for the incremental check (a second same-day snapshot in one root removes the first). `backup.mjs` pruning only counts snapshot-named folders, so a `pull-trial` folder inside `/backups` is never touched:
 
-Requests time out after 30 s each, and an export that has not finished after 30 minutes fails.
+```bash
+docker compose exec -T -e BACKUP_DIR=/backups/pull-trial app node scripts/pull-prod.mjs
+docker compose exec -T -e BACKUP_DIR=/backups/pull-trial app node scripts/backup.mjs list
+```
+
+Run it twice (a second apart or more). Incremental check: the second snapshot's `uploads/` has the same file count (or more), and the same media key has the same inode in both (`ls -li /backups/pull-trial/<stamp>/uploads/<key>`; or `stat -c %h` on it prints 2 or more). To restore from that root, stop the app and add `-e BACKUP_DIR=/backups/pull-trial` to `docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>`. Delete the `pull-trial` folder when done. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
+
+Requests time out after 30 s each, and an export that has not finished after 30 minutes fails. The whole pull is bounded at 45 minutes (`deadline exceeded`: nothing published, partial removed), below the one-hour stale-partial threshold.
 
 ### Snapshots
 
 - **Layout.** Same as `backup.mjs`: `portfolio.db`, `uploads/`, `manifest.json`. The manifest gains `source` (account, database, bucket) and `media` (key, ETag, size). Older readers ignore the extra fields, and `list` and `restore` work on both kinds. Media is reused only from a snapshot whose `source` matches.
-- **Retention.** Shared with `backup.mjs`: the newest snapshot of each of the `BACKUP_KEEP` latest days. A second snapshot on the same day removes the older one of that day. A pull before cutover can therefore evict an authoritative home-box backup. Archive those elsewhere and get the owner's approval before a manual pull into the shared folder.
+- **Retention.** Shared with `backup.mjs`: the newest snapshot of each of the `BACKUP_KEEP` latest days. A second snapshot on the same day removes the older one of that day. A pull before cutover into the shared folder can therefore evict an authoritative home-box backup: use the separate `BACKUP_DIR=/backups/pull-trial` root from "Run and check" instead.
 - **Disk and hardlinks.** Unchanged media is hardlinked from the previous snapshot, so one file can sit in several snapshots; the copy falls back to a plain copy where links are not allowed. These snapshots are immutable: `chown` or `chmod` on one file changes every snapshot that shares it. Never edit, chmod or chown a published snapshot in place. Rotation only removes names, and `restore` copies files, so restored data is independent.
 - **Permissions.** `HOST_BACKUP_DIR` must be writable by uid/gid 65532 (or `APP_UID`/`APP_GID`), as for backups.
 - **Consistency.** The D1 export and the later R2 listing are not one transaction. Media is add-only and content-addressed, so every key the database references already exists. If an object is deleted or replaced in R2 meanwhile, the run fails rather than keeping wrong data.
