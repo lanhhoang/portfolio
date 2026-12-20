@@ -15,6 +15,9 @@
 #            15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/backup.mjs
 #          Restore (app stopped): docker compose run --rm --no-deps app node scripts/backup.mjs restore <name>
 #          Full runbook: docs/operations.md
+# Pull:    scripts/pull-prod.mjs copies production D1 and R2 into /backups the same way. It is not
+#          scheduled: keep the backup.mjs cron until the phase-5 cutover, then replace that line with
+#          the pull line (never run both). The disabled example is in docs/operations.md.
 #
 # One process per portfolio.db: never run `pnpm start` on the host, or a
 # second container, against the same data folder while this one is up.
@@ -35,6 +38,13 @@ services:
       DATA_DIR: /data
       SITE_URL: ${SITE_URL:-http://localhost:4321}
       BACKUP_KEEP: "${BACKUP_KEEP:-7}"
+      # Script-only, read by scripts/pull-prod.mjs and by nothing in the app. Empty is fine for
+      # normal startup. The token is a secret with account-wide D1 Edit (it can write); only the
+      # owner sets these and recreates the service to apply them.
+      CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
+      CF_D1_DATABASE_ID: ${CF_D1_DATABASE_ID:-}
+      CF_R2_BUCKET: ${CF_R2_BUCKET:-}
+      CF_PULL_TOKEN: ${CF_PULL_TOKEN:-}
       # Owner login (phase 3). Leave unset to refuse every login. Make the hash with `pnpm admin:hash`, the secret with `pnpm admin:totp`.
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-}
