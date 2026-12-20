@@ -57,6 +57,10 @@ pnpm dev                   # http://localhost:4321
 | `pnpm check`                  | `format:check`, `lint` (Biome), `typecheck` (`astro check`), `test` (Vitest)                         |
 | `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                       |
 | `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                      |
+| `pnpm build:cf`               | Cloudflare Worker build into `.cloudflare/output` (`DEPLOY_TARGET=cloudflare cf build`)              |
+| `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                    |
+| `pnpm db:migrate:cf`          | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`)                                |
+| `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)      |
 | `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                |
 | `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                   |
 | `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                |
@@ -81,6 +85,18 @@ Server-only environment variables, declared in `astro.config.mjs`:
 | `TURNSTILE_SECRET_KEY` | unset                  | Turnstile server secret; see [Contact form](#contact-form)                    |
 
 `PORT` and `HOST` are read by the Node adapter (`4321` and `0.0.0.0` in Docker).
+
+## Cloudflare target (local only)
+
+The site also builds as a Cloudflare Worker with a local D1 database and R2 bucket. The Node build stays the default and
+the only thing deployed today; nothing here touches production. No Cloudflare account is needed: `pnpm preview:cf` runs
+the Worker in local workerd with state under `.cloudflare/state`.
+
+- `DEPLOY_TARGET` (`node`, the default, or `cloudflare`) is read at build time only. `E2E_TARGET` is read only by the
+  tests and Docker script. Neither is a runtime variable.
+- The runtime environment is the same as in [Configuration](#configuration). For the preview, copy `.dev.vars.example` to
+  `.dev.vars` (ignored by git) and fill in the same values.
+- Production deploy, CPU limits and the remote check of the client address belong to phase 3.
 
 ## Data
 
@@ -150,4 +166,4 @@ docker compose up -d
 
 ## CI
 
-`.github/workflows/quality.yml` runs on pushes and pull requests to `master`: `pnpm check` and `pnpm e2e` (Chromium), `pnpm audit --prod --audit-level high`, and the image smoke test. Dependabot opens weekly grouped updates for GitHub Actions and npm.
+`.github/workflows/quality.yml` runs on pushes and pull requests to `master`: `pnpm check` and `pnpm e2e` (Chromium) with the Node bundle check, a Cloudflare job (`pnpm e2e:cf` and the Worker bundle check), `pnpm audit --prod --audit-level high`, and the image smoke test. Dependabot opens weekly grouped updates for GitHub Actions and npm.

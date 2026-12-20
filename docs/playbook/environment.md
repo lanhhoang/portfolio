@@ -22,3 +22,20 @@
 - The image runs as uid 65532 (`APP_UID`/`APP_GID`) with prod deps only. Bind-mounted host folders must be writable
   by that uid.
 - Dates: use the system date (`date +%Y.%m.%d`, `date +%Y%m%d`) for PR titles and branch names, not commit dates.
+
+## Cloudflare target (local)
+
+- `cf` (the Cloudflare CLI, pinned in `package.json`) has no `preview`, `types` or `d1 execute` subcommands. Build with
+  `pnpm build:cf`, preview with `pnpm preview:cf` (builds, migrates the local D1, then `astro preview` on
+  `127.0.0.1:4322`; never 4321). No Cloudflare account or token is needed.
+- Migrate the local D1 with `pnpm db:migrate:cf` (`scripts/migrate-d1.mjs --local`, drizzle's D1 migrator through
+  Miniflare). The Worker types come from the committed ambient declaration
+  `src/lib/server/cloudflare/workers.d.ts`; nothing is generated before `pnpm check`.
+- Ignored state: `.cloudflare/` (build output, preview state in `.cloudflare/state`), `.wrangler/`, `.dev.vars*`
+  (except `.dev.vars.example`), and for e2e `tmp/e2e-cf-env` and `tmp/e2e-cf-state`.
+- `astro preview` reads `.dev.vars` from the Astro root, so `vite.envDir` does not isolate it. `scripts/e2e-cloudflare.mjs`
+  previews with `--root tmp/e2e-cf-env`, a directory holding a copy of `.cloudflare/output`, a re-exporting
+  `astro.config.mjs` and the e2e `.dev.vars`. `vite.envDir` is still set for the build.
+- Docker e2e: `pnpm e2e:docker` runs the Node target, `E2E_TARGET=cloudflare pnpm e2e:docker` the Cloudflare target.
+  Both serve on `127.0.0.1:4399` inside the container. `scripts/e2e-docker.sh` mounts per-checkout volumes for
+  `.cloudflare` and `.wrangler` so Linux workerd output stays off the host.
