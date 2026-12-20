@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach } from "vitest";
 import { createPullApi } from "../../scripts/pull-prod-api.mjs";
 import { runPull } from "../../scripts/pull-prod.mjs";
 import { exportD1, MEDIA_KEY_SEEDED } from "./d1-export.mjs";
@@ -24,9 +23,12 @@ export function genuineDump() {
 }
 
 const cleanups = [];
-afterEach(async () => {
+/** Runs and clears the registered cleanups; Vitest does it after each test, plain `node` callers call it. */
+export async function runCleanups() {
   for (const c of cleanups.splice(0).reverse()) await c();
-});
+}
+// Loaded only under Vitest so this file also runs directly with `node` (test/helpers/pulled-snapshot.mjs).
+if (process.env.VITEST) (await import("vitest")).afterEach(runCleanups);
 
 /** Deterministic bytes (a PNG-looking blob) so each key has distinct content. */
 export function bytesFor(seed, length = 64) {
