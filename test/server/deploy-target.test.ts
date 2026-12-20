@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 test("Cloudflare build sets target on cf itself", () => {
@@ -24,9 +24,9 @@ test("unknown or empty DEPLOY_TARGET fails at config load", () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("DEPLOY_TARGET must be node or cloudflare");
   }
-});
+}, 30_000); // each spawn loads the Astro config (~1 s alone, far longer under a parallel suite)
 
 test("unset and node DEPLOY_TARGET load the Node config", () => {
   expect(loadConfig(undefined).status).toBe(0);
   expect(loadConfig("node").status).toBe(0);
-});
+}, 30_000);
