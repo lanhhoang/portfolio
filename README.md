@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only).
+Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only). It is also built as a Cloudflare Worker for workers.dev, a second target; the home box is unchanged.
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`. Operations runbook: [`docs/operations.md`](docs/operations.md). Polish and audit results: [`docs/polish-audit.md`](docs/polish-audit.md).
 
@@ -25,6 +25,8 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - Home, About and Résumé in a language with no translation show a notice linking to English and are marked `noindex`; the Work and Journal lists show a localized empty state instead. Detail pages link only the languages in which they are public.
 - Every indexable page has an absolute canonical, `hreflang` links only where it has more than one public translation, Open Graph tags, and `BlogPosting` (posts) or `Person` (About) JSON-LD. `/sitemap.xml` lists only public translations and `/robots.txt` blocks `/admin`. Absolute URLs come from `SITE_URL` (see [Configuration](#configuration)); set it to the public origin. The sitemap is cached for five minutes, so a newly due scheduled item can take that long to appear.
 - `/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor; every message is saved and listed in `/admin/messages` (filters, mark read, archive, retry a failed email, delete), and the email to the owner is a notification on top (see [Contact form](#contact-form)).
+- The same app builds as a Cloudflare Worker (`DEPLOY_TARGET=cloudflare`) with D1 and R2. `pnpm deploy:cf` and the deploy workflow are the two paths that publish it to `https://portfolio.hanthony.workers.dev` (workers.dev only). The workflow is committed disabled and stays off until the owner enables it (see [Cloudflare configuration](#cloudflare-configuration)).
+- `pnpm db:migrate:cf --remote` applies `drizzle/` to the remote D1 with the same Drizzle migrator as local, and deploys record a D1 Time Travel bookmark before their first migration.
 - `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
 
 ## Design system
@@ -47,23 +49,25 @@ pnpm dev                   # http://localhost:4321
 
 ## Scripts
 
-| Command                       | What it does                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                    | Astro dev server                                                                                     |
-| `pnpm build`                  | Production build into `dist/`                                                                        |
-| `pnpm start`                  | Applies migrations, then runs the built server (`PORT`, `HOST`, `DATA_DIR`, `SITE_URL` from the env) |
-| `pnpm db:generate`            | Generates a migration in `drizzle/` from `schema.ts`; pass `--name <change>`                         |
-| `pnpm format`                 | Biome format, writing changes                                                                        |
-| `pnpm check`                  | `format:check`, `lint` (Biome), `typecheck` (`astro check`), `test` (Vitest)                         |
-| `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                       |
-| `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                      |
-| `pnpm build:cf`               | Cloudflare Worker build into `.cloudflare/output` (`DEPLOY_TARGET=cloudflare cf build`)              |
-| `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                    |
-| `pnpm db:migrate:cf`          | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`)                                |
-| `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)      |
-| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                |
-| `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                   |
-| `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                |
+| Command                       | What it does                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                    | Astro dev server                                                                                        |
+| `pnpm build`                  | Production build into `dist/`                                                                           |
+| `pnpm start`                  | Applies migrations, then runs the built server (`PORT`, `HOST`, `DATA_DIR`, `SITE_URL` from the env)    |
+| `pnpm db:generate`            | Generates a migration in `drizzle/` from `schema.ts`; pass `--name <change>`                            |
+| `pnpm format`                 | Biome format, writing changes                                                                           |
+| `pnpm check`                  | `format:check`, `lint` (Biome), `typecheck` (`astro check`), `test` (Vitest)                            |
+| `pnpm e2e`                    | Build, then Playwright against the built server (Linux and CI)                                          |
+| `pnpm e2e:docker`             | The same e2e suite inside the Playwright container (macOS host)                                         |
+| `pnpm build:cf`               | Cloudflare Worker build into `.cloudflare/output` (`DEPLOY_TARGET=cloudflare cf build`)                 |
+| `pnpm build:cf:prod`          | `build:cf` with the production `SITE_URL` (`https://portfolio.hanthony.workers.dev`); used for deploys  |
+| `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                       |
+| `pnpm db:migrate:cf --local`  | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`); `--remote` targets the remote D1 |
+| `pnpm deploy:cf`              | Guarded laptop deploy: clean, equal `master` only; build, checks, bookmark, migrate, deploy             |
+| `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)         |
+| `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                   |
+| `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                      |
+| `bash scripts/image-smoke.sh` | Builds the Docker image, boots it and checks health, uid, `/data`, migrations, routes                   |
 
 On the macOS host, always use `pnpm e2e:docker`; Playwright has no Chromium build for it.
 
@@ -71,33 +75,43 @@ On the macOS host, always use `pnpm e2e:docker`; Playwright has no Chromium buil
 
 Server-only environment variables, declared in `astro.config.mjs`:
 
-| Name                  | Default                 | Meaning                                                                       |
-| --------------------- | ----------------------- | ----------------------------------------------------------------------------- |
-| `DATA_DIR`            | `./data`                | Holds `portfolio.db` and `uploads/` (`/data` in Docker)                       |
-| `SITE_URL`            | `http://localhost:4321` | Absolute public URL of the site                                               |
-| `ADMIN_EMAIL`         | unset                   | Owner login email. Login is refused while unset or empty                      |
-| `ADMIN_PASSWORD_HASH` | unset                   | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset |
-| `ADMIN_TOTP_SECRET`   | unset                   | Output of `pnpm admin:totp` (Base32). Login is refused while unset or malformed |
-| `CONTACT_TO`          | unset                   | Where contact notifications go; see [Contact form](#contact-form)             |
-| `RESEND_API_KEY`      | unset                   | Resend API key for notification email; see [Contact form](#contact-form)      |
-| `MAIL_FROM`           | unset                   | Verified sender for notification email; see [Contact form](#contact-form)     |
-| `TURNSTILE_SITE_KEY`  | unset                   | Turnstile widget key; see [Contact form](#contact-form)                       |
-| `TURNSTILE_SECRET_KEY` | unset                  | Turnstile server secret; see [Contact form](#contact-form)                    |
+| Name                   | Default                 | Meaning                                                                         |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `DATA_DIR`             | `./data`                | Holds `portfolio.db` and `uploads/` (`/data` in Docker)                         |
+| `SITE_URL`             | `http://localhost:4321` | Absolute public URL of the site                                                 |
+| `ADMIN_EMAIL`          | unset                   | Owner login email. Login is refused while unset or empty                        |
+| `ADMIN_PASSWORD_HASH`  | unset                   | Output of `pnpm admin:hash` (`pbkdf2_sha256:…`). Login is refused while unset   |
+| `ADMIN_TOTP_SECRET`    | unset                   | Output of `pnpm admin:totp` (Base32). Login is refused while unset or malformed |
+| `CONTACT_TO`           | unset                   | Where contact notifications go; see [Contact form](#contact-form)               |
+| `RESEND_API_KEY`       | unset                   | Resend API key for notification email; see [Contact form](#contact-form)        |
+| `MAIL_FROM`            | unset                   | Verified sender for notification email; see [Contact form](#contact-form)       |
+| `TURNSTILE_SITE_KEY`   | unset                   | Turnstile widget key; see [Contact form](#contact-form)                         |
+| `TURNSTILE_SECRET_KEY` | unset                   | Turnstile server secret; see [Contact form](#contact-form)                      |
 
 `PORT` and `HOST` are read by the Node adapter (`4321` and `0.0.0.0` in Docker).
 
-## Cloudflare target (local only)
+### Cloudflare configuration
 
-The site also builds as a Cloudflare Worker with a local D1 database and R2 bucket. The Node build stays the default and
-the only thing deployed today; nothing here touches production. No Cloudflare account is needed: `pnpm preview:cf` runs
-the Worker in local workerd with state under `.cloudflare/state`.
+The Worker keeps three kinds of value apart:
+
+- **Worker secrets** (`ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) are stored in Cloudflare and reach the Worker as secret bindings. `SITE_URL` is a plain binding, set at build time by `pnpm build:cf:prod`.
+- **CI and laptop credentials** (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) are used only by the deploy steps. They are not in the app's environment schema (`astro.config.mjs`), `.env.example` or `compose.yaml`.
+- **Identifiers** (the account id, the D1 UUID and the R2 bucket name) are public and live in `cloudflare.config.ts`, not in the environment.
+
+The repository variable `CF_DEPLOY_ENABLED` must be `true` for the deploy workflow to run; it is unset by default. Setup, rotation, the bookmark, rollback and the laptop guard are in [`docs/operations.md`](docs/operations.md#cloudflare-workersdev).
+
+## Cloudflare target
+
+The site also builds as a Cloudflare Worker with a D1 database and R2 bucket. The Node build stays the default and the
+home box is still the only copy of the content. No Cloudflare account is needed for the local target: `pnpm preview:cf`
+runs the Worker in local workerd with state under `.cloudflare/state`.
 
 - `DEPLOY_TARGET` (`node`, the default, or `cloudflare`) is read at build time only. `E2E_TARGET` is read only by the
   tests and Docker script. Neither is a runtime variable.
 - The runtime environment is the same as in [Configuration](#configuration). For the preview, copy `.dev.vars.example` to
   `.dev.vars` (ignored by git) and fill in the same values. `SITE_URL` is the exception: it is baked in at build time
   from the shell (`SITE_URL=… pnpm build:cf`, default `http://127.0.0.1:4322`), so it does not go in `.dev.vars`.
-- Production deploy, CPU limits and the remote check of the client address belong to phase 3.
+- Production deploys and their checks are described in [`docs/operations.md`](docs/operations.md#cloudflare-workersdev).
 
 ## Data
 
@@ -124,11 +138,11 @@ Use at least 12 characters. The hash has no `$`, so Docker Compose leaves it alo
 
 `/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor. Every message is saved first and shown in `/admin/messages`; the email to you is a notification on top.
 
-| Variable                                       | Effect                                                                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `CONTACT_TO`                                   | Where notifications go. Unset: messages are saved and marked **Delivery failed** ("CONTACT_TO is not set"). |
-| `RESEND_API_KEY` and `MAIL_FROM`               | Both set: email through Resend (the sender must be on a domain verified in Resend). Otherwise the server only logs `mail to …: <subject>`, never the body. |
-| `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` | Both set: the form shows a Cloudflare Turnstile check and verifies it on the server. Otherwise no check. |
+| Variable                                        | Effect                                                                                                                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONTACT_TO`                                    | Where notifications go. Unset: messages are saved and marked **Delivery failed** ("CONTACT_TO is not set").                                                |
+| `RESEND_API_KEY` and `MAIL_FROM`                | Both set: email through Resend (the sender must be on a domain verified in Resend). Otherwise the server only logs `mail to …: <subject>`, never the body. |
+| `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` | Both set: the form shows a Cloudflare Turnstile check and verifies it on the server. Otherwise no check.                                                   |
 
 Spam controls: a hidden `website` field (bots that fill it get a normal-looking success and nothing is saved), three messages per hour per network address, optional Turnstile. The address is stored only as a hash.
 

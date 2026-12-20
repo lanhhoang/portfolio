@@ -1,4 +1,6 @@
-# Operations (home box, LAN only)
+# Operations
+
+This runbook covers two targets. The sections up to the Cloudflare section are for the home box (one LAN container). The [Cloudflare (workers.dev)](#cloudflare-workersdev) section at the end covers the Worker.
 
 The site is one container (`portfolio`) from `compose.yaml`. Data: `/data` (`portfolio.db` and `uploads/`), the volume `portfolio-data` or the folder `HOST_DATA_DIR`. Backups: `/backups`, the volume `portfolio-backups` or the folder `HOST_BACKUP_DIR`. The image runs as uid/gid 65532 unless `APP_UID`/`APP_GID` say otherwise.
 
@@ -155,3 +157,131 @@ Tick each item on the box, from a phone and a desktop on the LAN.
 - [ ] Contact email delivered to `CONTACT_TO` from the box (see "Contact email check").
 - [ ] A backup exists in the second-disk folder, the nightly cron has run once, `scripts/restore-drill.sh` passed, and one real restore was done and logged in the drill table.
 - [ ] `docs/polish-audit.md` has no open item marked "blocking".
+
+## Cloudflare (workers.dev)
+
+The Worker serves `https://portfolio.hanthony.workers.dev`. Only the workers.dev address is attached; the custom domain comes in a later phase. The home box above is unchanged and remains the authoritative copy of the content. Until off-platform backups exist, the D1 database holds only disposable content and is not a copy of the home box.
+
+### Owner setup
+
+- Plan: Workers Paid. The owner chose it on 2026-12-20 because the Free plan's 10 ms CPU limit failed on a login request (17 ms). Hashing is unchanged: PBKDF2-SHA256 at 100,000 iterations.
+- Log in with your own account in a private terminal: `pnpm exec cf auth login`. Do not put a token in the repository, `.env` or the shell history.
+- Resources: D1 database `portfolio` and R2 bucket `portfolio-media`. The account id and the D1 UUID are public identifiers, held in `cloudflare.config.ts`. Neither is a secret.
+- Time Travel retention: Cloudflare's documentation lists 30 days on Paid (7 days on Free). Confirm the value for this database in the dashboard before you rely on a bookmark.
+
+### Worker secrets
+
+Eight secrets live in Cloudflare, not in `.env`: `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `CONTACT_TO`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. `SITE_URL` is a plain binding, not a secret.
+
+First deploy (bootstrap). The CLI cannot set secrets on a Worker that does not exist yet, so the first deploy carries them in a JSON file:
+
+1. Create a private directory outside the repository and not under `/tmp`: `mkdir -m 700 <private-dir>`, then `umask 077`. Write a JSON object that maps each of the eight names to its string value. Use JSON, not dotenv, which expands `$VAR` inside values. Do this with tracing and screen recording off.
+2. From the checkout at the authorized commit, run the build and checks, then deploy with the file:
+
+   ```bash
+   export DEPLOY_TARGET=cloudflare
+   pnpm build:cf:prod
+   node scripts/check-bundle.mjs cloudflare
+   node scripts/cf-preflight.mjs
+   pnpm exec cf deploy --prebuilt --no-provision --message "$(git rev-parse HEAD)" --secrets-file <path-to-json-file>
+   ```
+
+   Run each step only if the previous one succeeded. Do not export any of the eight names in this shell.
+
+3. Delete the file immediately, whatever the outcome: `rm <path-to-json-file>`, then confirm it is gone. Remove the private directory if you created it only for this step. Do not rely on secure-erase flags.
+4. Check the names with `pnpm exec cf workers secrets list --worker portfolio`. The output shows names and versions only.
+
+Rotations. Once the Worker exists, rotate one name at a time at the masked prompt:
+
+```bash
+pnpm exec cf workers secrets update <NAME> --worker portfolio --type secret_text
+```
+
+Run it once per name. Never run it before the Worker exists. Never pass a value in argv (`--text`) or in a file.
+
+### Configuration
+
+- `pnpm build:cf:prod` sets `SITE_URL=https://portfolio.hanthony.workers.dev` and runs `pnpm build:cf`. Every production build uses it. A plain `pnpm build:cf` bakes in the local origin, `http://127.0.0.1:4322`, and the preflight refuses that origin for a deploy.
+- `scripts/cf-preflight.mjs` runs before any remote command. It checks that the built `worker.config.json` carries the production origin. It also checks that `CLOUDFLARE_ACCOUNT_ID`, when it is set (even as an empty string), matches the account id in `cloudflare.config.ts`. An absent variable passes; an empty one fails.
+- `cloudflare.config.ts` holds the account id and the D1 UUID. `scripts/remote-config.mjs` reads them with strict patterns and never executes that file. Comments are ignored, and an unrecognized or duplicated identifier stops the command.
+
+### Testing a change before merge
+
+Test a pull request on the home box with the Node steps above before you merge it. The Worker changes only when a commit reaches `master`. No Worker deploy comes from a branch.
+
+### Activation
+
+The deploy workflow, `.github/workflows/deploy.yml`, is committed disabled. It runs only when:
+
+- the repository variable `CF_DEPLOY_ENABLED` is exactly `true`. Unset or `false` skips the job;
+- the GitHub environment `production` holds `CLOUDFLARE_API_TOKEN` (account-scoped: Workers Scripts edit and D1 edit) and `CLOUDFLARE_ACCOUNT_ID`, and its deployment branches are limited to `master`.
+
+Only the `Record bookmark`, `Apply migrations` and `Deploy` steps receive those two credentials. They are never in the app's environment schema (`astro.config.mjs`), `.env.example` or `compose.yaml`. No application secret value appears in the workflow.
+
+### Quality, then Deploy
+
+Deploy follows a successful Quality run on a push to `master`. It checks out the exact commit that Quality tested, then runs `pnpm build:cf:prod`, the bundle check, the preflight, the bookmark, `pnpm db:migrate:cf --remote` and `cf deploy --prebuilt --no-provision`, with the commit SHA as the message. Pull requests, failed or cancelled Quality runs and other branches do not deploy.
+
+Deploy runs are serialized in the group `deploy-production`, and running deploys are never cancelled. GitHub concurrency is not a first-in-first-out queue: a pending run can be replaced, and runs can arrive out of order. Each run deploys its own SHA, never the current `master`. If a Deploy log shows a stale deployment, report it before you change anything.
+
+### Where the bookmark appears
+
+Every deploy prints a line like this before its first migration:
+
+```text
+d1-bookmark: database <id> at <ISO time> sha <sha> bookmark <bookmark>
+```
+
+In CI it appears in the Deploy log, step `Record bookmark`. From a laptop it appears in the `pnpm deploy:cf` output. Save it. It is the only recovery point for that deploy's migration.
+
+### Normal merge deploys
+
+When the Quality run for a merge to `master` passes, Deploy runs with no action from you. Migrations run first, then the prebuilt Worker is uploaded. Check the Deploy log for the SHA, the bookmark line and the migration result.
+
+### Laptop deploy (`pnpm deploy:cf`)
+
+Use this only as a break-glass path. It runs, in order: `scripts/deploy-guard.mjs`, `pnpm build:cf:prod`, the bundle check, the preflight, the bookmark, `pnpm db:migrate:cf --remote` and `cf deploy --prebuilt --no-provision`. It takes no arguments and has no override.
+
+The guard works like this:
+
+- If `CI` is set to a nonempty value, the guard returns early. CI deploys the exact SHA that Quality tested. An empty `CI` value does not skip the checks.
+- Otherwise the working tree must be clean, including untracked files. `git fetch origin master` must succeed, `FETCH_HEAD` must equal `origin/master`, `HEAD` must equal `origin/master`, and the tree must still be clean. Any failure stops the deploy.
+
+Run it only from a clean, equal `master`. Laptop and CI deploys do not lock each other, because GitHub's concurrency does not cover a laptop. Check the Actions tab for an active Deploy run before you start.
+
+### What a failed stage leaves
+
+- Guard, build, bundle check or preflight fails: nothing remote has changed.
+- Bookmark fails: nothing has changed. The migration and the deploy did not start.
+- Migration fails: the D1 batch is atomic. The failed batch leaves no partial schema or rows, the old code keeps serving, and the schema is unchanged.
+- Deploy fails: the migration is already applied. The old code keeps serving on the expanded schema.
+
+Never retry an uncertain migration or deploy automatically. First inspect:
+
+- the migration tracking table: `pnpm exec cf d1 query <UUID> --sql 'select hash, created_at from __drizzle_migrations order by created_at'`;
+- the bookmark printed for that run;
+- the active SHA, on the Workers dashboard deployments page. The installed `cf` (1.2.0) has no deployments command, so the dashboard is the source here.
+
+Gradual split: if a gradual deployment split is active, `cf deploy` asks whether to replace it with 100%. In non-interactive CI without `--force`, the deploy cancels and leaves the split unchanged. Do not pass `--force`. Check the active deployment on the dashboard first, then decide.
+
+### Rollback
+
+Code rollback: revert the pull request and merge it through a green Quality run, which then deploys the revert. Do not force-push and do not deploy from a laptop. A revert does not undo D1. Migrations use expand and contract: old code runs against the expanded schema, so a revert must tolerate that schema.
+
+Data rollback is owner-only, and it discards writes:
+
+1. Set `CF_DEPLOY_ENABLED` to unset or `false`.
+2. Wait for any running Deploy to finish.
+3. Freeze admin edits.
+4. Note the database UUID, the bookmark and the SHA.
+5. Accept that writes made after the bookmark are lost.
+6. Run `pnpm exec cf d1 time-travel restore <UUID> --bookmark <BOOKMARK>` and type the confirmation at the prompt.
+7. Save the previous bookmark that the restore response prints. It is the undo point for the restore.
+8. Verify the tracking table, `/healthz`, login, media and content, using code compatible with the restored schema.
+9. Re-enable automation only after step 8. Do not redeploy at once in a way that reapplies an unwanted migration.
+
+While a restore is running, nobody runs `pnpm deploy:cf` from a laptop.
+
+`--force` skips the confirmation prompt. Use it only with explicit approval, and record that approval in the runbook entry. Never add it automatically.
+
+Limits: a restore does not restore R2 uploads. Time Travel is not a replacement for off-platform backups. Rehearse restores on disposable benchmark data only.
