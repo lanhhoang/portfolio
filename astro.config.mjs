@@ -1,10 +1,16 @@
 // @ts-check
+import cloudflare from "@astrojs/cloudflare";
 import node from "@astrojs/node";
 import svelte from "@astrojs/svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { defineConfig, envField } from "astro/config";
 import { THEME_INIT_SCRIPT } from "./src/lib/theme/init-script.ts";
+
+const target = process.env.DEPLOY_TARGET ?? "node";
+if (!["node", "cloudflare"].includes(target))
+  throw new Error("DEPLOY_TARGET must be node or cloudflare");
 
 // Astro's csp:true hashes its own scripts but not an `is:inline` script, and
 // Astro.csp.insertScriptHash from a layout had no effect (verified), so the
@@ -15,7 +21,14 @@ const themeHash = `sha256-${createHash("sha256").update(THEME_INIT_SCRIPT).diges
 export default defineConfig({
   output: "server",
   trailingSlash: "never",
-  adapter: node({ mode: "standalone" }),
+  adapter:
+    target === "cloudflare"
+      ? cloudflare({
+          imageService: "passthrough",
+          persistState: { path: process.env.CF_STATE_DIR ?? ".cloudflare/state" },
+        })
+      : node({ mode: "standalone" }),
+  session: target === "cloudflare" ? false : undefined,
   integrations: [svelte()],
   security: {
     checkOrigin: true,
@@ -29,7 +42,21 @@ export default defineConfig({
     },
     actionBodySizeLimit: 12 * 1024 * 1024,
   },
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    // The e2e runs point this at an env dir of their own, so the developer's `.dev.vars` is never read.
+    envDir: target === "cloudflare" ? process.env.CF_ENV_DIR : undefined,
+    resolve:
+      target === "cloudflare"
+        ? {
+            alias: {
+              "#platform": fileURLToPath(
+                new URL("./src/lib/server/cloudflare/platform.ts", import.meta.url),
+              ),
+            },
+          }
+        : undefined,
+  },
   env: {
     schema: {
       DATA_DIR: envField.string({ context: "server", access: "secret", default: "./data" }),
