@@ -55,7 +55,7 @@ fi
 
 # Linux node_modules live in a named volume so the host's macOS binaries
 # (esbuild, rollup, libsql) are never replaced. dist/ and .astro/ get their
-# own volumes too, so a Linux build never overwrites the host's. The name
+# own volumes too (and .cloudflare/.wrangler, so Linux workerd output stays off the host), so a Linux build never overwrites the host's. The name
 # carries a hash of the repo path so two worktrees don't share them. e2e
 # data goes to tmp/e2e-data only; data/ is hidden behind an empty tmpfs.
 prefix="portfolio-e2e-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"
@@ -64,6 +64,8 @@ mounts=(
   -v "$prefix-dist:/work/dist"
   -v "$prefix-astro:/work/.astro"
   -v "$prefix-cache:/root/.cache"
+  -v "$prefix-cloudflare:/work/.cloudflare"
+  -v "$prefix-wrangler:/work/.wrangler"
 )
 if [ -d data ]; then
   mounts+=(--mount "type=tmpfs,dst=/work/data")
@@ -76,6 +78,9 @@ if ! command -v pnpm >/dev/null 2>&1; then
   npm install -g --silent --prefix /root/.cache/npm-global "pnpm@$pnpm_version"
 fi
 pnpm install --frozen-lockfile
+if [ "${E2E_TARGET:-node}" = cloudflare ]; then
+  exec pnpm e2e:cf "$@"
+fi
 exec pnpm e2e "$@"'
 
 # shellcheck disable=SC2086
@@ -83,6 +88,7 @@ exec pnpm e2e "$@"'
   -v "$PWD":/work -w /work \
   "${mounts[@]}" \
   -e CI \
+  -e E2E_TARGET \
   -e "pnpm_version=$pnpm_version" \
   -e pnpm_config_store_dir=/root/.cache/pnpm-store \
   -e PATH=/root/.cache/npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \

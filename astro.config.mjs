@@ -23,7 +23,10 @@ export default defineConfig({
   trailingSlash: "never",
   adapter:
     target === "cloudflare"
-      ? cloudflare({ imageService: "passthrough" })
+      ? cloudflare({
+          imageService: "passthrough",
+          persistState: { path: process.env.CF_STATE_DIR ?? ".cloudflare/state" },
+        })
       : node({ mode: "standalone" }),
   session: target === "cloudflare" ? false : undefined,
   integrations: [svelte()],
@@ -41,6 +44,8 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // The e2e runs point this at an env dir of their own, so the developer's `.dev.vars` is never read.
+    envDir: target === "cloudflare" ? process.env.CF_ENV_DIR : undefined,
     resolve:
       target === "cloudflare"
         ? {

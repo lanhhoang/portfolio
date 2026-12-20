@@ -15,7 +15,8 @@ test("the Worker preview matches Node's normalized DOM", async ({ page }) => {
   await page.getByRole("button", { name: "Create post" }).click();
   await page.getByLabel("Body (Markdown)").fill(PARITY_SAMPLE);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByTestId("md-preview")).not.toBeEmpty();
+  // "Rendering…" is not empty, so wait for the rendered heading.
+  await expect(page.getByTestId("md-preview").locator("h1")).toBeVisible();
   const same = await page.evaluate((html) => {
     const template = document.createElement("template");
     template.innerHTML = html;

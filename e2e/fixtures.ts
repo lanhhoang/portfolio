@@ -1,25 +1,50 @@
 import { createClient } from "@libsql/client";
 import type { Page } from "@playwright/test";
+import { localD1Sql, openLocalD1 } from "../scripts/local-d1.mjs";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "./constants";
 import { parseTotpSecret, totpCode, totpStep } from "../src/lib/server/auth/totp";
 
-export const ADMIN_EMAIL = "owner@example.test";
-export const ADMIN_PASSWORD = "e2e-test-password";
-/** `hashPassword("e2e-test-password")`, generated once with `pnpm admin:hash`. Committed on purpose: test-only. */
-export const ADMIN_PASSWORD_HASH =
-  "pbkdf2_sha256:100000:gQbjn1jgsdR7IqokVbYSvQ:JLMxzCTOoMT3OF4e4eRx_vLoZl9dvHrQihdLNrUVQIg";
-/** 20 random bytes in Base32, generated once with `pnpm admin:totp`. Committed on purpose: test-only. */
-export const ADMIN_TOTP_SECRET = "QQ5ODHW6HQAPX74LSPWT3JIXJZ4C637A";
+export { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET };
 
 /** The code the owner's authenticator app shows right now. */
 export async function currentCode(): Promise<string> {
   return totpCode(parseTotpSecret(ADMIN_TOTP_SECRET) as Uint8Array, totpStep(new Date()));
 }
 
-/** The database the e2e server uses (playwright.config.ts sets DATA_DIR=tmp/e2e-data). */
-export async function sql(statement: string, args: (string | number)[] = []) {
+let shared: Promise<{ binding: unknown; dispose: () => Promise<void> }> | undefined;
+
+/** One Miniflare for the whole runner process: `login()` calls `sql()` on every test. */
+function sharedD1() {
+  if (!shared) {
+    shared = openLocalD1();
+  }
+  return shared;
+}
+
+/** Closes the shared local D1 (Playwright `globalTeardown`). */
+export async function closeSharedD1(): Promise<void> {
+  const open = shared;
+  shared = undefined;
+  if (open) await (await open).dispose();
+}
+
+/** The database the e2e server uses: D1 on the Cloudflare target, else tmp/e2e-data (playwright.config.ts). */
+export async function sql(
+  statement: string,
+  args: (string | number)[] = [],
+): Promise<Record<string, unknown>[]> {
+  if (process.env.E2E_TARGET === "cloudflare") {
+    const open = await sharedD1();
+    return localD1Sql(statement, args, {
+      open: async () => ({ ...open, dispose: async () => {} }),
+    });
+  }
   const client = createClient({ url: "file:tmp/e2e-data/portfolio.db" });
   try {
-    return (await client.execute({ sql: statement, args })).rows;
+    return (await client.execute({ sql: statement, args })).rows as unknown as Record<
+      string,
+      unknown
+    >[];
   } finally {
     client.close();
   }
