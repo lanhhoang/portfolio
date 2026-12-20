@@ -6,6 +6,10 @@ data
 tmp
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+.cloudflare
+.wrangler
 test-results
 playwright-report
 .claude
