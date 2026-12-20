@@ -44,7 +44,8 @@ Playwright 1.66, GitHub Actions.
   export imports into libsql and `scripts/migrate.mjs` sees it as up to date, and the reverse.
 - Migrations stay backward-compatible with the previous release (expand, then contract in a later PR). Never
   hand-edit `drizzle/`; `pnpm db:generate --name <change>`.
-- Workers Free plan (10 ms CPU per request, 3 MB compressed bundle). Password hashing (PBKDF2-SHA256, 100 000
+- Workers Paid plan (owner decision 2026-12-20, after Free's 10 ms CPU limit failed at 17 ms on login; 3 MB compressed
+  bundle budget kept). Password hashing (PBKDF2-SHA256, 100 000
   iterations) is not changed without the owner.
 - `@astrojs/cloudflare`, `cf` and `miniflare` are devDependencies: the Node runtime image (`pnpm install --prod`) must
   not grow by the workerd binary.
@@ -214,16 +215,17 @@ Bundler`), Vitest and the Node build all resolve it there with no config.
 
 ### Scripts (`package.json`)
 
-| Script          | Command (sketch)                                                                                              | Phase |
-| --------------- | ------------------------------------------------------------------------------------------------------------- | ----- |
-| `build`         | unchanged (`astro build`, Node)                                                                               | –     |
-| `build:cf`      | `DEPLOY_TARGET=cloudflare cf build`                                                                           | 2     |
-| `preview:cf`    | local workerd on port 4322 with local D1/R2, migrated first                                                   | 2     |
-| `db:migrate:cf` | `node scripts/migrate-d1.mjs --local \| --remote`                                                             | 2, 3  |
-| `e2e:cf`        | `pnpm build:cf && E2E_TARGET=cloudflare playwright test`                                                      | 2     |
-| `deploy:cf`     | guard (outside CI) → `build:cf` → bookmark → `db:migrate:cf --remote` → `cf deploy --prebuilt --no-provision` | 3     |
-| `pull:prod`     | `node scripts/pull-prod.mjs`                                                                                  | 4     |
-| `push:cf`       | `node scripts/push-to-cf.mjs`                                                                                 | 5     |
+| Script          | Command (sketch)                                                                                                                                   | Phase |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `build`         | unchanged (`astro build`, Node)                                                                                                                    | –     |
+| `build:cf`      | `DEPLOY_TARGET=cloudflare cf build`                                                                                                                | 2     |
+| `preview:cf`    | local workerd on port 4322 with local D1/R2, migrated first                                                                                        | 2     |
+| `db:migrate:cf` | `node scripts/migrate-d1.mjs --local \| --remote`                                                                                                  | 2, 3  |
+| `e2e:cf`        | `pnpm build:cf && E2E_TARGET=cloudflare playwright test`                                                                                           | 2     |
+| `build:cf:prod` | `SITE_URL=<workers.dev origin> pnpm build:cf` (`SITE_URL` is baked in at build time)                                                               | 3     |
+| `deploy:cf`     | guard (outside CI) → `build:cf:prod` → bundle check → `cf-preflight` → bookmark → `db:migrate:cf --remote` → `cf deploy --prebuilt --no-provision` | 3     |
+| `pull:prod`     | `node scripts/pull-prod.mjs`                                                                                                                       | 4     |
+| `push:cf`       | `node scripts/push-to-cf.mjs`                                                                                                                      | 5     |
 
 `scripts/e2e-docker.sh` forwards `E2E_TARGET` into the container so `E2E_TARGET=cloudflare pnpm e2e:docker` runs the
 workerd suite on this host (workerd's Linux binary installs into the container's `node_modules` volume).
@@ -243,7 +245,7 @@ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.e
 - `concurrency: { group: deploy-production, cancel-in-progress: false }`.
 - `environment: production` holding `CLOUDFLARE_API_TOKEN` (Workers Scripts edit + D1 edit, this account) and
   `CLOUDFLARE_ACCOUNT_ID`.
-- Checks out `github.event.workflow_run.head_sha`; steps `pnpm build:cf` → `node scripts/d1-bookmark.mjs` (logged) →
+- Checks out `github.event.workflow_run.head_sha`; steps `pnpm build:cf:prod` → `check-bundle.mjs cloudflare` → `cf-preflight` → `node scripts/d1-bookmark.mjs` (logged) →
   `pnpm db:migrate:cf --remote` → `cf deploy --prebuilt --no-provision --message <sha>`. Action pins as in
   `quality.yml`.
 - Quality must include the workerd e2e job (phase 2) so "Quality green" covers both targets.
@@ -315,14 +317,15 @@ host), `testing.md` (two targets). Docs commit.
 ### Phase 3: Production on `*.workers.dev` and deploy-on-merge
 
 **Task 3.1: Resources and first manual deploy (owner in the loop).** Owner creates the D1 database and R2 bucket
-(commands listed in the phase file), sets Worker secrets and `SITE_URL` to the `workers.dev` URL; ids go into
-`cloudflare.config.ts`. `scripts/migrate-d1.mjs --remote` (close Q5), first `cf deploy --prebuilt --no-provision`.
+(commands listed in the phase file) and sets Worker secrets; ids go into `cloudflare.config.ts`, and the `workers.dev`
+`SITE_URL` comes from `build:cf:prod` (checked on the built output by `cf-preflight`). `scripts/migrate-d1.mjs --remote` (close Q5), first `cf deploy --prebuilt --no-provision`.
 Owner smoke: `/healthz`, `/en`, admin login with TOTP, an upload, the contact form.
 
 **Task 3.2: CPU benchmark gate.** Moved here from spec phase 2: measuring needs a real Worker, and this is the first
 one. Measure CPU ms (Workers observability or `cf` tail) for login, a 5 MB image upload, a 10 MB PDF upload, and
-`/en/blog`. Record numbers and compressed bundle size in the phase PR. **If any exceeds 10 ms, stop and bring the
-numbers to the owner** (Paid plan vs. lower iterations); do not continue to 3.3. Close Q7 in prod
+`/en/blog`. Record numbers and compressed bundle size in the phase PR. The Free 10 ms limit failed (17 ms on a login request) and the owner chose
+Workers Paid (2026-12-20): record the numbers, and **stop on any `exceededCpu` outcome**; do not continue to 3.3
+until the numbers are recorded. Close Q7 in prod
 (`clientAddress` = `cf-connecting-ip`).
 
 **Task 3.3: Deploy scripts and guard.** `scripts/deploy-guard.mjs` (exits non-zero with the failed check's name unless

@@ -19,6 +19,8 @@
 
 **Revision notes:** Planning inspected repository sources and cached pinned tooling/OpenAPI/S3 documentation without Cloudflare or DNS calls. A `/tmp/portfolio-phase5-proof/probe.mjs` libsql experiment verified all migrations, dependency ordering and literal byte round trips. Remote limits, tunnel routing and real push/pull acceptance remain execution gates, not completed proofs.
 
+**Carried from the phase 3 revision (2026-12-19), to settle when this phase is verified:** phase 3 bakes the production `SITE_URL` in at build time through `build:cf:prod` in `package.json`, not through a literal in `cloudflare.config.ts`. `cf-preflight.mjs` accepts only a workers.dev origin. The cutover must change the origin in `build:cf:prod`, widen the preflight pattern to the approved hostname, and rewrite this phase's `SITE_URL` interface and test (Task 5.2) to match.
+
 **Branch:** `YYYYMMDD-cf-cutover` (`date +%Y%m%d`), from `master` after phase 4 merges. Use one phase PR; the required post-merge planning cleanup is a separate chore PR.
 
 **Execution order:** Complete Task 5.1 offline work, Task 5.2 Steps 1, 2 and 8 configuration, full pre-merge testing and rollback preparation, then Task 5.3 Steps 1, 2, 3 and 9 tunnel setup and runbook preparation. Commit all candidate code/docs and finish both full Docker suites, image smoke and owner isolated-copy testing at 4322 before the Task 5.2 Step 3 freeze. Task 5.2 Steps 3–7 cover fenced transfer/merge; of those pre-merge test gates, only the final live-vs-pushed comparison remains inside the window. Task 5.3 Steps 4–8 drill and evidence follow cutover; Step 10 cleanup follows acceptance. This ordering keeps the domain and tunnel code in the same phase PR without requiring an uncommitted production candidate.
