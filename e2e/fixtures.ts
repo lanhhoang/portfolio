@@ -1,8 +1,7 @@
 import { createClient } from "@libsql/client";
 import type { Page } from "@playwright/test";
-import { localD1Sql, openLocalD1 } from "../scripts/local-d1.mjs";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "./constants";
 import { parseTotpSecret, totpCode, totpStep } from "../src/lib/server/auth/totp";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "./constants";
 
 export { ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET };
 
@@ -11,21 +10,20 @@ export async function currentCode(): Promise<string> {
   return totpCode(parseTotpSecret(ADMIN_TOTP_SECRET) as Uint8Array, totpStep(new Date()));
 }
 
-let shared: Promise<{ binding: unknown; dispose: () => Promise<void> }> | undefined;
+type LocalD1 = typeof import("../scripts/local-d1.mjs");
+let shared: Promise<{ d1: LocalD1; binding: unknown }> | undefined;
 
-/** One Miniflare for the whole runner process: `login()` calls `sql()` on every test. */
+/**
+ * One Miniflare per Playwright worker process: `login()` calls `sql()` on every test. Loaded lazily so
+ * the Node target never imports Miniflare. It is not disposed explicitly: Miniflare's own exit hook
+ * stops workerd when the worker process exits (globalTeardown runs in another process).
+ */
 function sharedD1() {
-  if (!shared) {
-    shared = openLocalD1();
-  }
+  shared ??= import("../scripts/local-d1.mjs").then(async (d1) => ({
+    d1,
+    binding: (await d1.openLocalD1()).binding,
+  }));
   return shared;
-}
-
-/** Closes the shared local D1 (Playwright `globalTeardown`). */
-export async function closeSharedD1(): Promise<void> {
-  const open = shared;
-  shared = undefined;
-  if (open) await (await open).dispose();
 }
 
 /** The database the e2e server uses: D1 on the Cloudflare target, else tmp/e2e-data (playwright.config.ts). */
@@ -34,9 +32,9 @@ export async function sql(
   args: (string | number)[] = [],
 ): Promise<Record<string, unknown>[]> {
   if (process.env.E2E_TARGET === "cloudflare") {
-    const open = await sharedD1();
-    return localD1Sql(statement, args, {
-      open: async () => ({ ...open, dispose: async () => {} }),
+    const { d1, binding } = await sharedD1();
+    return d1.localD1Sql(statement, args, {
+      open: async () => ({ binding, dispose: async () => {} }),
     });
   }
   const client = createClient({ url: "file:tmp/e2e-data/portfolio.db" });

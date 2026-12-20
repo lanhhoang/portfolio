@@ -44,8 +44,8 @@ Tools: Vitest 5, `astro check` (typecheck), Biome 2 (format + lint), Playwright.
   Worker on `127.0.0.1:4399` with a local D1, state in `tmp/e2e-cf-state`). `E2E_TARGET` selects the target and is
   test-only; `DEPLOY_TARGET` is the build switch. On macOS use `pnpm e2e:docker` and
   `E2E_TARGET=cloudflare pnpm e2e:docker`.
-- `local-d1.spec.ts` and `worker-markdown.spec.ts` skip on the Node target. Last Docker run: Node 57 passed, 3 skipped
-  (those two files: `local-d1` has two tests); Cloudflare 60 passed, 0 skipped.
+- `local-d1.spec.ts` and `worker-markdown.spec.ts` skip on the Node target; every other spec runs on both. Record the
+  actual pass and skip counts in the PR's Evidence section.
 - `node scripts/check-bundle.mjs node` fails if `dist/server` references `cloudflare:workers`.
   `node scripts/check-bundle.mjs cloudflare` checks the Worker bundle against the Option A allowlist of Node builtins (no
   compatibility flag), a deny list, and a gzip budget of 3,000,000 bytes (about 575,280 bytes across 101 modules today).

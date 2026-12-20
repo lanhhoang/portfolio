@@ -1,4 +1,5 @@
 # Copy this file to .dev.vars for a local Cloudflare preview. Never commit .dev.vars.
+# SITE_URL is not read from here: it is baked in at build time (SITE_URL=... pnpm build:cf).
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD_HASH=replace-me
 ADMIN_TOTP_SECRET=replace-me

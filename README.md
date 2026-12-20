@@ -95,7 +95,8 @@ the Worker in local workerd with state under `.cloudflare/state`.
 - `DEPLOY_TARGET` (`node`, the default, or `cloudflare`) is read at build time only. `E2E_TARGET` is read only by the
   tests and Docker script. Neither is a runtime variable.
 - The runtime environment is the same as in [Configuration](#configuration). For the preview, copy `.dev.vars.example` to
-  `.dev.vars` (ignored by git) and fill in the same values.
+  `.dev.vars` (ignored by git) and fill in the same values. `SITE_URL` is the exception: it is baked in at build time
+  from the shell (`SITE_URL=… pnpm build:cf`, default `http://127.0.0.1:4322`), so it does not go in `.dev.vars`.
 - Production deploy, CPU limits and the remote check of the client address belong to phase 3.
 
 ## Data

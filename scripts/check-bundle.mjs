@@ -1,4 +1,4 @@
-// Target isolation check for build output (see docs/operations.md):
+// Target isolation check for build output (see docs/playbook/testing.md):
 //   node scripts/check-bundle.mjs node         dist/server must not reference cloudflare:workers
 //   node scripts/check-bundle.mjs cloudflare   Worker bundle: Option A allowlist and gzip size budget
 // Env: CHECK_BUNDLE_ROOT overrides the repository root (tests only).

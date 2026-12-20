@@ -1,7 +1,7 @@
 // Owns the e2e preview lifecycle for the Cloudflare target: fresh state and env dirs, migrations,
 // then `astro preview` in the foreground. Never touches the developer's `.dev.vars` or port 4321.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_TOTP_SECRET } from "../e2e/constants.ts";
 
@@ -22,6 +22,29 @@ export function scratchDir(dir) {
 }
 
 /**
+ * `SITE_URL` is baked into the Worker at build time. Refuse to preview a build made for another
+ * origin (for example a `preview:cf` build on 4322), which would otherwise fail later and obscurely.
+ * @param {string} configPath worker.config.json
+ * @param {string} siteUrl
+ * @returns {void}
+ */
+export function assertBuiltSiteUrl(configPath, siteUrl) {
+  /** @type {unknown} */
+  let built;
+  try {
+    built = JSON.parse(readFileSync(configPath, "utf8")).env?.SITE_URL?.value;
+  } catch {
+    throw new Error(
+      `no Cloudflare build at ${configPath}; run pnpm build:cf with SITE_URL=${siteUrl}`,
+    );
+  }
+  if (built !== siteUrl)
+    throw new Error(
+      `the Cloudflare build serves SITE_URL ${built}, not ${siteUrl}; rerun pnpm build:cf with SITE_URL=${siteUrl}`,
+    );
+}
+
+/**
  * @param {string} dir
  * @returns {string}
  */
@@ -33,9 +56,10 @@ function freshDir(dir) {
 }
 
 function main() {
+  const siteUrl = process.env.SITE_URL ?? `http://127.0.0.1:${PORT}`;
+  assertBuiltSiteUrl(resolve(".cloudflare/output/v1/workers/default/worker.config.json"), siteUrl);
   const stateDir = freshDir(process.env.CF_STATE_DIR ?? "tmp/e2e-cf-state");
   const envDir = freshDir(process.env.CF_ENV_DIR ?? "tmp/e2e-cf-env");
-  const siteUrl = process.env.SITE_URL ?? `http://127.0.0.1:${PORT}`;
   const vars = {
     ADMIN_EMAIL,
     ADMIN_PASSWORD_HASH,
@@ -59,7 +83,7 @@ function main() {
   );
 
   const env = { ...process.env, CF_STATE_DIR: stateDir, CF_ENV_DIR: envDir, SITE_URL: siteUrl };
-  const migrated = spawnSync("node", ["scripts/migrate-d1.mjs", "--local"], {
+  const migrated = spawnSync(process.execPath, ["scripts/migrate-d1.mjs", "--local"], {
     env,
     stdio: "inherit",
   });

@@ -55,7 +55,8 @@ fi
 
 # Linux node_modules live in a named volume so the host's macOS binaries
 # (esbuild, rollup, libsql) are never replaced. dist/ and .astro/ get their
-# own volumes too (and .cloudflare/.wrangler, so Linux workerd output stays off the host), so a Linux build never overwrites the host's. The name
+# own volumes too (and .cloudflare/.wrangler, so Linux workerd output stays off the host), so a Linux build never overwrites the host's.
+# The Cloudflare runner's scratch copies in tmp/e2e-cf-env and tmp/e2e-cf-state do land on the host (throwaway). The name
 # carries a hash of the repo path so two worktrees don't share them. e2e
 # data goes to tmp/e2e-data only; data/ is hidden behind an empty tmpfs.
 prefix="portfolio-e2e-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"

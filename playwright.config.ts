@@ -22,7 +22,6 @@ export default defineConfig({
     defaultBrowserType: "chromium",
     baseURL: `http://127.0.0.1:${PORT}`,
   },
-  globalTeardown: "./e2e/global-teardown.ts",
   webServer: cloudflare
     ? {
         command: "node scripts/e2e-cloudflare.mjs",

@@ -126,3 +126,19 @@ test("prefixed and member require calls are checked", () => {
 test("obfuscated_import accepts only literal arguments", () => {
   expect(() => assertAllowed("cloudflare", `${SVELTE_SHAPE}\nobfuscated_import(x);`)).toThrow();
 });
+
+test("the CLI walks nested chunks", () => {
+  const root = fixtureRoot();
+  const chunks = join(root, ".cloudflare/output/v1/workers/default/bundle/chunks");
+  mkdirSync(chunks, { recursive: true });
+  writeFileSync(join(chunks, "..", "entry.mjs"), 'import "./chunks/a.mjs";\n');
+  writeFileSync(join(chunks, "a.mjs"), 'import "node:fs";\n');
+  const result = spawnSync(
+    process.execPath,
+    [join(process.cwd(), "scripts/check-bundle.mjs"), "cloudflare"],
+    { encoding: "utf8", env: { ...process.env, CHECK_BUNDLE_ROOT: root } },
+  );
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("chunks/a.mjs");
+  expect(result.stderr).toContain("node:fs");
+});

@@ -27,7 +27,12 @@
 
 - `cf` (the Cloudflare CLI, pinned in `package.json`) has no `preview`, `types` or `d1 execute` subcommands. Build with
   `pnpm build:cf`, preview with `pnpm preview:cf` (builds, migrates the local D1, then `astro preview` on
-  `127.0.0.1:4322`; never 4321). No Cloudflare account or token is needed.
+  `127.0.0.1:4322`; never 4321). No Cloudflare account or token is needed. When `astro preview` detects it runs under a
+  coding agent it backgrounds itself; set `ASTRO_PREVIEW_BACKGROUND=false` to keep it in the foreground, or stop a
+  background preview with `pnpm exec astro preview stop`.
+- `SITE_URL` is baked into the Worker at build time from the shell (default `http://127.0.0.1:4322`), not read from
+  `.dev.vars`. `pnpm e2e:cf` rebuilds `.cloudflare/output` for 4399, so run `pnpm preview:cf` (which rebuilds) after
+  it; local D1 and R2 state in `.cloudflare/state` is untouched. The e2e runner refuses a build made for another origin.
 - Migrate the local D1 with `pnpm db:migrate:cf` (`scripts/migrate-d1.mjs --local`, drizzle's D1 migrator through
   Miniflare). The Worker types come from the committed ambient declaration
   `src/lib/server/cloudflare/workers.d.ts`; nothing is generated before `pnpm check`.
@@ -38,4 +43,6 @@
   `astro.config.mjs` and the e2e `.dev.vars`. `vite.envDir` is still set for the build.
 - Docker e2e: `pnpm e2e:docker` runs the Node target, `E2E_TARGET=cloudflare pnpm e2e:docker` the Cloudflare target.
   Both serve on `127.0.0.1:4399` inside the container. `scripts/e2e-docker.sh` mounts per-checkout volumes for
-  `.cloudflare` and `.wrangler` so Linux workerd output stays off the host.
+  `.cloudflare` and `.wrangler` so Linux workerd output stays off the host. The runner's `tmp/e2e-cf-env` (a copy of
+  that output plus the e2e `.dev.vars`) and `tmp/e2e-cf-state` are written under the bind-mounted `tmp/`, so they do
+  land on the host; both are throwaway and recreated on every run.
