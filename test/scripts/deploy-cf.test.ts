@@ -10,6 +10,7 @@ const PREFLIGHT = resolve("scripts/cf-preflight.mjs");
 
 const STEPS = [
   ["node", "scripts/deploy-guard.mjs"],
+  ["pnpm", "install --frozen-lockfile"],
   ["pnpm", "build:cf:prod"],
   ["node", "scripts/check-bundle.mjs cloudflare"],
   ["node", "scripts/cf-preflight.mjs"],
@@ -18,7 +19,7 @@ const STEPS = [
   ["pnpm", "exec cf deploy --prebuilt --no-provision --message stub-sha"],
 ] as const;
 
-test("deploy:cf runs guard, production build, checks, bookmark, migration, deploy in order", () => {
+test("deploy:cf runs guard, frozen install, production build, checks, bookmark, migration, deploy in order", () => {
   const order = STEPS.map(([, args]) => SCRIPT.indexOf(args.split(" ")[0]));
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);

@@ -6,8 +6,11 @@ import { assertAccount } from "./remote-config.mjs";
 
 /** D1's maximum SQL statement length, in bytes. */
 export const MAX_STATEMENT_BYTES = 100_000;
-/** Largest `--batch` argument sent; above this the command fails rather than being split. */
-export const MAX_BATCH_BYTES = 512 * 1024;
+/**
+ * Largest `--batch` argument sent; above this the command fails rather than being split. Linux caps
+ * one argv string at 131,072 bytes (MAX_ARG_STRLEN), so CI and laptops fail the same way.
+ */
+export const MAX_BATCH_BYTES = 120_000;
 
 /** @typedef {(args: string[]) => Promise<string>} Run */
 /** @typedef {{ sql: string, params: string[] }} Statement */

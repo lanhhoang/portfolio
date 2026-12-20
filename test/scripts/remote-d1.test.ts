@@ -79,6 +79,10 @@ describe("transport contract", () => {
     },
   );
 
+  test("the batch cap fits one Linux argv string (MAX_ARG_STRLEN 131072)", () => {
+    expect(MAX_BATCH_BYTES).toBeLessThan(131_072);
+  });
+
   test("an over-large statement or batch fails closed without splitting", async () => {
     const run = vi.fn();
     const db = createRemoteD1({ databaseId: "u", run });
