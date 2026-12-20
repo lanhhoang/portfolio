@@ -75,7 +75,7 @@ These are required acceptance proofs, not claims that live checks passed.
 - **Incomplete export or mismatched tracking** produces a valid SQLite file that cannot safely start. Pin complete-export polling, integrity/foreign-key checks and the restore/no-op regression.
 - **Premature publication or early rotation** destroys the last good backup. Pin hidden construction, atomic rename, failure cleanup and daily-retention tests.
 - **Incorrect incremental reuse** loses bytes or mutates earlier snapshots. Pin source identity, ETag/size checks, immutable hardlinks, copy fallback and missing-file tests.
-- **Credentials or hostile keys escape their boundaries** exposes secrets or overwrites files. Pin account checks, read-only token scope, no bearer header on signed-URL downloads, safe diagnostics, strict keys and symlink rejection.
+- **Credentials or hostile keys escape their boundaries** exposes secrets or overwrites files. Pin account checks, least-privilege token scope (D1 Edit is a write capability), no bearer header on signed-URL downloads, safe diagnostics, strict keys and symlink rejection.
 - **Cron or restore hits the wrong dataset** wipes staging or rotates authoritative home-box backups. Pin script-only configuration, isolated drills, phase-5 activation and single-producer operations.
 
 ---

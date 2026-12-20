@@ -208,7 +208,7 @@ Security tradeoff. The pull never writes to Cloudflare, but `CF_PULL_TOKEN` need
 Cron has three states:
 
 1. Now, and during a home-box fallback: the `backup.mjs` line above stays. The pull is run by hand if at all, and is not scheduled.
-2. Phase 4 (this branch): the pull cron is a disabled example, not an installed job:
+2. Phase 4 (until cutover): the pull cron is a disabled example, not an installed job:
 
    ```cron
    # Enable only at phase-5 cutover, replacing the backup.mjs line, never alongside it.

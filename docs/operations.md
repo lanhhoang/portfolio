@@ -164,20 +164,20 @@ docker compose exec -T -e BACKUP_DIR=/backups/pull-trial app node scripts/backup
 
 Run it twice (a second apart or more). Incremental check: the second snapshot's `uploads/` has the same file count (or more), and the same media key has the same inode in both (`ls -li /backups/pull-trial/<stamp>/uploads/<key>`; or `stat -c %h` on it prints 2 or more). To restore from that root, stop the app and add `-e BACKUP_DIR=/backups/pull-trial` to `docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>`. Delete the `pull-trial` folder when done. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
 
-Requests time out after 30 s each, and an export that has not finished after 30 minutes fails. The whole pull is bounded at 45 minutes (`deadline exceeded`: nothing published, partial removed), below the one-hour stale-partial threshold.
+Requests time out after 30 s each (the SQL dump download gets its own 10 minutes), and an export that has not finished after 30 minutes fails. The whole pull is bounded at 45 minutes (`deadline exceeded`: nothing published, partial removed), below the one-hour stale-partial threshold.
 
 ### Snapshots
 
-- **Layout.** Same as `backup.mjs`: `portfolio.db`, `uploads/`, `manifest.json`. The manifest gains `source` (account, database, bucket) and `media` (key, ETag, size). Older readers ignore the extra fields, and `list` and `restore` work on both kinds. Media is reused only from a snapshot whose `source` matches.
+- **Layout.** Same as `backup.mjs`: `portfolio.db`, `uploads/`, `manifest.json`. The manifest gains `source` (account, database, bucket) and `media` (key, ETag, size). Older readers ignore the extra fields, and `list` and `restore` work on both kinds; `list` appends ` (pulled)` to snapshots whose manifest has a `source`. Media is reused only from a snapshot whose `source` matches.
 - **Retention.** Shared with `backup.mjs`: the newest snapshot of each of the `BACKUP_KEEP` latest days. A second snapshot on the same day removes the older one of that day. A pull before cutover into the shared folder can therefore evict an authoritative home-box backup: use the separate `BACKUP_DIR=/backups/pull-trial` root from "Run and check" instead.
 - **Disk and hardlinks.** Unchanged media is hardlinked from the previous snapshot, so one file can sit in several snapshots; the copy falls back to a plain copy where links are not allowed. These snapshots are immutable: `chown` or `chmod` on one file changes every snapshot that shares it. Never edit, chmod or chown a published snapshot in place. Rotation only removes names, and `restore` copies files, so restored data is independent.
 - **Permissions.** `HOST_BACKUP_DIR` must be writable by uid/gid 65532 (or `APP_UID`/`APP_GID`), as for backups.
-- **Consistency.** The D1 export and the later R2 listing are not one transaction. Media is add-only and content-addressed, so every key the database references already exists. If an object is deleted or replaced in R2 meanwhile, the run fails rather than keeping wrong data.
+- **Consistency.** The D1 export and the later R2 listing are not one transaction. Media is add-only and content-addressed, so every key the database references already exists. An object deleted between the export and the listing is silently absent from the snapshot; its database row then points at a missing file, as in any restore of a deleted object. Only a deletion or replacement between the listing and the download fails the run, rather than keeping wrong data. The app never deletes media today.
 
 ### Failures and cleanup
 
-- **Stale `.partial-<stamp>` folder.** A failed run removes its own. Anything older than an hour is removed by the next run.
-- **`another pull holds .pull-prod.lock`.** The lock is the folder `/backups/.pull-prod.lock`. Confirm no `backup.mjs`, pull, restore or retention run is active (check the cron log and `docker compose logs`), then remove it yourself: `rmdir <backup folder>/.pull-prod.lock`. Never remove it while a producer runs.
+- **Stale `.partial-<stamp>` folder.** A failed run removes its own. Anything older than an hour is removed by the next successful run.
+- **`another pull holds .pull-prod.lock`.** The lock is the folder `/backups/.pull-prod.lock`. Confirm no `backup.mjs`, pull, restore or retention run is active (check the cron log and `docker compose logs`), then remove it yourself: `rm -r <backup folder>/.pull-prod.lock`. The folder holds `owner.json` (`pid`, `startedAt`, `host` of the run that created it); the error message shows the pid and start time when it can read them, so you can check that process is gone. A run removes only the lock it created. Never remove it while a producer runs.
 - **`snapshot … already exists`.** Two runs in the same second. Run again in a later second.
 - **`published <stamp>, but pruning old snapshots failed`.** The new snapshot is complete. Fix the cause (usually permissions) and let the next run prune.
 - Never overlap manual backup, pull, restore or retention. Freeze admin edits while comparing a pull with the source for phase 5.
