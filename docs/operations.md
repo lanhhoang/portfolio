@@ -105,11 +105,89 @@ bash scripts/restore-drill.sh
 
 The last line is `restore-drill: OK (…)`. Run it after the first install, and again after changing the Dockerfile or `scripts/backup.mjs`. Then do one real restore of a real snapshot, from your backup folder, on the box before you rely on it: restore the newest snapshot as above, confirm the site, and (to undo) restore the `pre-restore` folder by moving its `portfolio.db` and `uploads` back.
 
-Record the drill: date, snapshot name, result, in the log below.
+The drill has two cycles: a local backup, then a pulled snapshot. For the second it generates a snapshot from a Miniflare D1 export of synthetic data. To rehearse a real pulled snapshot, run `bash scripts/restore-drill.sh <image> --snapshot <absolute-snapshot-directory>`: the directory must be named like `2026-12-14T031509Z` and hold `portfolio.db`. It is mounted read-only and copied into the drill's own volume, and only counts are logged. Both cycles must print `restore-drill: OK (…)`.
+
+Record the drill: date, snapshot name, result, in the log below. For a pulled snapshot, write "pulled" in Notes.
 
 | Date | Snapshot | Drill script | Real restore | Notes |
 | ---- | -------- | ------------ | ------------ | ----- |
 |      |          |              |              |       |
+
+## Pulling production
+
+`scripts/pull-prod.mjs` copies production into a snapshot on the home box. It exports the D1 database with Cloudflare's export API, imports it into a fresh `portfolio.db` and checks it (integrity, foreign keys, migration tracking present), then lists the R2 media bucket and copies each object into `uploads/`. It never migrates, restores, or writes to Cloudflare, and it needs no dependency beyond the image's production ones. It builds the snapshot in a hidden `.partial-<stamp>` folder and renames it into place, so `/backups` never holds a half-written snapshot under a real name.
+
+### Status
+
+Phase 4 adds the script, its settings and this section. No pull cron is installed and the home box is not cut over: the `backup.mjs` cron above remains the producer. The owner steps below are pending, and nothing here has been run against production.
+
+- [ ] Token created with the permissions below; which R2 permission worked: ______ (bucket-scoped or account-wide fallback)
+- [ ] Two live pulls completed; the second reused media from the first
+- [ ] 03:15 export blocking accepted, in the cron's timezone
+- [ ] Measured block window of each pull is under 10 seconds (if not, stop and ask the owner)
+- [ ] A pulled snapshot passed the restore drill on the box (`--snapshot`), then one explicitly approved real restore
+
+### Token and settings
+
+One dedicated token for the pull. Never reuse the deploy token or a personal `cf auth login`. The owner creates, rotates and revokes it in the Cloudflare dashboard; the agent never sees it.
+
+- **Account > D1 > Edit.** The export API requires it. It applies to every D1 database in the account, and it can write. The script only reads, but the token is not read-only; treat it like a write credential.
+- **Account > Workers R2 Storage > Bucket Item Read**, limited to the `portfolio-media` bucket. If the live R2 calls reject the bucket-scoped permission, the accepted fallback is account-wide **Workers R2 Storage Read**. Record which one was used above.
+- Nothing else: no Workers, DNS, token-management, or R2 write or administration permissions.
+
+Settings go in `.env` (mode 0600) next to the others, and the owner recreates the service (`docker compose up -d`) to apply them:
+
+```sh
+CF_ACCOUNT_ID=<account id>
+CF_D1_DATABASE_ID=<D1 UUID>
+CF_R2_BUCKET=portfolio-media
+CF_PULL_TOKEN=<token>
+```
+
+The three identifiers must match `cloudflare.config.ts`; the script stops on a mismatch. Compose passes all four to the container, so any process in it can read the token. Do not run `docker compose config` where the output is shared, and do not paste the token into a command line. For a run outside Docker: `BACKUP_DIR=<dir> node --env-file=<private-env-path> scripts/pull-prod.mjs` (Node does not read `.env` itself).
+
+### Run and check
+
+```bash
+docker compose exec -T app node scripts/pull-prod.mjs
+docker compose exec -T app node scripts/backup.mjs list
+```
+
+A successful run prints `pull-prod: <stamp> written; removed …`. A failure prints `pull-prod: <reason>` and exits 1; older snapshots stay. Messages name the stage (`d1 export`, `r2 list`, `r2 get`, `import`), never a token, signed URL or SQL. To check the log, look at the last lines of `~/portfolio-pull.log` for those two forms only.
+
+First pull: confirm the snapshot is listed, then restore it with the drill (see "Restore drill"). Incremental check: pull again and confirm `uploads/` in the new snapshot has the same file count (or more) and compare the two snapshots' inodes (`ls -li`): unchanged media shares one. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
+
+Requests time out after 30 s each, and an export that has not finished after 30 minutes fails.
+
+### Snapshots
+
+- **Layout.** Same as `backup.mjs`: `portfolio.db`, `uploads/`, `manifest.json`. The manifest gains `source` (account, database, bucket) and `media` (key, ETag, size). Older readers ignore the extra fields, and `list` and `restore` work on both kinds. Media is reused only from a snapshot whose `source` matches.
+- **Retention.** Shared with `backup.mjs`: the newest snapshot of each of the `BACKUP_KEEP` latest days. A second snapshot on the same day removes the older one of that day. A pull before cutover can therefore evict an authoritative home-box backup. Archive those elsewhere and get the owner's approval before a manual pull into the shared folder.
+- **Disk and hardlinks.** Unchanged media is hardlinked from the previous snapshot, so one file can sit in several snapshots; the copy falls back to a plain copy where links are not allowed. These snapshots are immutable: `chown` or `chmod` on one file changes every snapshot that shares it. Never edit, chmod or chown a published snapshot in place. Rotation only removes names, and `restore` copies files, so restored data is independent.
+- **Permissions.** `HOST_BACKUP_DIR` must be writable by uid/gid 65532 (or `APP_UID`/`APP_GID`), as for backups.
+- **Consistency.** The D1 export and the later R2 listing are not one transaction. Media is add-only and content-addressed, so every key the database references already exists. If an object is deleted or replaced in R2 meanwhile, the run fails rather than keeping wrong data.
+
+### Failures and cleanup
+
+- **Stale `.partial-<stamp>` folder.** A failed run removes its own. Anything older than an hour is removed by the next run.
+- **`another pull holds .pull-prod.lock`.** The lock is the folder `/backups/.pull-prod.lock`. Confirm no `backup.mjs`, pull, restore or retention run is active (check the cron log and `docker compose logs`), then remove it yourself: `rmdir <backup folder>/.pull-prod.lock`. Never remove it while a producer runs.
+- **`snapshot … already exists`.** Two runs in the same second. Run again in a later second.
+- **`published <stamp>, but pruning old snapshots failed`.** The new snapshot is complete. Fix the cause (usually permissions) and let the next run prune.
+- Never overlap manual backup, pull, restore or retention. Freeze admin edits while comparing a pull with the source for phase 5.
+
+### Cron: three states
+
+1. **Now, and during a home-box fallback:** keep the `backup.mjs` cron from "Backups". The pull is not scheduled.
+2. **Phase 4 (disabled example, not installed):**
+
+   ```cron
+   # Enable only at phase-5 cutover, replacing the backup.mjs line, never alongside it.
+   # 15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/pull-prod.mjs >> "$HOME/portfolio-pull.log" 2>&1
+   ```
+
+3. **After the phase-5 cutover:** the owner replaces the `backup.mjs` line with the pull line. To switch back, stop any active producer, then change cron.
+
+Use exactly one producer. Entering credentials does not schedule anything. The restore and pre-restore recovery steps in "Restore" are unchanged; a pulled snapshot restores with them. Test a pull-related change on the box before merge, as in "Testing a change before merge".
 
 ## Rotate the admin password
 
