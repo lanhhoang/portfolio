@@ -44,7 +44,8 @@ Playwright 1.66, GitHub Actions.
   export imports into libsql and `scripts/migrate.mjs` sees it as up to date, and the reverse.
 - Migrations stay backward-compatible with the previous release (expand, then contract in a later PR). Never
   hand-edit `drizzle/`; `pnpm db:generate --name <change>`.
-- Workers Free plan (10 ms CPU per request, 3 MB compressed bundle). Password hashing (PBKDF2-SHA256, 100 000
+- Workers Paid plan (owner decision 2026-12-20, after Free's 10 ms CPU limit failed at 17 ms on login; 3 MB compressed
+  bundle budget kept). Password hashing (PBKDF2-SHA256, 100 000
   iterations) is not changed without the owner.
 - `@astrojs/cloudflare`, `cf` and `miniflare` are devDependencies: the Node runtime image (`pnpm install --prod`) must
   not grow by the workerd binary.
@@ -322,8 +323,9 @@ Owner smoke: `/healthz`, `/en`, admin login with TOTP, an upload, the contact fo
 
 **Task 3.2: CPU benchmark gate.** Moved here from spec phase 2: measuring needs a real Worker, and this is the first
 one. Measure CPU ms (Workers observability or `cf` tail) for login, a 5 MB image upload, a 10 MB PDF upload, and
-`/en/blog`. Record numbers and compressed bundle size in the phase PR. **If any exceeds 10 ms, stop and bring the
-numbers to the owner** (Paid plan vs. lower iterations); do not continue to 3.3. Close Q7 in prod
+`/en/blog`. Record numbers and compressed bundle size in the phase PR. The Free 10 ms limit failed (17 ms on a login request) and the owner chose
+Workers Paid (2026-12-20): record the numbers, and **stop on any `exceededCpu` outcome**; do not continue to 3.3
+until the numbers are recorded. Close Q7 in prod
 (`clientAddress` = `cf-connecting-ip`).
 
 **Task 3.3: Deploy scripts and guard.** `scripts/deploy-guard.mjs` (exits non-zero with the failed check's name unless

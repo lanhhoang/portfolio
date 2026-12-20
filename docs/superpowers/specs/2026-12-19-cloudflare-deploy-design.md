@@ -120,8 +120,9 @@ Data option chosen by owner: **one-way copy Cloudflare → home box** (B).
 
 ### 5. Cloudflare config and secrets
 
-- Workers **Free plan** to start (owner decision). Limits that matter: 10 ms CPU per request, 3 MB compressed
-  bundle. See §9 for the CPU benchmark gate.
+- Workers **Paid plan** (owner decision, 2026-12-20, after the phase 3 CPU gate measured 17 ms on a login request
+  against Free's 10 ms). Paid's default CPU limit per request is 30 s; the project keeps its 3 MB compressed bundle
+  budget (`scripts/check-bundle.mjs`). See §9 for the CPU benchmark gate.
 - DNS for the domain is on Cloudflare (owner). The Worker serves the production hostname through a custom domain
   route. Before cutover (phase 3) it is reached on its `*.workers.dev` hostname only (builder's call: admin is
   already password + TOTP, so no extra access control).
@@ -202,8 +203,9 @@ Data option chosen by owner: **one-way copy Cloudflare → home box** (B).
   Node; how the workerd e2e runs on this macOS host is left to the builder (`environment.md`).
 - Throttle tests rely on one client address; confirm workerd preview gives a stable `clientAddress` locally.
 - **CPU benchmark gate (phase 2):** measure CPU time per request under workerd for login (PBKDF2 100 000), image
-  upload, and the heaviest public page (blog list with markdown). If any exceeds the Free plan's 10 ms, stop and
-  bring the numbers to the owner: choices are the Paid plan or lowering iterations. Password hashing is not
+  upload, and the heaviest public page (blog list with markdown). The Free plan's 10 ms failed in phase 3 (17 ms on a
+  login request); the owner chose the Paid plan. The gate now records the numbers and stops on any `exceededCpu`
+  outcome. Password hashing is not
   changed without the owner. Also check the Cloudflare bundle against 3 MB compressed.
 
 ### 10. Failover to the home box
@@ -247,7 +249,7 @@ Data option chosen by owner: **one-way copy Cloudflare → home box** (B).
 
 - Cloudflare is production; the home box is staging and fallback.
 - Approach 1 (two build targets); data option B (one-way copy to the home box).
-- Workers Free plan, benchmark first, consider Paid later.
+- Workers Free plan, benchmark first, consider Paid later. Benchmarked in phase 3: Free failed; Workers Paid (2026-12-20).
 - GitHub Actions deploys on every merge to `master`.
 - Fail-back re-pushes home box data to Cloudflare (`push-to-cf` is repeatable).
 - DNS on Cloudflare; fallback reached through a Cloudflare Tunnel.
