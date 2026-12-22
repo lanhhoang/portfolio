@@ -128,7 +128,7 @@ export async function runPush({ dataDir, apply = false, config, run, s3, log }) 
       throw new Error(`remote D1: ${name} has different columns or foreign keys`);
 
   if (schemaObjects(objects).join("\n") !== source.objects.join("\n"))
-    throw new Error("remote D1: indexes or triggers differ from the snapshot");
+    throw new Error("remote D1: table, index or trigger definitions differ from the snapshot");
 
   const present = new Map((await s3.list()).map(({ key, etag }) => [key, etag]));
   for (const key of present.keys())

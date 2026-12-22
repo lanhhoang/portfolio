@@ -1,7 +1,16 @@
 // Lossless SQLite reads and SQL literals for `push:cf` and its comparator. Values travel as typed
 // cells read through hex or decimal text, never through a JavaScript number or a direct text read
 // (libsql cuts text at a NUL). Errors name a table and column, never a value.
-import { existsSync, lstatSync, openSync, readdirSync, readSync, closeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { createClient } from "@libsql/client";
 import { getTableName, is } from "drizzle-orm";
@@ -30,7 +39,7 @@ import { MAX_BATCH_BYTES, MAX_STATEMENT_BYTES } from "./remote-d1.mjs";
  * @typedef {object} Dataset
  * @property {Table[]} tables parents before children
  * @property {string[]} tracking one `<hash> <created_at>` per migration, in order
- * @property {string[]} objects indexes, triggers and views, canonical and sorted
+ * @property {string[]} objects definitions of tables, indexes, triggers and views, sorted
  * @property {{ name: string, seq: bigint }[]} sequence AUTOINCREMENT marks of application tables
  */
 
@@ -50,13 +59,23 @@ export const TRACKING_SQL =
 export const TABLES_SQL =
   "select name from sqlite_schema where type = 'table' and name <> '__drizzle_migrations' and name not glob 'sqlite_*' and name not glob '_cf_*' order by name";
 
-/** Indexes, triggers and views: saves rely on unique indexes, which table metadata does not show. */
+/**
+ * Definitions of tables, indexes, triggers and views. Pragmas show neither AUTOINCREMENT, CHECK nor
+ * what a unique index covers, and saves rely on all three.
+ */
 export const OBJECTS_SQL =
-  "select type, name, sql from sqlite_schema where type <> 'table' and sql is not null and tbl_name not glob '_cf_*'";
+  "select type, name, sql from sqlite_schema where sql is not null and tbl_name <> '__drizzle_migrations' and tbl_name not glob 'sqlite_*' and tbl_name not glob '_cf_*'";
 
 /** @param {Record<string, unknown>[]} rows from `OBJECTS_SQL` */
 export const schemaObjects = (rows) =>
-  rows.map((r) => `${r.type} ${r.name} ${String(r.sql).replace(/\s+/g, " ").trim()}`).sort();
+  rows
+    // D1's export adds IF NOT EXISTS to tables with a double-quoted name.
+    .map((r) =>
+      String(r.sql)
+        .replace(/\s+/g, " ")
+        .replace(/^(CREATE TABLE) IF NOT EXISTS /i, "$1 "),
+    )
+    .sort();
 
 /** @param {string} id */
 export const quoteId = (id) => `"${id.replaceAll('"', '""')}"`;
@@ -171,8 +190,9 @@ function decodeCell(type, value, where) {
 /**
  * The checked paths of a snapshot. `manifest.json` is what tells a snapshot from a live data
  * directory: an open database can look closed between two writes. The journal checks only make
- * sure that reading creates no side files.
+ * sure that reading creates no side files. A copy that lost files no longer matches its manifest.
  * @param {string} dir
+ * @returns {{ db: string, uploads: string, manifest: Record<string, any> }}
  */
 export function datasetPaths(dir) {
   const db = resolve(dir, DB_FILE);
@@ -185,6 +205,15 @@ export function datasetPaths(dir) {
     throw new Error(
       "not a snapshot (no manifest.json); use one made by backup.mjs or pull-prod.mjs",
     );
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8"));
+  } catch {
+    throw new Error("manifest.json is unreadable");
+  }
+  const files = readdirSync(uploads).length;
+  if (files !== manifest?.uploads)
+    throw new Error(`incomplete snapshot: ${files} of ${manifest?.uploads} uploads`);
   const header = Buffer.alloc(20);
   const fd = openSync(db, "r");
   try {
@@ -199,7 +228,9 @@ export function datasetPaths(dir) {
     ["-wal", "-shm", "-journal"].some((s) => existsSync(db + s))
   )
     throw new Error("the database is live or in WAL mode; use a snapshot made by backup.mjs");
-  return { db, uploads };
+  if (statSync(db).size !== manifest.dbBytes)
+    throw new Error(`incomplete snapshot: ${DB_FILE} does not have the size in manifest.json`);
+  return { db, uploads, manifest };
 }
 
 /**
@@ -337,7 +368,7 @@ export function buildReplacement(source) {
         throw new Error(
           `${table.name}: a row statement of ${bytes} bytes exceeds the effective SQL/transport limit (${MAX_STATEMENT_BYTES} bytes of SQL, ${MAX_BATCH_BYTES} serialized)`,
         );
-      if (group && Buffer.byteLength(`${head}${group}, ${tuple}`) > GROUP_BYTES) {
+      if (group && jsonBytes(`${head}${group}, ${tuple}`) > GROUP_BYTES) {
         statements.push(head + group);
         group = "";
       }

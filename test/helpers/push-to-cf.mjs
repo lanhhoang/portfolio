@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,17 +90,31 @@ export async function execute(dbPath, statements) {
 }
 
 /**
- * A closed data directory: seeded database plus the given media.
- * @param {{ seed?: string[], sql?: string[], media?: Record<string, Uint8Array> }} [options]
+ * Writes the manifest `backup.mjs` would write for the current contents, plus `extra`.
+ * @param {string} dir
+ * @param {Record<string, unknown>} [extra] e.g. a pull's `source` and `createdAt`
  */
-export async function dataDirectory({ seed = SEED, sql = [], media = {} } = {}) {
+export function writeManifest(dir, extra = {}) {
+  const manifest = {
+    dbBytes: statSync(join(dir, "portfolio.db")).size,
+    uploads: readdirSync(join(dir, "uploads")).length,
+    ...extra,
+  };
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));
+}
+
+/**
+ * A snapshot: seeded database, the given media and a matching manifest.
+ * @param {{ seed?: string[], sql?: string[], media?: Record<string, Uint8Array>, manifest?: Record<string, unknown> }} [options]
+ */
+export async function dataDirectory({ seed = SEED, sql = [], media = {}, manifest = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "push-source-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "uploads"));
-  writeFileSync(join(dir, "manifest.json"), "{}\n");
   await migrated(join(dir, "portfolio.db"));
   await execute(join(dir, "portfolio.db"), [...seed, ...sql]);
   for (const [key, bytes] of Object.entries(media)) writeFileSync(join(dir, "uploads", key), bytes);
+  writeManifest(dir, manifest);
   return dir;
 }
 
@@ -164,7 +179,7 @@ export function parseCf(args) {
  *   migrationMismatch?: boolean, remoteSql?: string[], sourceSql?: string[],
  *   extraRemoteRows?: boolean, existingRemoteMedia?: boolean, localOnlyMedia?: number,
  *   remoteMedia?: Record<string, Buffer>, race?: Record<string, Buffer>, putFails?: boolean,
- *   bookmark?: string, bookmarkError?: string, failWrite?: number, driftAfterPut?: boolean,
+ *   bookmark?: string, bookmarkError?: string, failWrite?: number, driftAfterPut?: boolean, readError?: string,
  * }} [options]
  */
 export async function pushFixture({
@@ -181,6 +196,7 @@ export async function pushFixture({
   bookmarkError = "",
   failWrite = 0,
   driftAfterPut = false,
+  readError = "",
 } = {}) {
   const media = Object.fromEntries(Object.entries(DEFAULT_MEDIA).slice(0, localOnlyMedia));
   const existing = existingRemoteMedia
@@ -219,6 +235,7 @@ export async function pushFixture({
       return bookmark;
     }
     events.push(command.write ? "d1-write" : "d1-read");
+    if (readError && !command.write) throw new Error(readError);
     if (driftAfterPut && !command.write && events.includes("put"))
       await execute(remoteDb, ["delete from __drizzle_migrations"]);
     if (command.write) {

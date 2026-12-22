@@ -3,7 +3,7 @@
 // Pulled media must be exactly the pre-push bucket plus the source uploads. Prints table names,
 // counts and ok/MISMATCH, never rows or checksums. Exits 1 on any mismatch.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { datasetPaths, mediaKeys, readDataset } from "./push-to-cf-sql.mjs";
 
@@ -42,6 +42,13 @@ const mediaDigests = (uploads) =>
  */
 export async function compareData({ source, post, pre }) {
   const [from, to, before] = [source, post, pre].map(datasetPaths);
+  // Comparing the source with itself would pass and prove nothing.
+  if (new Set([source, post, pre].map((dir) => realpathSync(dir))).size !== 3)
+    throw new Error("the source and the two pulls must be three different directories");
+  for (const [name, { manifest }] of Object.entries({ "post-push": to, "pre-push": before }))
+    if (!manifest.source) throw new Error(`the ${name} directory is not a pull`);
+  if (!(Date.parse(before.manifest.createdAt) < Date.parse(to.manifest.createdAt)))
+    throw new Error("the pre-push pull must be older than the post-push pull");
   const a = await readDataset(from.db);
   const b = await readDataset(to.db);
   const checks = a.tables.map((table) => {
@@ -57,7 +64,7 @@ export async function compareData({ source, post, pre }) {
   const list = (name, x, y) =>
     checks.push({ name, expected: x.length, actual: y.length, ok: x.join("\n") === y.join("\n") });
   list("__drizzle_migrations", a.tracking, b.tracking);
-  list("indexes and triggers", a.objects, b.objects);
+  list("schema definitions", a.objects, b.objects);
   const marks = (/** @type {typeof a} */ d) => d.sequence.map((s) => `${s.name} ${s.seq}`);
   list("sqlite_sequence", marks(a), marks(b));
   // A key with different bytes on the two sides stays twice in the union, so it can never match.

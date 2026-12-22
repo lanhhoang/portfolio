@@ -167,6 +167,13 @@ describe("custom domain", () => {
     await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/Cloudflare build/);
   });
 
+  test("closing workers.dev without attaching a domain fails, in the config and in the build", async () => {
+    const config = configText({ worker: "workersDev: false, previewUrls: false," });
+    await expect(runPreflight({ cwd: fixture({ config }), env: {} })).rejects.toThrow(/workersDev/);
+    const cwd = fixture({ built: { workersDev: false } });
+    await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/Cloudflare build/);
+  });
+
   test("a workers.dev build that attaches a domain fails", async () => {
     const cwd = fixture({ built: { domains: [HOST] } });
     await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/Cloudflare build/);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
@@ -17,7 +18,13 @@ afterEach(() => {
 });
 
 /** A loopback S3 endpoint: records the wire request, answers from `reply`. */
-async function serve(reply: (seen: Seen) => { status: number; body?: string | Buffer }) {
+async function serve(
+  reply: (seen: Seen) => {
+    status: number;
+    body?: string | Buffer;
+    location?: string;
+  },
+) {
   const log: Seen[] = [];
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -29,8 +36,8 @@ async function serve(reply: (seen: Seen) => { status: number; body?: string | Bu
       body: Buffer.concat(chunks),
     };
     log.push(seen);
-    const { status, body } = reply(seen);
-    res.writeHead(status).end(body);
+    const { status, body, location } = reply(seen);
+    res.writeHead(status, location ? { location } : {}).end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   closers.push(() => server.close());
@@ -41,7 +48,7 @@ async function serve(reply: (seen: Seen) => { status: number; body?: string | Bu
     secretAccessKey: SECRET,
     endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
   });
-  return { s3, log };
+  return { s3, log, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` };
 }
 
 const ETAG = "0123456789abcdef0123456789abcdef";
@@ -64,8 +71,22 @@ test("a put is conditional, signed, and carries exact bytes and content type", a
   expect(log[0].headers["content-type"]).toBe("image/png");
   expect(log[0].headers.authorization).toMatch(/SignedHeaders=[^,]*if-none-match/);
   expect(log[0].headers.authorization).toContain("/auto/s3/aws4_request");
-  expect(log[0].headers["x-amz-content-sha256"]).toMatch(/^[0-9a-f]{64}$/);
+  expect(log[0].headers["x-amz-content-sha256"]).toBe(
+    createHash("sha256").update(log[0].body).digest("hex"),
+  );
   expect([...log[0].body]).toEqual([0, 255, 10]);
+});
+
+test.each([201, 204, 302, 409])("an unexpected %i on a put is a failure", async (status) => {
+  const { s3 } = await serve(() => ({ status }));
+  await expect(s3.putIfAbsent(KEY, new Uint8Array([1]), "image/png")).rejects.toThrow(/r2 put/);
+});
+
+test("a redirect is never followed", async () => {
+  const other = await serve(() => ({ status: 200, body: "stolen" }));
+  const { s3 } = await serve(() => ({ status: 307, location: other.url }));
+  await expect(s3.get(KEY)).rejects.toThrow(/r2 get/);
+  expect(other.log).toEqual([]);
 });
 
 test("a 412 reports an existing object", async () => {

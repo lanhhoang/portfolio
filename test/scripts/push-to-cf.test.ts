@@ -1,12 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parseArgs, readPushConfig, runPush } from "../../scripts/push-to-cf.mjs";
 import { applicationTables, readDataset } from "../../scripts/push-to-cf-sql.mjs";
 import { readRemoteConfig } from "../../scripts/remote-config.mjs";
 import { contentTypeOf } from "../../src/lib/server/storage";
-import { dataDirectory, execute, keyOf, pushFixture, SENTINEL } from "../helpers/push-to-cf.mjs";
+import {
+  dataDirectory,
+  execute,
+  keyOf,
+  pushFixture,
+  SENTINEL,
+  writeManifest,
+} from "../helpers/push-to-cf.mjs";
 import { ACCOUNT, DATABASE, fixture as project } from "./remote-fixtures";
 
 /** Runs the push, expects a refusal, and proves nothing remote changed and nothing private leaked. */
@@ -24,6 +31,17 @@ async function refuses(
   expect(f.writes).toEqual([]);
   expect(`${error?.message}${f.lines.join()}`).not.toContain(SENTINEL);
 }
+
+const FK = ", foreign key (skill_group_id) references skill_groups(id) on delete cascade";
+const SKILLS = `create table skills (id integer primary key autoincrement not null, skill_group_id integer not null, name text not null, position integer not null${FK})`;
+/** The remote with one table rebuilt from other SQL, its index included. */
+const rebuilt = (name: string, sql: string) => ({
+  remoteSql: [
+    `drop table ${name}`,
+    sql,
+    "create index skills_group on skills (skill_group_id, position)",
+  ],
+});
 
 describe("dry-run", () => {
   test("is the default, reads a plan and writes nothing", async () => {
@@ -99,6 +117,18 @@ describe("apply", () => {
     for (const [key, type] of types) expect(type).toBe(contentTypeOf(key));
   });
 
+  test("control characters, which JSON makes six times longer, never block a push", async () => {
+    const f = await pushFixture({
+      sourceSql: Array.from(
+        { length: 6 },
+        () =>
+          `insert into contact_messages (name, email, subject, body, locale, ip_hash, created_at) values ('n', 'e', 's', '${"\u0001".repeat(5000)}', 'en', 'h', 1)`,
+      ),
+    });
+    await runPush({ ...f.options, apply: true });
+    expect(await f.sameApplicationData()).toBe(true);
+  });
+
   test("a large replacement spans ordered batches and says it is not atomic", async () => {
     const f = await pushFixture({
       extraRemoteRows: true,
@@ -155,14 +185,45 @@ describe("refusals before any write", () => {
     ["unknown source table", { sourceSql: ["create table extra(id integer)"] }, /tables differ/],
     ["remote column drift", { remoteSql: ["alter table posts add extra text"] }, /posts/],
     [
+      "a remote index that lost its uniqueness",
+      {
+        remoteSql: [
+          "drop index post_translations_post_locale",
+          "create index post_translations_post_locale on post_translations (post_id, locale)",
+        ],
+      },
+      /definitions differ/,
+    ],
+    ["a remote table without its foreign key", rebuilt("skills", SKILLS.replace(FK, "")), /skills/],
+    [
+      "a remote column without NOT NULL",
+      rebuilt("skills", SKILLS.replace("name text not null", "name text")),
+      /skills/,
+    ],
+    [
+      "a remote table without AUTOINCREMENT",
+      rebuilt("skills", SKILLS.replace(" autoincrement", "")),
+      /definitions differ/,
+    ],
+    [
+      "a corrupt source index",
+      {
+        sourceSql: [
+          "pragma writable_schema=on",
+          "update sqlite_schema set rootpage = (select rootpage from sqlite_schema where name = 'posts') where name = 'tags'",
+        ],
+      },
+      /integrity_check failed/,
+    ],
+    [
       "a missing remote index",
       { remoteSql: ["drop index post_translations_post_locale"] },
-      /indexes or triggers/,
+      /definitions differ/,
     ],
     [
       "an extra remote trigger",
       { remoteSql: ["create trigger t after delete on tags begin delete from skills; end"] },
-      /indexes or triggers/,
+      /definitions differ/,
     ],
     [
       "sequence mark beyond 2^53",
@@ -240,6 +301,23 @@ describe("refusals before any write", () => {
     }
   });
 
+  test("an incomplete copy of a snapshot", async () => {
+    const media = await pushFixture({ localOnlyMedia: 3 });
+    rmSync(join(media.dataDir, "uploads", keyOf("a")));
+    await refuses(media, /incomplete.*2 of 3 uploads/);
+    const database = await pushFixture();
+    writeManifest(database.dataDir, { dbBytes: 1 });
+    await refuses(database, /incomplete.*portfolio\.db/);
+    const unreadable = await pushFixture();
+    writeFileSync(join(unreadable.dataDir, "manifest.json"), "{");
+    await refuses(unreadable, /manifest\.json/);
+  });
+
+  test("a failed remote read, without its server text", async () => {
+    const f = await pushFixture({ readError: `cf d1 raw failed (exit 1): near "${SENTINEL}"` });
+    await refuses(f, /^reading remote D1: cf d1 raw failed \(exit 1\)$/);
+  });
+
   test("a data directory without a snapshot manifest", async () => {
     const f = await pushFixture();
     rmSync(join(f.dataDir, "manifest.json"));
@@ -311,6 +389,29 @@ describe("failures after the bookmark", () => {
 });
 
 describe("command line", () => {
+  test("the cf child process never receives the R2 keys", async () => {
+    const dir = await dataDirectory();
+    const out = join(dir, "child-env");
+    writeFileSync(join(dir, "pnpm"), `#!/bin/sh\nenv > "${out}"\nexit 1\n`, { mode: 0o755 });
+    const { accountId, databaseId } = readRemoteConfig({ cwd: process.cwd() });
+    const run = spawnSync(process.execPath, ["scripts/push-to-cf.mjs"], {
+      encoding: "utf8",
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        DATA_DIR: dir,
+        CF_ACCOUNT_ID: accountId,
+        CF_D1_DATABASE_ID: databaseId,
+        CF_R2_BUCKET: "portfolio-media",
+        CF_PUSH_R2_ACCESS_KEY_ID: "KEY-ID-SENTINEL",
+        CF_PUSH_R2_SECRET_ACCESS_KEY: "SECRET-SENTINEL",
+      },
+    });
+    expect(run.stderr).toBe("push-to-cf: reading remote D1: cf d1 raw failed (exit 1)\n");
+    const child = readFileSync(out, "utf8");
+    expect(child).toContain(`CF_ACCOUNT_ID=${accountId}`);
+    expect(child).not.toContain("SENTINEL");
+  }, 30_000);
+
   test("only one known flag is accepted", () => {
     expect(parseArgs([])).toBe(false);
     expect(parseArgs(["--dry-run"])).toBe(false);
@@ -381,15 +482,17 @@ describe("command line", () => {
   }, 30_000);
 });
 
-test("reading a dataset keeps int64, NUL and trailing bytes exact", async () => {
+test("reading a dataset keeps int64, NUL, a byte-order mark and trailing bytes exact", async () => {
   const dir = await dataDirectory({
-    sql: ["update posts set created_at = -9223372036854775808, cover_key = 'a'||char(0)||'b'"],
+    sql: [
+      "update posts set created_at = -9223372036854775808, cover_key = char(65279)||'a'||char(0)||'b'",
+    ],
   });
   const posts = (await readDataset(join(dir, "portfolio.db"))).tables.find(
     (t) => t.name === "posts",
   );
   expect(posts?.rows[0].slice(1, 3)).toEqual([
-    { type: "text", value: "a\0b" },
+    { type: "text", value: "\ufeffa\0b" },
     { type: "integer", value: -(2n ** 63n) },
   ]);
 });

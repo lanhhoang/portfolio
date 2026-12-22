@@ -114,8 +114,9 @@ export function assertAccount({ cwd, env }) {
 
 /**
  * The production origin, whose only source is the `build:cf:prod` script in `<cwd>/package.json`.
- * The config must agree with it: a workers.dev origin declares no `domains`; a custom hostname is
- * the only domain, with workers.dev and preview URLs closed. A half-edited cutover cannot deploy.
+ * The config must agree with it: a workers.dev origin declares no `domains` and keeps workers.dev
+ * open; a custom hostname is the only domain, with workers.dev and preview URLs closed. A
+ * half-edited cutover cannot deploy.
  * @param {{ cwd: string }} options
  * @returns {string}
  */
@@ -133,6 +134,10 @@ export function readProductionOrigin({ cwd }) {
     if (/\bdomains\s*:/.test(text))
       throw new Error(
         'cloudflare.config.ts declares domains, but "build:cf:prod" still uses workers.dev',
+      );
+    if (/\bworkersDev\s*:\s*false\b/.test(text))
+      throw new Error(
+        'cloudflare.config.ts sets workersDev: false, but "build:cf:prod" still uses workers.dev',
       );
   } else {
     const domains = only(text, /\bdomains\s*:\s*\[([^\]]*)\]/g, "domains list");
@@ -160,7 +165,7 @@ export async function assertProductionBuild({ cwd }) {
   const { domains = [], workersDev, previewUrls } = JSON.parse(readFileSync(output, "utf8"));
   const host = new URL(origin).hostname;
   const ok = host.endsWith(".workers.dev")
-    ? domains.length === 0
+    ? domains.length === 0 && workersDev !== false
     : JSON.stringify(domains) === JSON.stringify([host]) &&
       workersDev === false &&
       previewUrls === false;

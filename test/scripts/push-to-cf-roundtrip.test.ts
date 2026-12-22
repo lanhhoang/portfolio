@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -17,6 +17,7 @@ import {
   parseCf,
   REMOTE_SEED,
   SENTINEL,
+  writeManifest,
 } from "../helpers/push-to-cf.mjs";
 
 const probe = await probeMiniflare();
@@ -107,15 +108,25 @@ describe.skipIf(!probe.ok)("home box to D1 and back", () => {
   }, 60_000);
 });
 
+/** Drops the counts, so `writeManifest` measures them again. */
+const keepPull = (key: string, value: unknown) =>
+  key === "dbBytes" || key === "uploads" ? undefined : value;
+
 describe("comparator", () => {
   async function trio(postSql: string[] = [], change: (uploads: string) => void = () => {}) {
     const source = await dataDirectory({ media: DEFAULT_MEDIA });
     const post = await dataDirectory({
+      manifest: { source: CONFIG, createdAt: "2026-12-19T00:00:00.000Z" },
       sql: postSql,
       media: { ...DEFAULT_MEDIA, [REMOTE_ONLY]: Buffer.from("remote") },
     });
-    const pre = await dataDirectory({ seed: [], media: { [REMOTE_ONLY]: Buffer.from("remote") } });
+    const pre = await dataDirectory({
+      manifest: { source: CONFIG, createdAt: "2026-12-18T00:00:00.000Z" },
+      seed: [],
+      media: { [REMOTE_ONLY]: Buffer.from("remote") },
+    });
     change(join(post, "uploads"));
+    writeManifest(post, JSON.parse(readFileSync(join(post, "manifest.json"), "utf8"), keepPull));
     return { source, post, pre };
   }
 
@@ -161,14 +172,40 @@ describe("comparator", () => {
     });
   });
 
+  test("a table that lost AUTOINCREMENT fails", async () => {
+    const t = await trio([
+      "create table copy as select * from skills",
+      "drop table skills",
+      "create table skills (id integer primary key not null, skill_group_id integer not null, name text not null, position integer not null, foreign key (skill_group_id) references skill_groups(id) on update no action on delete cascade)",
+      "insert into skills select * from copy",
+      "drop table copy",
+      "create index skills_group on skills (skill_group_id, position)",
+    ]);
+    const { ok, failed } = summary(await compareData(t));
+    expect(ok).toBe(false);
+    expect(failed).toContain("schema definitions");
+  });
+
+  test("the wrong directories are refused, not compared", async () => {
+    const t = await trio();
+    await expect(compareData({ ...t, post: t.source })).rejects.toThrow(/different directories/);
+    await expect(compareData({ ...t, pre: `${t.post}/` })).rejects.toThrow(/different directories/);
+    const copy = await dataDirectory({ media: DEFAULT_MEDIA });
+    await expect(compareData({ ...t, post: copy })).rejects.toThrow(/not a pull/);
+    await expect(compareData({ ...t, post: t.pre, pre: t.post })).rejects.toThrow(/older/);
+    rmSync(join(t.post, "uploads", keyOf("a")));
+    await expect(compareData(t)).rejects.toThrow(/incomplete/);
+  });
+
   test("a dropped index fails", async () => {
     const t = await trio(["drop index post_translations_post_locale"]);
-    expect(summary(await compareData(t))).toEqual({ ok: false, failed: ["indexes and triggers"] });
+    expect(summary(await compareData(t))).toEqual({ ok: false, failed: ["schema definitions"] });
   });
 
   test("a key whose earlier bucket bytes differ from the source fails", async () => {
     const t = await trio([], (uploads) => writeFileSync(join(uploads, keyOf("a")), "older"));
     writeFileSync(join(t.pre, "uploads", keyOf("a")), "older");
+    writeManifest(t.pre, { source: CONFIG, createdAt: "2026-12-18T00:00:00.000Z" });
     expect(summary(await compareData(t))).toEqual({ ok: false, failed: ["uploads"] });
   });
 
