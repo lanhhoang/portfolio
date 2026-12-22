@@ -1,0 +1,179 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, test } from "vitest";
+import { compareData } from "../../scripts/compare-cf-data.mjs";
+import { runPush } from "../../scripts/push-to-cf.mjs";
+import { openD1, probeMiniflare } from "../helpers/d1-export.mjs";
+import { fixture as pullFixture } from "../helpers/pull-prod.mjs";
+import {
+  CONFIG,
+  DEFAULT_MEDIA,
+  dataDirectory,
+  execute,
+  fakeBucket,
+  keyOf,
+  parseCf,
+  REMOTE_SEED,
+  SENTINEL,
+} from "../helpers/push-to-cf.mjs";
+
+const probe = await probeMiniflare();
+if (!probe.ok && process.env.CI) throw new Error(`Miniflare cannot start in CI: ${probe.reason}`);
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const REMOTE_ONLY = keyOf("9");
+const summary = (r: Awaited<ReturnType<typeof compareData>>) => ({
+  ok: r.ok,
+  failed: r.checks.filter((c) => !c.ok).map((c) => c.name),
+});
+
+describe.skipIf(!probe.ok)("home box to D1 and back", () => {
+  test("a push followed by a real pull matches the source, and Node migration is a no-op", async () => {
+    const source = await dataDirectory({ media: DEFAULT_MEDIA });
+    const d1 = await openD1();
+    try {
+      await d1.migrate();
+      for (const sql of REMOTE_SEED) await d1.binding.prepare(sql).run();
+      const run = async (args: string[]) => {
+        const command = parseCf(args);
+        if (command.bookmark) return '{"bookmark":"bm"}';
+        const results = await d1.binding.batch(
+          command.statements.map((s: string) => d1.binding.prepare(s)),
+        );
+        return JSON.stringify(
+          results.map((r) => {
+            const found = r.results as Record<string, unknown>[];
+            const columns = Object.keys(found[0] ?? {});
+            const rows = found.map((row) => columns.map((c) => row[c]));
+            return { success: true, meta: {}, results: { columns, rows } };
+          }),
+        );
+      };
+      const bucket = fakeBucket({ objects: { [REMOTE_ONLY]: Buffer.from("remote") } });
+      const pull = await pullFixture({ sql: await d1.exportSql(), media: {} });
+      const sync = async () => {
+        pull.setSql(await d1.exportSql());
+        for (const [key, { body }] of bucket.state)
+          pull.setMedia(key, { bytes: new Uint8Array(body) });
+      };
+      await sync();
+      const before = await pull.pull(18);
+
+      const options = { dataDir: source, config: CONFIG, run, s3: bucket.s3, log: () => {} };
+      await runPush({ ...options, apply: true });
+      await sync();
+      const after = await pull.pull(19);
+
+      const result = await compareData({ source, post: after.path, pre: before.path });
+      expect(summary(result)).toEqual({ ok: true, failed: [] });
+      expect(result.checks).toHaveLength(22 + 3);
+
+      // The pulled snapshot boots on the Node target without changing anything.
+      const booted = mkdtempSync(join(tmpdir(), "push-boot-"));
+      dirs.push(booted);
+      cpSync(after.path, booted, { recursive: true });
+      const migrated = spawnSync(process.execPath, ["scripts/migrate.mjs"], {
+        encoding: "utf8",
+        env: { ...process.env, DATA_DIR: booted },
+      });
+      expect(migrated.status).toBe(0);
+      expect(summary(await compareData({ source, post: booted, pre: before.path })).ok).toBe(true);
+
+      // A failed statement in the middle of one request rolls the whole request back.
+      await expect(
+        run([
+          "d1",
+          "raw",
+          CONFIG.databaseId,
+          "--batch",
+          JSON.stringify([{ sql: "DELETE FROM skills" }, { sql: "DELETE FROM nowhere" }]),
+        ]),
+      ).rejects.toThrow();
+      expect(await d1.binding.prepare("select count(*) from skills").raw()).toEqual([[1]]);
+
+      await d1.binding
+        .prepare("insert into login_attempts (ip_hash, created_at) values ('n', 1)")
+        .run();
+      expect(await d1.binding.prepare("select max(id) from login_attempts").raw()).toEqual([[901]]);
+    } finally {
+      await d1.dispose();
+    }
+  }, 60_000);
+});
+
+describe("comparator", () => {
+  async function trio(postSql: string[] = [], change: (uploads: string) => void = () => {}) {
+    const source = await dataDirectory({ media: DEFAULT_MEDIA });
+    const post = await dataDirectory({
+      sql: postSql,
+      media: { ...DEFAULT_MEDIA, [REMOTE_ONLY]: Buffer.from("remote") },
+    });
+    const pre = await dataDirectory({ seed: [], media: { [REMOTE_ONLY]: Buffer.from("remote") } });
+    change(join(post, "uploads"));
+    return { source, post, pre };
+  }
+
+  test("equal data passes, whatever the row order on disk", async () => {
+    const t = await trio([
+      "insert into project_tags select project_id, 6 from project_tags where false",
+      "create table swap as select * from post_tags",
+      "delete from post_tags",
+      "insert into post_tags select * from swap",
+      "drop table swap",
+    ]);
+    expect(summary(await compareData(t))).toEqual({ ok: true, failed: [] });
+  });
+
+  test.each([
+    ["changed cell, same count", ["update posts set updated_at = 3"], ["posts"]],
+    ["NULL instead of empty text", ["update profile set email = ''"], ["profile"]],
+    ["missing row", ["delete from skills"], ["skills"]],
+    [
+      "sequence",
+      ["update sqlite_sequence set seq = 1000 where name = 'tags'"],
+      ["sqlite_sequence"],
+    ],
+    [
+      "tracking",
+      ["update __drizzle_migrations set created_at = created_at + 1"],
+      ["__drizzle_migrations"],
+    ],
+  ])("%s fails", async (_, sql, failed) => {
+    expect(summary(await compareData(await trio(sql)))).toEqual({ ok: false, failed });
+  });
+
+  test.each([
+    ["missing key", (d: string) => rmSync(join(d, keyOf("a")))],
+    ["missing remote-only key", (d: string) => rmSync(join(d, REMOTE_ONLY))],
+    ["extra key", (d: string) => writeFileSync(join(d, keyOf("8")), "x")],
+    ["changed bytes", (d: string) => writeFileSync(join(d, keyOf("a")), "image-X")],
+    ["changed remote-only bytes", (d: string) => writeFileSync(join(d, REMOTE_ONLY), "remotX")],
+  ])("media: %s fails", async (_, change) => {
+    expect(summary(await compareData(await trio([], change)))).toEqual({
+      ok: false,
+      failed: ["uploads"],
+    });
+  });
+
+  test("the command prints counts only and exits 1 on a mismatch, 1 on bad usage", async () => {
+    const t = await trio();
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["scripts/compare-cf-data.mjs", ...args], { encoding: "utf8" });
+    const good = run(t.source, t.post, t.pre);
+    expect(good.status).toBe(0);
+    expect(good.stdout).toMatch(/^posts\s+1\s+1\s+ok$/m);
+    expect(good.stdout).toMatch(/compare-cf-data: OK/);
+    await execute(join(t.post, "portfolio.db"), ["update contact_messages set body = 'changed'"]);
+    const bad = run(t.source, t.post, t.pre);
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toMatch(/^contact_messages\s+1\s+1\s+MISMATCH$/m);
+    expect(good.stdout + good.stderr + bad.stdout + bad.stderr).not.toContain(SENTINEL);
+    expect(run(t.source, t.post).status).toBe(1);
+  });
+});

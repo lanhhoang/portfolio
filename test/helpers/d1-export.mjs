@@ -52,6 +52,27 @@ export async function probeMiniflare() {
   }
 }
 
+/** A running, empty in-memory D1 with Miniflare's genuine exporter. */
+export async function openD1() {
+  const mf = open();
+  try {
+    await mf.ready;
+    const binding = await mf.getD1Database("DB");
+    return {
+      binding,
+      dispose: () => mf.dispose(),
+      migrate: () => migrate(drizzle(binding), { migrationsFolder: MIGRATIONS }),
+      exportSql: async () =>
+        (await binding.prepare("PRAGMA miniflare_d1_export(?,?,?);").bind(0, 0).raw())[0].join(
+          "\n",
+        ),
+    };
+  } catch (error) {
+    await mf.dispose().catch(() => {});
+    throw error;
+  }
+}
+
 const SEED = [
   "INSERT INTO experiences (id, organization, location, started_on, position) VALUES (1, 'Acme', 'Paris', '2020-01-01', 0)",
   `INSERT INTO experience_translations (experience_id, locale, role, summary_md, summary_html) VALUES (1, 'en', 'Engineer', '${NEWLINE_TEXT.replace("\n", "'||char(10)||'")}', '<p>x</p>')`,
