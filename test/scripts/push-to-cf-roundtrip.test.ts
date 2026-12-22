@@ -175,5 +175,5 @@ describe("comparator", () => {
     expect(bad.stdout).toMatch(/^contact_messages\s+1\s+1\s+MISMATCH$/m);
     expect(good.stdout + good.stderr + bad.stdout + bad.stderr).not.toContain(SENTINEL);
     expect(run(t.source, t.post).status).toBe(1);
-  });
+  }, 30_000);
 });

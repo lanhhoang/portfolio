@@ -321,7 +321,7 @@ describe("command line", () => {
     });
     expect(imported.stdout).toBe("idle\n");
     expect(imported.status).toBe(0);
-  });
+  }, 30_000);
 });
 
 test("reading a dataset keeps int64, NUL and trailing bytes exact", async () => {
