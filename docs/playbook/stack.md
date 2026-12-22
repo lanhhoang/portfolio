@@ -18,6 +18,9 @@
   default). Platform code lives only in `src/lib/server/node/**` and (from the Cloudflare phase)
   `src/lib/server/cloudflare/**`; nothing else imports them. `Db` in `db/client.ts` is driver-neutral: it names no
   driver module (`test/db/client.test.ts`), and shared code uses no `ResultSet`/`$client`.
+- Production data moves by whole copies (`pull-prod.mjs`, `push-to-cf.mjs`), never by synchronization: one side is
+  authoritative at a time. Text the public can write must refuse NUL characters (`contact-form.ts`): D1's SQL export
+  cannot carry them, so one would break every later pull.
 
 ## Database
 
