@@ -134,7 +134,7 @@ One compact control in the header, 44 px high and about 64 px wide, after the se
 the theme button, it never expands and has no menu.
 
 ```text
-Lanh Hoang            Work  Journal  About  Résumé  Contact  [🌐 EN]
+Lanh Hoang            Work  Journal  About  Résumé  Contact  [globe icon] EN
 ```
 
 **(call)** On small screens, where the section links wrap under the name, it follows the last link in the same wrapping
@@ -159,7 +159,7 @@ row instead of taking a line of its own.
 One 44 × 44 px button in the footer, where the toggle is now. It never expands and has no menu.
 
 ```text
-© 2026 Lanh Hoang   [☾]                    Email  GitHub
+© 2026 Lanh Hoang   [moon icon]                    Email  GitHub
 ```
 
 - The icon shows the current setting: sun for light, moon for dark, monitor for system.
@@ -176,6 +176,8 @@ One 44 × 44 px button in the footer, where the toggle is now. It never expands 
 
 ## Constraints
 
+- No emoji in the interface, public or admin: icons are inline SVG. Emoji the owner writes in content are shown as
+  written.
 - `src/**` stays portable to Workers (`docs/playbook/stack.md`). The Cloudflare type for `request.cf` must not leak
   into shared code.
 - The migration is generated with `pnpm db:generate --name <change>`.
@@ -186,7 +188,8 @@ One 44 × 44 px button in the footer, where the toggle is now. It never expands 
 
 - `PRODUCT.md`: one language per visitor, owner-controlled languages, three-state theme. Languages remain part of who the
   owner is, but the home label no longer displays them.
-- `DESIGN.md`: description, overview, wall label, language tag (removed), accent use, switcher, theme button.
+- `DESIGN.md`: description, overview, wall label, language tag (removed), accent use, switcher, theme button, and the
+  no-emoji rule under Don't.
 - `.impeccable/surfaces/src-pages-locale-index-astro.md`: the label and the theme icons.
 - `README.md` and `docs/operations.md`: the Languages page, the selection order and the tunnel setting.
 
