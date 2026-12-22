@@ -120,8 +120,14 @@ test.each([
 describe("custom domain", () => {
   const HOST = "www.example.com";
   const CUTOVER = `domains: ["${HOST}"], workersDev: false, previewUrls: false,`;
-  const cutover = (worker: string, origin = `https://${HOST}`) =>
+  const BUILT = { domains: [HOST], workersDev: false, previewUrls: false };
+  const cutover = (
+    worker: string,
+    origin = `https://${HOST}`,
+    built: Record<string, unknown> = BUILT,
+  ) =>
     fixture({
+      built,
       config: configText({ worker }),
       buildProd: `SITE_URL=${origin} pnpm build:cf`,
       builtSiteUrl: origin,
@@ -147,6 +153,23 @@ describe("custom domain", () => {
     await expect(runPreflight({ cwd: cutover(worker), env: {} })).rejects.toThrow(
       /cloudflare\.config\.ts/,
     );
+  });
+
+  test.each([
+    ["no domain", { ...BUILT, domains: undefined }],
+    ["another domain", { ...BUILT, domains: ["example.com"] }],
+    ["an extra domain", { ...BUILT, domains: [HOST, "example.com"] }],
+    ["workers.dev on", { ...BUILT, workersDev: true }],
+    ["previews on", { ...BUILT, previewUrls: true }],
+    ["previews unset", { ...BUILT, previewUrls: undefined }],
+  ])("a build with %s fails even when the config text looks right", async (_, built) => {
+    const cwd = cutover(CUTOVER, undefined, built);
+    await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/Cloudflare build/);
+  });
+
+  test("a workers.dev build that attaches a domain fails", async () => {
+    const cwd = fixture({ built: { domains: [HOST] } });
+    await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/Cloudflare build/);
   });
 
   test("a declared domain with a workers.dev origin fails", async () => {

@@ -96,6 +96,7 @@ export async function dataDirectory({ seed = SEED, sql = [], media = {} } = {}) 
   const dir = mkdtempSync(join(tmpdir(), "push-source-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "uploads"));
+  writeFileSync(join(dir, "manifest.json"), "{}\n");
   await migrated(join(dir, "portfolio.db"));
   await execute(join(dir, "portfolio.db"), [...seed, ...sql]);
   for (const [key, bytes] of Object.entries(media)) writeFileSync(join(dir, "uploads", key), bytes);
@@ -120,9 +121,12 @@ export function fakeBucket({
   return {
     state,
     s3: {
-      async listKeys() {
+      async list() {
         events.push("list");
-        return [...state.keys()];
+        return [...state].map(([key, { body, etag }]) => ({
+          key,
+          etag: etag ?? createHash("md5").update(body).digest("hex"),
+        }));
       },
       async get(key) {
         events.push("get");
@@ -160,7 +164,7 @@ export function parseCf(args) {
  *   migrationMismatch?: boolean, remoteSql?: string[], sourceSql?: string[],
  *   extraRemoteRows?: boolean, existingRemoteMedia?: boolean, localOnlyMedia?: number,
  *   remoteMedia?: Record<string, Buffer>, race?: Record<string, Buffer>, putFails?: boolean,
- *   bookmark?: string, failWrite?: number, driftAfterPut?: boolean,
+ *   bookmark?: string, bookmarkError?: string, failWrite?: number, driftAfterPut?: boolean,
  * }} [options]
  */
 export async function pushFixture({
@@ -174,6 +178,7 @@ export async function pushFixture({
   race = {},
   putFails = false,
   bookmark = '{"bookmark":"bm-1"}',
+  bookmarkError = "",
   failWrite = 0,
   driftAfterPut = false,
 } = {}) {
@@ -210,6 +215,7 @@ export async function pushFixture({
     const command = parseCf(args);
     if (command.bookmark) {
       events.push("bookmark");
+      if (bookmarkError) throw new Error(bookmarkError);
       return bookmark;
     }
     events.push(command.write ? "d1-write" : "d1-read");

@@ -1,10 +1,11 @@
 // Replaces all application rows in production D1 with a frozen home-box snapshot and creates the
 // media missing from R2 (cutover and fail-back, docs/operations.md). Dry-run unless --apply:
 //   DATA_DIR=<snapshot> node --env-file=<private-env> scripts/push-to-cf.mjs [--apply]
-// Env: DATA_DIR (default ./data), CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_R2_BUCKET,
+// Env: DATA_DIR (a snapshot, required), CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_R2_BUCKET,
 // CF_PUSH_R2_ACCESS_KEY_ID, CF_PUSH_R2_SECRET_ACCESS_KEY; D1 goes through your `cf` login.
 // It never touches migration tracking, never overwrites or deletes in R2, and never retries.
 // Output holds counts, sizes, table names and the bookmark, never rows, SQL or credentials.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,9 +18,11 @@ import {
   buildReplacement,
   datasetPaths,
   mediaKeys,
+  OBJECTS_SQL,
   packBatches,
   quoteId,
   readDataset,
+  schemaObjects,
   TABLES_SQL,
   TRACKING_SQL,
   tableShape,
@@ -105,9 +108,10 @@ export async function runPush({ dataDir, apply = false, config, run, s3, log }) 
   };
 
   const names = applicationTables();
-  const [tracking, tables, ...metadata] = await read([
+  const [tracking, tables, objects, ...metadata] = await read([
     TRACKING_SQL,
     TABLES_SQL,
+    OBJECTS_SQL,
     ...names.flatMap((name) => [
       `PRAGMA table_xinfo(${quoteId(name)})`,
       `PRAGMA foreign_key_list(${quoteId(name)})`,
@@ -123,10 +127,24 @@ export async function runPush({ dataDir, apply = false, config, run, s3, log }) 
     )
       throw new Error(`remote D1: ${name} has different columns or foreign keys`);
 
-  const present = new Set(await s3.listKeys());
-  for (const key of present)
+  if (schemaObjects(objects).join("\n") !== source.objects.join("\n"))
+    throw new Error("remote D1: indexes or triggers differ from the snapshot");
+
+  const present = new Map((await s3.list()).map(({ key, etag }) => [key, etag]));
+  for (const key of present.keys())
     if (!MEDIA_KEY.test(key)) throw new Error("r2 list: unexpected object key");
-  const missing = local.filter((key) => !present.has(key));
+  const missing = [];
+  for (const key of local) {
+    const etag = present.get(key);
+    if (etag === undefined) {
+      missing.push(key);
+      continue;
+    }
+    // R2's ETag is the MD5 of a single-part upload; anything else is settled by the bytes.
+    const body = readFileSync(join(uploads, key));
+    if (createHash("md5").update(body).digest("hex") !== etag && !body.equals(await s3.get(key)))
+      throw new Error("r2: an object has the same key as a local file but different bytes");
+  }
 
   const sizes = batches.map((batch) => ({
     statements: batch.length,
@@ -154,7 +172,12 @@ export async function runPush({ dataDir, apply = false, config, run, s3, log }) 
     return { mode: /** @type {const} */ ("dry-run"), ...plan };
   }
 
-  const bookmark = await recordBookmark({ databaseId: config.databaseId, run, log });
+  let bookmark;
+  try {
+    bookmark = await recordBookmark({ databaseId: config.databaseId, run, log });
+  } catch (error) {
+    throw new Error(safeReason(error));
+  }
   for (const key of missing) {
     const body = new Uint8Array(readFileSync(join(uploads, key)));
     if ((await s3.putIfAbsent(key, body, contentTypeOf(key))) === "created") continue;
@@ -181,10 +204,12 @@ if (import.meta.main) {
     const apply = parseArgs(process.argv.slice(2));
     const cwd = fileURLToPath(new URL("..", import.meta.url));
     const { config, keys } = readPushConfig({ env: process.env, cwd });
+    const dataDir = process.env.DATA_DIR;
+    if (!dataDir) throw new Error("DATA_DIR is not set");
     // The `cf` child process gets no R2 key.
     const { CF_PUSH_R2_ACCESS_KEY_ID: _i, CF_PUSH_R2_SECRET_ACCESS_KEY: _s, ...env } = process.env;
     await runPush({
-      dataDir: process.env.DATA_DIR || "./data",
+      dataDir,
       apply,
       config,
       run: (args) => runCf(args, { cwd, env }),

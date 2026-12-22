@@ -60,9 +60,9 @@ export function createR2S3({
   }
 
   return {
-    /** Every key in the bucket. @returns {Promise<string[]>} */
-    async listKeys() {
-      const keys = [];
+    /** Every object in the bucket. @returns {Promise<{ key: string, etag: string }[]>} */
+    async list() {
+      const objects = [];
       const tokens = new Set();
       let token;
       for (;;) {
@@ -75,10 +75,11 @@ export function createR2S3({
           throw new Error("r2 list: unexpected response shape");
         for (const [, entry] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) {
           const key = element(entry, "Key");
-          if (!key) throw new Error("r2 list: object without a key");
-          keys.push(key);
+          const etag = element(entry, "ETag")?.replaceAll(/&quot;|"/g, "");
+          if (!key || !etag) throw new Error("r2 list: object without a key or ETag");
+          objects.push({ key, etag });
         }
-        if (truncated === "false") return keys;
+        if (truncated === "false") return objects;
         token = element(xml, "NextContinuationToken")?.replace(
           /&(amp|lt|gt|quot|apos);/g,
           (_, name) => ENTITIES[name],

@@ -145,7 +145,8 @@ export function readProductionOrigin({ cwd }) {
 }
 
 /**
- * Fails unless the Cloudflare build output serves the production origin.
+ * Fails unless the Cloudflare build output serves the production origin and, for a custom hostname,
+ * attaches only it with workers.dev and preview URLs closed. The output is what gets deployed.
  * @param {{ cwd: string }} options
  * @returns {Promise<void>}
  */
@@ -154,5 +155,15 @@ export async function assertProductionBuild({ cwd }) {
   // Dynamic: e2e-cloudflare.mjs imports e2e/constants.ts (test credentials), which the pull
   // path (readRemoteConfig, assertAccount, readMediaBucket) and the production image must not load.
   const { assertBuiltSiteUrl } = await import("./e2e-cloudflare.mjs");
-  assertBuiltSiteUrl(join(cwd, ".cloudflare/output/v1/workers/default/worker.config.json"), origin);
+  const output = join(cwd, ".cloudflare/output/v1/workers/default/worker.config.json");
+  assertBuiltSiteUrl(output, origin);
+  const { domains = [], workersDev, previewUrls } = JSON.parse(readFileSync(output, "utf8"));
+  const host = new URL(origin).hostname;
+  const ok = host.endsWith(".workers.dev")
+    ? domains.length === 0
+    : JSON.stringify(domains) === JSON.stringify([host]) &&
+      workersDev === false &&
+      previewUrls === false;
+  if (!ok)
+    throw new Error("the Cloudflare build does not match the production hostname; rebuild it");
 }

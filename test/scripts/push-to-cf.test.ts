@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parseArgs, readPushConfig, runPush } from "../../scripts/push-to-cf.mjs";
 import { applicationTables, readDataset } from "../../scripts/push-to-cf-sql.mjs";
+import { readRemoteConfig } from "../../scripts/remote-config.mjs";
 import { contentTypeOf } from "../../src/lib/server/storage";
 import { dataDirectory, execute, keyOf, pushFixture, SENTINEL } from "../helpers/push-to-cf.mjs";
 import { ACCOUNT, DATABASE, fixture as project } from "./remote-fixtures";
@@ -114,6 +115,14 @@ describe("apply", () => {
     expect(await f.sameApplicationData()).toBe(true);
   });
 
+  test("media stored with a non-MD5 ETag is compared by its bytes", async () => {
+    const f = await pushFixture({ remoteMedia: { [keyOf("a")]: Buffer.from("image-a") } });
+    Object.assign(f.bucket.get(keyOf("a")) ?? {}, { etag: `${"0".repeat(32)}-2` });
+    await runPush({ ...f.options, apply: true });
+    expect(f.events).toContain("get");
+    expect(f.putCount()).toBe(0);
+  });
+
   test("losing an upload race to the same bytes keeps the winner", async () => {
     const f = await pushFixture({ race: { [keyOf("a")]: Buffer.from("image-a") } });
     await runPush({ ...f.options, apply: true });
@@ -145,6 +154,26 @@ describe("refusals before any write", () => {
     ["unknown remote table", { remoteSql: ["create table extra(id integer)"] }, /tables differ/],
     ["unknown source table", { sourceSql: ["create table extra(id integer)"] }, /tables differ/],
     ["remote column drift", { remoteSql: ["alter table posts add extra text"] }, /posts/],
+    [
+      "a missing remote index",
+      { remoteSql: ["drop index post_translations_post_locale"] },
+      /indexes or triggers/,
+    ],
+    [
+      "an extra remote trigger",
+      { remoteSql: ["create trigger t after delete on tags begin delete from skills; end"] },
+      /indexes or triggers/,
+    ],
+    [
+      "sequence mark beyond 2^53",
+      { sourceSql: ["update sqlite_sequence set seq = 9007199254740993 where name = 'tags'"] },
+      /sqlite_sequence of tags.*2\^53/,
+    ],
+    [
+      "media already in R2 with other bytes",
+      { remoteMedia: { [keyOf("a")]: Buffer.from("other") } },
+      /different bytes/,
+    ],
     [
       "NUL text",
       { sourceSql: ["update posts set cover_key = 'a'||char(0)||'b'"] },
@@ -209,6 +238,20 @@ describe("refusals before any write", () => {
       await refuses(f, new RegExp(name));
       expect(f.events).toEqual([]);
     }
+  });
+
+  test("a data directory without a snapshot manifest", async () => {
+    const f = await pushFixture();
+    rmSync(join(f.dataDir, "manifest.json"));
+    await refuses(f, /not a snapshot/);
+    expect(f.events).toEqual([]);
+  });
+
+  test("a failed bookmark command, without its server text", async () => {
+    const f = await pushFixture({
+      bookmarkError: `cf d1 time-travel failed (exit 1): ${SENTINEL}`,
+    });
+    await refuses(f, /cf d1 time-travel failed \(exit 1\)$/, { bookmark: true });
   });
 
   test("a live or WAL database, without creating side files", async () => {
@@ -313,6 +356,20 @@ describe("command line", () => {
     });
     expect(run.status).toBe(1);
     expect(run.stderr).toMatch(/^push-to-cf: CF_ACCOUNT_ID/m);
+    const { accountId, databaseId } = readRemoteConfig({ cwd: process.cwd() });
+    const noData = spawnSync(process.execPath, ["scripts/push-to-cf.mjs"], {
+      encoding: "utf8",
+      env: {
+        ...env,
+        CF_ACCOUNT_ID: accountId,
+        CF_D1_DATABASE_ID: databaseId,
+        CF_R2_BUCKET: "portfolio-media",
+        CF_PUSH_R2_ACCESS_KEY_ID: "id",
+        CF_PUSH_R2_SECRET_ACCESS_KEY: "secret",
+      },
+    });
+    expect(noData.status).toBe(1);
+    expect(noData.stderr).toBe("push-to-cf: DATA_DIR is not set\n");
     const code =
       "await import('./scripts/push-to-cf.mjs'); await import('./scripts/compare-cf-data.mjs'); console.log('idle')";
     const imported = spawnSync(process.execPath, ["--input-type=module", "-e", code], {

@@ -44,9 +44,13 @@ async function serve(reply: (seen: Seen) => { status: number; body?: string | Bu
   return { s3, log };
 }
 
+const ETAG = "0123456789abcdef0123456789abcdef";
+const object = (key: string) => ({ key, etag: ETAG });
 const listing = (keys: string[], next?: string) =>
   `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>portfolio-media</Name>${keys
-    .map((k) => `<Contents><Key>${k}</Key><Size>3</Size></Contents>`)
+    .map(
+      (k) => `<Contents><Key>${k}</Key><ETag>&quot;${ETAG}&quot;</ETag><Size>3</Size></Contents>`,
+    )
     .join("")}<IsTruncated>${next !== undefined}</IsTruncated>${
     next === undefined ? "" : `<NextContinuationToken>${next}</NextContinuationToken>`
   }</ListBucketResult>`;
@@ -75,23 +79,24 @@ test("list follows continuation tokens", async () => {
     status: 200,
     body: url.includes("continuation-token") ? listing([other]) : listing([KEY], "t+/=&amp;x"),
   }));
-  expect(await s3.listKeys()).toEqual([KEY, other]);
+  expect(await s3.list()).toEqual([object(KEY), object(other)]);
   expect(new URL(log[1].url, "http://x").searchParams.get("continuation-token")).toBe("t+/=&x");
 });
 
 test("an empty bucket lists nothing", async () => {
   const { s3 } = await serve(() => ({ status: 200, body: listing([]) }));
-  expect(await s3.listKeys()).toEqual([]);
+  expect(await s3.list()).toEqual([]);
 });
 
 test.each([
   ["not a listing", "<html></html>"],
   ["truncated without a token", listing([KEY]).replace("false", "true")],
   ["contents without a key", listing([KEY]).replace(/<Key>.*<\/Key>/, "")],
+  ["contents without an ETag", listing([KEY]).replace(/<ETag>.*<\/ETag>/, "")],
   ["repeated token", listing([KEY], "same")],
 ])("a listing that is %s is refused", async (_, body) => {
   const { s3 } = await serve(() => ({ status: 200, body }));
-  await expect(s3.listKeys()).rejects.toThrow(/r2 list/);
+  await expect(s3.list()).rejects.toThrow(/r2 list/);
 });
 
 test("get returns the bytes", async () => {
@@ -103,7 +108,7 @@ test("failures are not retried and name only a stage and a status", async () => 
   const { s3, log } = await serve(() => ({ status: 503, body: `denied ${SECRET}` }));
   for (const [stage, call] of [
     ["r2 put", () => s3.putIfAbsent(KEY, new Uint8Array([1]), "image/png")],
-    ["r2 list", () => s3.listKeys()],
+    ["r2 list", () => s3.list()],
     ["r2 get", () => s3.get(KEY)],
   ] as const) {
     await expect(call()).rejects.toThrow(new Error(`${stage}: HTTP 503`));
@@ -113,5 +118,5 @@ test("failures are not retried and name only a stage and a status", async () => 
 
 test("the client exposes no delete or unconditional put", async () => {
   const { s3 } = await serve(() => ({ status: 200 }));
-  expect(Object.keys(s3).sort()).toEqual(["get", "listKeys", "putIfAbsent"]);
+  expect(Object.keys(s3).sort()).toEqual(["get", "list", "putIfAbsent"]);
 });

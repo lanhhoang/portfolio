@@ -32,9 +32,9 @@ function digest(table) {
   return sha256(table.shape + rows.join());
 }
 
-/** @param {string} uploads @returns {Map<string, string>} */
+/** @param {string} uploads */
 const mediaDigests = (uploads) =>
-  new Map(mediaKeys(uploads).map((key) => [key, sha256(readFileSync(join(uploads, key)))]));
+  mediaKeys(uploads).map((key) => `${key} ${sha256(readFileSync(join(uploads, key)))}`);
 
 /**
  * @param {{ source: string, post: string, pre: string }} directories
@@ -57,11 +57,12 @@ export async function compareData({ source, post, pre }) {
   const list = (name, x, y) =>
     checks.push({ name, expected: x.length, actual: y.length, ok: x.join("\n") === y.join("\n") });
   list("__drizzle_migrations", a.tracking, b.tracking);
+  list("indexes and triggers", a.objects, b.objects);
   const marks = (/** @type {typeof a} */ d) => d.sequence.map((s) => `${s.name} ${s.seq}`);
   list("sqlite_sequence", marks(a), marks(b));
-  const media = (/** @type {Map<string, string>} */ m) => [...m].map((e) => e.join(" ")).sort();
-  const union = new Map([...mediaDigests(from.uploads), ...mediaDigests(before.uploads)]);
-  list("uploads", media(union), media(mediaDigests(to.uploads)));
+  // A key with different bytes on the two sides stays twice in the union, so it can never match.
+  const union = new Set([...mediaDigests(from.uploads), ...mediaDigests(before.uploads)]);
+  list("uploads", [...union].sort(), mediaDigests(to.uploads).sort());
   return { ok: checks.every((c) => c.ok), checks };
 }
 

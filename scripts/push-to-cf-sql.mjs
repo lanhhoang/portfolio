@@ -30,6 +30,7 @@ import { MAX_BATCH_BYTES, MAX_STATEMENT_BYTES } from "./remote-d1.mjs";
  * @typedef {object} Dataset
  * @property {Table[]} tables parents before children
  * @property {string[]} tracking one `<hash> <created_at>` per migration, in order
+ * @property {string[]} objects indexes, triggers and views, canonical and sorted
  * @property {{ name: string, seq: bigint }[]} sequence AUTOINCREMENT marks of application tables
  */
 
@@ -48,6 +49,14 @@ export const TRACKING_SQL =
 /** Application tables only: no tracking, SQLite or D1 internals. */
 export const TABLES_SQL =
   "select name from sqlite_schema where type = 'table' and name <> '__drizzle_migrations' and name not glob 'sqlite_*' and name not glob '_cf_*' order by name";
+
+/** Indexes, triggers and views: saves rely on unique indexes, which table metadata does not show. */
+export const OBJECTS_SQL =
+  "select type, name, sql from sqlite_schema where type <> 'table' and sql is not null and tbl_name not glob '_cf_*'";
+
+/** @param {Record<string, unknown>[]} rows from `OBJECTS_SQL` */
+export const schemaObjects = (rows) =>
+  rows.map((r) => `${r.type} ${r.name} ${String(r.sql).replace(/\s+/g, " ").trim()}`).sort();
 
 /** @param {string} id */
 export const quoteId = (id) => `"${id.replaceAll('"', '""')}"`;
@@ -160,8 +169,9 @@ function decodeCell(type, value, where) {
 }
 
 /**
- * The checked paths of a closed data directory or snapshot. Refuses anything whose read could
- * create or miss a journal file.
+ * The checked paths of a snapshot. `manifest.json` is what tells a snapshot from a live data
+ * directory: an open database can look closed between two writes. The journal checks only make
+ * sure that reading creates no side files.
  * @param {string} dir
  */
 export function datasetPaths(dir) {
@@ -171,6 +181,10 @@ export function datasetPaths(dir) {
     throw new Error(`no regular ${DB_FILE} in the data directory`);
   if (!lstatSync(uploads, { throwIfNoEntry: false })?.isDirectory())
     throw new Error(`no regular ${UPLOADS_DIR}/ in the data directory`);
+  if (!lstatSync(resolve(dir, "manifest.json"), { throwIfNoEntry: false })?.isFile())
+    throw new Error(
+      "not a snapshot (no manifest.json); use one made by backup.mjs or pull-prod.mjs",
+    );
   const header = Buffer.alloc(20);
   const fd = openSync(db, "r");
   try {
@@ -224,6 +238,7 @@ export async function readDataset(dbPath) {
       const expected = applicationTables();
       if (names.join() !== expected.join())
         throw new Error("source: tables differ from src/lib/server/db/schema.ts");
+      const objects = schemaObjects(await all(OBJECTS_SQL));
       const tracking = (await all(TRACKING_SQL)).map((r) => `${r.hash} ${r.at}`);
 
       /** @type {Map<string, Table>} */
@@ -268,6 +283,7 @@ export async function readDataset(dbPath) {
       return {
         tables: order.map((name) => /** @type {Table} */ (tables.get(name))),
         tracking,
+        objects,
         sequence,
       };
     } finally {
@@ -284,6 +300,11 @@ export async function readDataset(dbPath) {
  * @param {Dataset} source
  */
 export function assertExportable(source) {
+  for (const { name, seq } of source.sequence)
+    if (!Number.isSafeInteger(Number(seq)))
+      throw new Error(
+        `sqlite_sequence of ${name}: the mark is beyond 2^53, which D1 cannot export`,
+      );
   for (const table of source.tables)
     for (const row of table.rows)
       for (const [i, cell] of row.entries()) {

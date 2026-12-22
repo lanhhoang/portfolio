@@ -72,7 +72,7 @@ describe.skipIf(!probe.ok)("home box to D1 and back", () => {
 
       const result = await compareData({ source, post: after.path, pre: before.path });
       expect(summary(result)).toEqual({ ok: true, failed: [] });
-      expect(result.checks).toHaveLength(22 + 3);
+      expect(result.checks).toHaveLength(22 + 4);
 
       // The pulled snapshot boots on the Node target without changing anything.
       const booted = mkdtempSync(join(tmpdir(), "push-boot-"));
@@ -159,6 +159,17 @@ describe("comparator", () => {
       ok: false,
       failed: ["uploads"],
     });
+  });
+
+  test("a dropped index fails", async () => {
+    const t = await trio(["drop index post_translations_post_locale"]);
+    expect(summary(await compareData(t))).toEqual({ ok: false, failed: ["indexes and triggers"] });
+  });
+
+  test("a key whose earlier bucket bytes differ from the source fails", async () => {
+    const t = await trio([], (uploads) => writeFileSync(join(uploads, keyOf("a")), "older"));
+    writeFileSync(join(t.pre, "uploads", keyOf("a")), "older");
+    expect(summary(await compareData(t))).toEqual({ ok: false, failed: ["uploads"] });
   });
 
   test("the command prints counts only and exits 1 on a mismatch, 1 on bad usage", async () => {
