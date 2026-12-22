@@ -27,7 +27,21 @@ export const CONFIG = {
   databaseId: "11111111-2222-4333-8444-555555555555",
   bucket: "portfolio-media",
 };
-export const keyOf = (char, ext = "png") => `${char.repeat(32)}.${ext}`;
+/** What each named test file holds; any other name holds itself. */
+const CONTENT = {
+  a: "image-a",
+  b: "image-b",
+  c: "%PDF-c",
+  e: "local-too",
+  f: "remote-only",
+  9: "remote",
+};
+/** The real key of a named test file: like the app, a prefix of its contents' SHA-256. */
+export const keyOf = (char, ext = "png") =>
+  `${createHash("sha256")
+    .update(CONTENT[char] ?? char)
+    .digest("hex")
+    .slice(0, 32)}.${ext}`;
 
 const cleanups = [];
 afterEach(() => {
@@ -98,6 +112,7 @@ export function writeManifest(dir, extra = {}) {
   const manifest = {
     dbBytes: statSync(join(dir, "portfolio.db")).size,
     uploads: readdirSync(join(dir, "uploads")).length,
+    createdAt: "2026-12-17T00:00:00.000Z",
     ...extra,
   };
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest));

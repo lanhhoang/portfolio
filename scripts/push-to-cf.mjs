@@ -15,6 +15,7 @@ import { MEDIA_KEY } from "./pull-prod.mjs";
 import {
   applicationTables,
   assertExportable,
+  assertIntact,
   buildReplacement,
   datasetPaths,
   mediaKeys,
@@ -85,6 +86,7 @@ export async function runPush({ dataDir, apply = false, config, run, s3, log }) 
   const source = await readDataset(db);
   assertExportable(source);
   const local = mediaKeys(uploads);
+  assertIntact(uploads, local);
   const batches = packBatches(buildReplacement(source)).map((batch) =>
     batch.map((sql) => ({ sql, params: /** @type {string[]} */ ([]) })),
   );

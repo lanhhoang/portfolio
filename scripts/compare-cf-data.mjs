@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { datasetPaths, mediaKeys, readDataset } from "./push-to-cf-sql.mjs";
+import { assertIntact, datasetPaths, mediaKeys, readDataset } from "./push-to-cf-sql.mjs";
 
 /** @typedef {import("./push-to-cf-sql.mjs").Cell} Cell */
 
@@ -47,8 +47,13 @@ export async function compareData({ source, post, pre }) {
     throw new Error("the source and the two pulls must be three different directories");
   for (const [name, { manifest }] of Object.entries({ "post-push": to, "pre-push": before }))
     if (!manifest.source) throw new Error(`the ${name} directory is not a pull`);
-  if (!(Date.parse(before.manifest.createdAt) < Date.parse(to.manifest.createdAt)))
-    throw new Error("the pre-push pull must be older than the post-push pull");
+  for (const field of ["accountId", "databaseId", "bucket"])
+    if (before.manifest.source[field] !== to.manifest.source[field])
+      throw new Error("the two pulls are not from the same database and bucket");
+  for (const [name, { manifest }] of Object.entries({ source: from, "pre-push pull": before }))
+    if (!(Date.parse(manifest.createdAt) < Date.parse(to.manifest.createdAt)))
+      throw new Error(`the ${name} must be older than the post-push pull`);
+  assertIntact(from.uploads, mediaKeys(from.uploads));
   const a = await readDataset(from.db);
   const b = await readDataset(to.db);
   const checks = a.tables.map((table) => {

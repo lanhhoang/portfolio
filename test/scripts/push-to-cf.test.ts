@@ -313,6 +313,13 @@ describe("refusals before any write", () => {
     await refuses(unreadable, /manifest\.json/);
   });
 
+  test("an upload whose bytes do not match its name", async () => {
+    const f = await pushFixture();
+    writeFileSync(join(f.dataDir, "uploads", keyOf("a")), "");
+    await refuses(f, /uploads: 1 file.*damaged/);
+    expect(f.events).toEqual([]);
+  });
+
   test("a failed remote read, without its server text", async () => {
     const f = await pushFixture({ readError: `cf d1 raw failed (exit 1): near "${SENTINEL}"` });
     await refuses(f, /^reading remote D1: cf d1 raw failed \(exit 1\)$/);

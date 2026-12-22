@@ -70,6 +70,11 @@ describe.skipIf(!probe.ok)("home box to D1 and back", () => {
       await runPush({ ...options, apply: true });
       await sync();
       const after = await pull.pull(19);
+      // The runbook compares two pulls of unchanged data by the checksum of the database file.
+      const again = await pull.pull(20);
+      expect(readFileSync(join(again.path, "portfolio.db"))).toEqual(
+        readFileSync(join(after.path, "portfolio.db")),
+      );
 
       const result = await compareData({ source, post: after.path, pre: before.path });
       expect(summary(result)).toEqual({ ok: true, failed: [] });
@@ -193,6 +198,19 @@ describe("comparator", () => {
     const copy = await dataDirectory({ media: DEFAULT_MEDIA });
     await expect(compareData({ ...t, post: copy })).rejects.toThrow(/not a pull/);
     await expect(compareData({ ...t, post: t.pre, pre: t.post })).rejects.toThrow(/older/);
+    // The source is itself a pull, and "post" is a copy of it: nothing was pushed.
+    const pull = { source: CONFIG, createdAt: "2026-12-19T00:00:00.000Z" };
+    const same = await dataDirectory({ media: DEFAULT_MEDIA, manifest: pull });
+    await expect(compareData({ ...t, source: same })).rejects.toThrow(/older/);
+    writeManifest(t.pre, {
+      source: { ...CONFIG, databaseId: "99999999-2222-4333-8444-555555555555" },
+      createdAt: "2026-12-18T00:00:00.000Z",
+    });
+    await expect(compareData(t)).rejects.toThrow(/same database and bucket/);
+    writeManifest(t.pre, { source: CONFIG, createdAt: "2026-12-18T00:00:00.000Z" });
+    writeFileSync(join(t.source, "uploads", keyOf("a")), "damaged");
+    await expect(compareData(t)).rejects.toThrow(/damaged/);
+    writeFileSync(join(t.source, "uploads", keyOf("a")), DEFAULT_MEDIA[keyOf("a")]);
     rmSync(join(t.post, "uploads", keyOf("a")));
     await expect(compareData(t)).rejects.toThrow(/incomplete/);
   });

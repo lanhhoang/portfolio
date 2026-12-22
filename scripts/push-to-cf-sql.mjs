@@ -11,6 +11,7 @@ import {
   readdirSync,
   statSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { createClient } from "@libsql/client";
 import { getTableName, is } from "drizzle-orm";
@@ -246,6 +247,23 @@ export function mediaKeys(uploads) {
         throw new Error("uploads: found an entry that is not a media file");
       return name;
     });
+}
+
+/**
+ * Refuses files whose bytes do not match their name, a prefix of the SHA-256 of the contents
+ * (`contentKey` in src/lib/content/uploads.ts).
+ * @param {string} uploads
+ * @param {string[]} keys
+ */
+export function assertIntact(uploads, keys) {
+  const damaged = keys.filter((key) => {
+    const hash = createHash("sha256")
+      .update(readFileSync(join(uploads, key)))
+      .digest("hex");
+    return hash.slice(0, 32) !== key.slice(0, 32);
+  });
+  if (damaged.length > 0)
+    throw new Error(`uploads: ${damaged.length} file(s) damaged, first ${damaged[0]}`);
 }
 
 /**
