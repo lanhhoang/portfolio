@@ -27,7 +27,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor; every message is saved and listed in `/admin/messages` (filters, mark read, archive, retry a failed email, delete), and the email to the owner is a notification on top (see [Contact form](#contact-form)).
 - The same app builds as a Cloudflare Worker (`DEPLOY_TARGET=cloudflare`) with D1 and R2. `pnpm deploy:cf` and the deploy workflow are the two paths that publish it to `https://portfolio.hanthony.workers.dev` (workers.dev only). The workflow is committed disabled and stays off until the owner enables it (see [Cloudflare configuration](#cloudflare-configuration)).
 - `pnpm db:migrate:cf --remote` applies `drizzle/` to the remote D1 with the same Drizzle migrator as local, and deploys record a D1 Time Travel bookmark before their first migration.
-- `pnpm push:cf` replaces the production database with a home-box snapshot and adds missing media to R2, and `scripts/compare-cf-data.mjs` proves the result. `compose.tunnel.yaml` can serve the production hostname from the home box. Both are tested offline only: the cutover and the failover drill are still to be done (see [`docs/operations.md`](docs/operations.md#cutover-failover-and-fail-back)).
+- `pnpm push:cf` is a dry run; with `--apply` it replaces the production database with a home-box snapshot and adds missing media to R2, and `scripts/compare-cf-data.mjs` proves the result. `compose.tunnel.yaml` can serve the production hostname from the home box. Both are tested offline only: the cutover and the failover drill are still to be done (see [`docs/operations.md`](docs/operations.md#cutover-failover-and-fail-back)).
 - `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
 
 ## Design system
@@ -175,8 +175,7 @@ Each run writes `/backups/<UTC stamp>/` (database via `VACUUM INTO`, `uploads/`)
 
 ```bash
 docker compose stop app
-docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>
-docker compose up -d
+docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp> && docker compose up -d
 ```
 
 `bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one. The default run generates it on the host, so it needs Node 24 and `pnpm install`; on a Docker-only box pass `--snapshot`.
@@ -202,7 +201,7 @@ These are read by the backup, pull and push scripts and by Compose, not by the a
 Compose passes the four `CF_*` names to the container empty by default, so normal startup needs none of them. `docker compose exec` inherits only the container's configured environment, so the owner sets them in `.env` and recreates the service to apply them. In a direct Node run `BACKUP_DIR` is required, and Node does not read `.env` by itself:
 
 ```sh
-node --env-file=<private-env-path> scripts/pull-prod.mjs
+BACKUP_DIR=<folder> node --env-file=<private-env-path> scripts/pull-prod.mjs
 ```
 
 Security tradeoff. The pull never writes to Cloudflare, but `CF_PULL_TOKEN` needs **Account > D1 > Edit**, which is account-wide and can write. It is not a read-only token and must not be described as one. Any process in the container can read it. Keep the file that holds it private (mode 0600), never paste its value into a command, and never share `docker compose config` output. The pull adds no dependency and nothing to the Worker or Node bundles.
