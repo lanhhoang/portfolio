@@ -11,6 +11,7 @@ export function configText({
   account = `accountId: "${ACCOUNT}",`,
   db = `DB: bindings.d1({ id: "${DATABASE}", name: "portfolio" }),`,
   extra = "",
+  worker = "",
 } = {}): string {
   return `import { bindings, defineConfig } from "cf/config";
 
@@ -19,6 +20,7 @@ export default defineConfig({
   ${extra}
   worker: {
     name: "portfolio",
+    ${worker}
     env: {
       ${db}
       MEDIA: bindings.r2({ name: "portfolio-media" }),

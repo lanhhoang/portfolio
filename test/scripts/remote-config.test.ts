@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { runPreflight } from "../../scripts/cf-preflight.mjs";
 import {
   assertAccount,
@@ -107,12 +107,57 @@ test.each([
   ["http", "SITE_URL=http://portfolio.owner.workers.dev pnpm build:cf"],
   ["path", "SITE_URL=https://portfolio.owner.workers.dev/en pnpm build:cf"],
   ["trailing slash", "SITE_URL=https://portfolio.owner.workers.dev/ pnpm build:cf"],
-  ["not workers.dev", "SITE_URL=https://lanhhoang.com pnpm build:cf"],
+  ["bare label", "SITE_URL=https://localhost pnpm build:cf"],
+  ["IP address", "SITE_URL=https://192.168.1.20 pnpm build:cf"],
+  ["port", "SITE_URL=https://www.example.com:8443 pnpm build:cf"],
   ["placeholder", "SITE_URL=https://portfolio.<owner-subdomain>.workers.dev pnpm build:cf"],
   ["extra command", `SITE_URL=${ORIGIN} pnpm build:cf && echo hi`],
 ])("a malformed build:cf:prod (%s) fails", async (_, buildProd) => {
   const cwd = fixture({ buildProd });
   await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/build:cf:prod/);
+});
+
+describe("custom domain", () => {
+  const HOST = "www.example.com";
+  const CUTOVER = `domains: ["${HOST}"], workersDev: false, previewUrls: false,`;
+  const cutover = (worker: string, origin = `https://${HOST}`) =>
+    fixture({
+      config: configText({ worker }),
+      buildProd: `SITE_URL=${origin} pnpm build:cf`,
+      builtSiteUrl: origin,
+    });
+
+  test("a complete cutover passes", async () => {
+    const cwd = cutover(CUTOVER);
+    expect(readProductionOrigin({ cwd })).toBe(`https://${HOST}`);
+    await expect(runPreflight({ cwd, env: {} })).resolves.toBeUndefined();
+  });
+
+  test.each([
+    ["no domains", "workersDev: false, previewUrls: false,"],
+    ["another domain", CUTOVER.replace(HOST, "example.com")],
+    ["an extra domain", CUTOVER.replace(`"${HOST}"`, `"${HOST}", "example.com"`)],
+    ["a commented domain", CUTOVER.replace("domains", "// domains")],
+    ["workers.dev still on", CUTOVER.replace("workersDev: false", "workersDev: true")],
+    ["workers.dev not closed", CUTOVER.replace("workersDev: false,", "")],
+    ["previews still on", CUTOVER.replace("previewUrls: false", "previewUrls: true")],
+    ["previews not closed", CUTOVER.replace("previewUrls: false,", "")],
+    ["domains twice", `${CUTOVER} domains: ["${HOST}"],`],
+  ])("a custom origin with %s fails", async (_, worker) => {
+    await expect(runPreflight({ cwd: cutover(worker), env: {} })).rejects.toThrow(
+      /cloudflare\.config\.ts/,
+    );
+  });
+
+  test("a declared domain with a workers.dev origin fails", async () => {
+    await expect(runPreflight({ cwd: cutover(CUTOVER, ORIGIN), env: {} })).rejects.toThrow(
+      /domains/,
+    );
+  });
+
+  test("this repository's own origin and config agree", () => {
+    expect(readProductionOrigin({ cwd: process.cwd() })).toMatch(/^https:\/\//);
+  });
 });
 
 test("the preflight entrypoint exits nonzero on failure", () => {

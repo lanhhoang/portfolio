@@ -7,9 +7,8 @@ const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-const BUILD_PROD = new RegExp(
-  `^SITE_URL=(https://${LABEL}\\.${LABEL}\\.workers\\.dev) pnpm build:cf$`,
-);
+// A DNS name under an alphabetic top-level domain: no port, path, IP address or bare label.
+const BUILD_PROD = new RegExp(`^SITE_URL=https://((?:${LABEL}\\.)+[a-z]{2,63}) pnpm build:cf$`);
 
 /**
  * Removes `//` and `/* *\/` comments outside string literals, so a commented-out value is never
@@ -115,6 +114,8 @@ export function assertAccount({ cwd, env }) {
 
 /**
  * The production origin, whose only source is the `build:cf:prod` script in `<cwd>/package.json`.
+ * The config must agree with it: a workers.dev origin declares no `domains`; a custom hostname is
+ * the only domain, with workers.dev and preview URLs closed. A half-edited cutover cannot deploy.
  * @param {{ cwd: string }} options
  * @returns {string}
  */
@@ -122,12 +123,25 @@ export function readProductionOrigin({ cwd }) {
   const script = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).scripts?.[
     "build:cf:prod"
   ];
-  const match = typeof script === "string" ? BUILD_PROD.exec(script) : null;
-  if (!match)
+  const host = typeof script === "string" ? BUILD_PROD.exec(script)?.[1] : undefined;
+  if (!host)
     throw new Error(
-      'package.json "build:cf:prod" must be exactly "SITE_URL=https://<name>.<subdomain>.workers.dev pnpm build:cf"',
+      'package.json "build:cf:prod" must be exactly "SITE_URL=https://<hostname> pnpm build:cf"',
     );
-  return match[1];
+  const text = stripComments(readFileSync(join(cwd, "cloudflare.config.ts"), "utf8"));
+  if (host.endsWith(".workers.dev")) {
+    if (/\bdomains\s*:/.test(text))
+      throw new Error(
+        'cloudflare.config.ts declares domains, but "build:cf:prod" still uses workers.dev',
+      );
+  } else {
+    const domains = only(text, /\bdomains\s*:\s*\[([^\]]*)\]/g, "domains list");
+    if (!new RegExp(`^\\s*"${host.replaceAll(".", "\\.")}"\\s*,?\\s*$`).test(domains))
+      throw new Error(`cloudflare.config.ts: domains must be exactly ["${host}"]`);
+    for (const key of ["workersDev", "previewUrls"])
+      only(text, new RegExp(`\\b(${key})\\s*:\\s*false\\b`, "g"), `${key}: false`);
+  }
+  return `https://${host}`;
 }
 
 /**
