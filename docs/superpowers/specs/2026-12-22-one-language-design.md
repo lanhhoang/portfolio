@@ -15,7 +15,7 @@ The owner did not give a reason beyond these outcomes, so none is recorded here.
 
 1. The home headline appears in the current language only.
 2. `/` picks the language by country.
-3. The owner turns each public language on or off in the admin.
+3. The owner turns French and Vietnamese on or off in the admin. English is the default and always on.
 4. The language switcher appears only when two or more languages are on.
 5. The theme control is one button with sun, moon and system icons.
 
@@ -29,7 +29,7 @@ The owner did not give a reason beyond these outcomes, so none is recorded here.
 
 ## Anti-goals
 
-- A shared `/en/...` link opening in another language while English is on.
+- A shared `/en/...` link opening in another language.
 - Losing or unpublishing content when a language is turned off.
 - English content shown under another language's address.
 
@@ -67,7 +67,7 @@ The first of these that is a public language wins:
 1. the language the visitor clicked in the switcher;
 2. country: `VN` → Vietnamese; `FR` and `MC` → French; no other country decides;
 3. `Accept-Language`, ranked as today;
-4. the first public language in the order en, fr, vi.
+4. English, the default.
 
 The response stays a `302` with `no-store`.
 
@@ -95,7 +95,7 @@ A new page, `/admin/languages`, linked as "Languages" in the admin navigation:
 Languages
 Visitors can see the site in these languages. You can edit all of them at any time.
 
-[x] English
+[x] English (default, always on)
 [x] Français
 [ ] Tiếng Việt
 
@@ -103,13 +103,13 @@ Visitors can see the site in these languages. You can edit all of them at any ti
 ```
 
 - All three are on until the owner saves something else.
-- Saving with none ticked fails with "Keep at least one language on." and changes nothing.
-- Any language can be turned off, including English. English stays the required source language for content.
+- English is shown ticked and disabled. The server keeps it on whatever the form sends.
+- English also stays the required source language for content.
 - The action goes through `adminForm`, like every other admin write.
 
 **Storage (call).** One additive migration adds a singleton table `site_settings` (id 1) holding the public languages.
-No row means all three. A stored value with no valid language also counts as all three, so a bad row cannot take the
-site down. The whole-copy scripts (`pull-prod.mjs`, `push-to-cf.mjs`) must carry the table; verify that with their tests.
+No row means all three. An unreadable value also counts as all three, so a bad row cannot take the
+site down. English is public whatever is stored. The whole-copy scripts (`pull-prod.mjs`, `push-to-cf.mjs`) must carry the table; verify that with their tests.
 
 ### What turning a language off does
 
@@ -125,14 +125,12 @@ site down. The whole-copy scripts (`pull-prod.mjs`, `push-to-cf.mjs`) must carry
   by its existing five-minute cache.
 - **Unchanged:** stored content, publishing states, schedules, admin editing and admin previews. Uploaded files keep
   their `/media/...` addresses.
-- **English off (call):** the missing-translation notice drops its "Read the English version" link, and there is no
-  `x-default`.
 
 Turning a language on again restores everything at once.
 
 ### Language switcher
 
-- One public language: no switcher at all, including its landmark.
+- Only English public: no switcher at all, including its landmark.
 - Two or more: public languages only, in the order en, fr, vi, styled as today.
 - An article without a public translation still shows that language muted and unlinked.
 - The missing-translation notice stays for public languages whose text is not written yet.
@@ -176,10 +174,10 @@ One 44 × 44 px button in the footer, where the toggle is now. It never expands 
 
 ## Verification
 
-- **Unit:** selection order with each step missing or turned off; country mapping and unknown codes; at least one
-  language required; default without a row; the theme order on light and dark devices.
+- **Unit:** selection order with each step missing or turned off; country mapping and unknown codes; English always
+  public; default without a row; the theme order on light and dark devices.
 - **Pages:** one headline on home; switcher with one, two and three languages; sitemap and `hreflang` without a
-  turned-off language; notice without its link when English is off.
+  turned-off language; the missing-translation notice still links to English.
 - **Middleware:** no cookie written; each redirect case; posts pass; admin previews unaffected.
 - **e2e:** turn a language off, see its page redirect and the switcher change, turn it on again; a switcher click is
   remembered at `/` while a plain visit is not; the theme button cycles and survives navigation. The language setting is
