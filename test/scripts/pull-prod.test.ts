@@ -440,6 +440,31 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
       expect(listSnapshots(f.backupDir)[0].uploads).toBe(0);
     });
 
+    test("accepts an empty bucket listed without result_info, as live Cloudflare returns it", async () => {
+      const f = await fixture({ media: {} });
+      f.state.omitResultInfo = true;
+      const r = await f.pull(19);
+      expect(readdirSync(join(r.path, "uploads"))).toEqual([]);
+    });
+
+    test("treats a short page without result_info as the last page", async () => {
+      const f = await fixture({ media: { [KEY_A]: {}, [KEY_B]: {} } });
+      f.state.omitResultInfo = true;
+      const r = await f.pull(19);
+      expect((readdirSync(join(r.path, "uploads")) as string[]).sort()).toEqual([KEY_A, KEY_B]);
+      expect(f.log.filter((e: { path: string }) => e.path.endsWith("/objects"))).toHaveLength(1);
+    });
+
+    test("rejects a full page without result_info rather than dropping media", async () => {
+      const media = Object.fromEntries(
+        Array.from({ length: 1000 }, (_, i) => [`${i.toString(16).padStart(32, "0")}.png`, {}]),
+      );
+      const f = await fixture({ media, pageSize: 1000 });
+      f.state.omitResultInfo = true;
+      await expect(f.pull(19)).rejects.toThrow("r2 list: full page without pagination info");
+      expect(f.names()).toEqual([]);
+    });
+
     test("follows every page", async () => {
       const f = await fixture({ media: { [KEY_A]: {}, [KEY_B]: {}, [KEY_C]: {} }, pageSize: 1 });
       const r = await f.pull(19);

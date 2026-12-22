@@ -49,6 +49,7 @@ export async function fixture({ sql, media, pageSize = 1000, apiOptions = {} } =
     listing: null, // raw list entries overriding `objects`
     pageSize,
     fixedCursor: null,
+    omitResultInfo: false, // live Cloudflare omits result_info on an untruncated listing
     exportMode: "ok", // ok | fail | active
     exportPolls: 0,
     slowSql: null, // { chunks, delayMs }: stream the dump slowly instead of at once
@@ -152,11 +153,15 @@ export async function fixture({ sql, media, pageSize = 1000, apiOptions = {} } =
         success: true,
         errors: [],
         result: page,
-        result_info: {
-          per_page: state.pageSize,
-          is_truncated: more,
-          ...(more ? { cursor: state.fixedCursor ?? String(offset + state.pageSize) } : {}),
-        },
+        ...(state.omitResultInfo
+          ? {}
+          : {
+              result_info: {
+                per_page: state.pageSize,
+                is_truncated: more,
+                ...(more ? { cursor: state.fixedCursor ?? String(offset + state.pageSize) } : {}),
+              },
+            }),
       });
     }
     if (entry.path.startsWith(`${objects}/`)) {

@@ -174,7 +174,8 @@ export function createPullApi({
       { headers: auth },
     );
     const body = await envelope("r2 list", response, [200]);
-    if (!Array.isArray(body.result) || !isObject(body.result_info))
+    // Live Cloudflare omits result_info when the listing is not truncated (seen on an empty bucket).
+    if (!Array.isArray(body.result) || ("result_info" in body && !isObject(body.result_info)))
       throw new Error("r2 list: unexpected response shape");
     const objects = body.result.map((entry) => {
       if (
@@ -188,6 +189,11 @@ export function createPullApi({
         throw new Error("r2 list: malformed object entry");
       return { key: entry.key, etag: entry.etag, size: entry.size };
     });
+    if (!("result_info" in body)) {
+      // Without pagination info, only a short page can safely be the last one.
+      if (objects.length >= PER_PAGE) throw new Error("r2 list: full page without pagination info");
+      return { objects };
+    }
     if (typeof body.result_info.is_truncated !== "boolean")
       throw new Error("r2 list: malformed result_info");
     if (!body.result_info.is_truncated) return { objects };
