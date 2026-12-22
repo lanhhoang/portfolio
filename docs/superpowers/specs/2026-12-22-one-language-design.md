@@ -130,12 +130,15 @@ Turning a language on again restores everything at once.
 
 ### Language switcher
 
-One 44 × 44 px control in the header, where the row of codes is now. Like the theme button, it never expands and has no
-menu.
+One 44 × 44 px control in the header, after the section links (Work to Contact), in both visual and keyboard order. Like
+the theme button, it never expands and has no menu.
 
 ```text
-Lanh Hoang   [EN]            Work  Journal  About  Résumé  Contact
+Lanh Hoang            Work  Journal  About  Résumé  Contact  [EN]
 ```
+
+**(call)** On small screens, where the section links wrap under the name, it follows the last link in the same wrapping
+row instead of taking a line of its own.
 
 - It shows the current language's code. Each click opens the same page in the next public language: en → fr → vi → en.
   With two languages on, it switches between them. Going from English to Vietnamese takes two clicks when French is on.
