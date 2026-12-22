@@ -14,7 +14,13 @@ export const CONTACT_LIMITS = { name: 100, email: 254, subject: 150, body: 5000 
 export function contactFormSchema(d: Dictionary) {
   const e = d.contact.errors;
   const field = (max: number) =>
-    z.string().trim().min(1, { error: e.required }).max(max, { error: e.tooLong });
+    z
+      .string()
+      .trim()
+      .min(1, { error: e.required })
+      .max(max, { error: e.tooLong })
+      // D1's SQL export writes a raw NUL, which no import accepts: one would break every backup.
+      .refine((text) => !text.includes("\0"), { error: e.generic });
   return z.object({
     name: field(CONTACT_LIMITS.name),
     email: field(CONTACT_LIMITS.email).pipe(z.email({ error: e.email })),
