@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only). It is also built as a Cloudflare Worker for workers.dev, a second target; the home box is unchanged.
+Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only). It is also built as a Cloudflare Worker, a second target served on workers.dev until the cutover moves the production hostname to it.
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`. Operations runbook: [`docs/operations.md`](docs/operations.md). Polish and audit results: [`docs/polish-audit.md`](docs/polish-audit.md).
 
@@ -27,6 +27,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - `/en/contact`, `/fr/contact` and `/vi/contact` take a message from a visitor; every message is saved and listed in `/admin/messages` (filters, mark read, archive, retry a failed email, delete), and the email to the owner is a notification on top (see [Contact form](#contact-form)).
 - The same app builds as a Cloudflare Worker (`DEPLOY_TARGET=cloudflare`) with D1 and R2. `pnpm deploy:cf` and the deploy workflow are the two paths that publish it to `https://portfolio.hanthony.workers.dev` (workers.dev only). The workflow is committed disabled and stays off until the owner enables it (see [Cloudflare configuration](#cloudflare-configuration)).
 - `pnpm db:migrate:cf --remote` applies `drizzle/` to the remote D1 with the same Drizzle migrator as local, and deploys record a D1 Time Travel bookmark before their first migration.
+- `pnpm push:cf` is a dry run; with `--apply` it replaces the production database with a home-box snapshot and adds missing media to R2, and `scripts/compare-cf-data.mjs` proves the result. `compose.tunnel.yaml` can serve the production hostname from the home box. Both are tested offline only: the cutover and the failover drill are still to be done (see [`docs/operations.md`](docs/operations.md#cutover-failover-and-fail-back)).
 - `PRODUCT.md` and `DESIGN.md` describe the audience and the design system; `src/styles/global.css` holds the tokens and a test keeps the two in step.
 
 ## Design system
@@ -64,6 +65,7 @@ pnpm dev                   # http://localhost:4321
 | `pnpm preview:cf`             | Builds for Cloudflare, migrates the local D1, previews at `http://127.0.0.1:4322`                           |
 | `pnpm db:migrate:cf --local`  | Applies `drizzle/` to the local D1 (`scripts/migrate-d1.mjs --local`); `--remote` targets the remote D1     |
 | `pnpm deploy:cf`              | Guarded laptop deploy: clean, equal `master` only; frozen install, build, checks, bookmark, migrate, deploy |
+| `pnpm push:cf`                | Dry run of replacing production D1 rows with a snapshot; `--apply` **overwrites production data**           |
 | `pnpm e2e:cf`                 | The e2e suite against the Cloudflare preview (`E2E_TARGET=cloudflare pnpm e2e:docker` on macOS)             |
 | `pnpm admin:hash`             | Reads a password (hidden prompt, or stdin) and prints the `ADMIN_PASSWORD_HASH` value                       |
 | `pnpm admin:totp`             | Prints a new `ADMIN_TOTP_SECRET` value, its `otpauth://` URI and a QR code to scan                          |
@@ -173,30 +175,33 @@ Each run writes `/backups/<UTC stamp>/` (database via `VACUUM INTO`, `uploads/`)
 
 ```bash
 docker compose stop app
-docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>
-docker compose up -d
+docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp> && docker compose up -d
 ```
 
 `bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one. The default run generates it on the host, so it needs Node 24 and `pnpm install`; on a Docker-only box pass `--snapshot`.
 
 ### Script and backup settings
 
-These are read by `scripts/backup.mjs`, `scripts/pull-prod.mjs` and Compose, not by the app. They are not in `astro.config.mjs`, the Worker secrets, `.dev.vars` or the deploy workflow.
+These are read by the backup, pull and push scripts and by Compose, not by the app. They are not in `astro.config.mjs`, the Worker secrets, `.dev.vars` or the deploy workflow.
 
-| Name                | Default                    | Meaning                                                                            |
-| ------------------- | -------------------------- | ---------------------------------------------------------------------------------- |
-| `BACKUP_DIR`        | `/backups` in Docker       | Where snapshots are written. Required for direct Node runs; never `DATA_DIR`       |
-| `BACKUP_KEEP`       | `7`                        | Days of snapshots to keep (the newest snapshot of each day)                        |
-| `HOST_BACKUP_DIR`   | volume `portfolio-backups` | Compose only: the host folder mounted as `/backups`; use a folder on a second disk |
-| `CF_ACCOUNT_ID`     | unset                      | Pull only: Cloudflare account id; must match `cloudflare.config.ts`                |
-| `CF_D1_DATABASE_ID` | unset                      | Pull only: D1 database UUID; must match `cloudflare.config.ts`                     |
-| `CF_R2_BUCKET`      | unset                      | Pull only: R2 media bucket name; must match `cloudflare.config.ts`                 |
-| `CF_PULL_TOKEN`     | unset                      | Pull only: the pull API token (secret). Required to pull                           |
+| Name                           | Default                    | Meaning                                                                                       |
+| ------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------- |
+| `BACKUP_DIR`                   | `/backups` in Docker       | Where snapshots are written. Required for direct Node runs; never `DATA_DIR`                  |
+| `BACKUP_KEEP`                  | `7`                        | Days of snapshots to keep (the newest snapshot of each day)                                   |
+| `HOST_BACKUP_DIR`              | volume `portfolio-backups` | Compose only: the host folder mounted as `/backups`; use a folder on a second disk            |
+| `CF_ACCOUNT_ID`                | unset                      | Pull and push: Cloudflare account id; must match `cloudflare.config.ts`                       |
+| `CF_D1_DATABASE_ID`            | unset                      | Pull and push: D1 database UUID; must match `cloudflare.config.ts`                            |
+| `CF_R2_BUCKET`                 | unset                      | Pull and push: R2 media bucket name; must match `cloudflare.config.ts`                        |
+| `CF_PULL_TOKEN`                | unset                      | Pull only: the pull API token (secret). Required to pull                                      |
+| `CF_PUSH_R2_ACCESS_KEY_ID`     | unset                      | Push only, never in `.env` or Compose: R2 key id with Object Read & Write on the media bucket |
+| `CF_PUSH_R2_SECRET_ACCESS_KEY` | unset                      | Push only, never in `.env` or Compose: its secret                                             |
+| `CF_TUNNEL_CONFIG`             | unset                      | `compose.tunnel.yaml` only: absolute path of the tunnel's `config.yml`                        |
+| `CF_TUNNEL_CREDENTIALS_FILE`   | unset                      | `compose.tunnel.yaml` only: absolute path of the tunnel's credentials JSON                    |
 
 Compose passes the four `CF_*` names to the container empty by default, so normal startup needs none of them. `docker compose exec` inherits only the container's configured environment, so the owner sets them in `.env` and recreates the service to apply them. In a direct Node run `BACKUP_DIR` is required, and Node does not read `.env` by itself:
 
 ```sh
-node --env-file=<private-env-path> scripts/pull-prod.mjs
+BACKUP_DIR=<folder> node --env-file=<private-env-path> scripts/pull-prod.mjs
 ```
 
 Security tradeoff. The pull never writes to Cloudflare, but `CF_PULL_TOKEN` needs **Account > D1 > Edit**, which is account-wide and can write. It is not a read-only token and must not be described as one. Any process in the container can read it. Keep the file that holds it private (mode 0600), never paste its value into a command, and never share `docker compose config` output. The pull adds no dependency and nothing to the Worker or Node bundles.
@@ -215,7 +220,7 @@ Cron has three states:
    # 15 3 * * * cd /srv/portfolio && docker compose exec -T app node scripts/pull-prod.mjs >> "$HOME/portfolio-pull.log" 2>&1
    ```
 
-3. After the phase-5 cutover: the owner replaces the `backup.mjs` line with the uncommented pull line. To switch back, stop any running producer before changing cron.
+3. After the cutover: the owner replaces the `backup.mjs` line with the uncommented pull line. To switch back, stop any running producer before changing cron.
 
 Use one producer at a time. Rotation is shared, so a manual pull can evict authoritative home-box backups: before cutover run trial pulls with `-e BACKUP_DIR=/backups/pull-trial` (see `docs/operations.md`). Adding credentials does not start any schedule.
 

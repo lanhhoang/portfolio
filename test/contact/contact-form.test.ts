@@ -98,6 +98,17 @@ describe("handleContactForm", () => {
     expect(await db.select().from(contactMessages)).toHaveLength(0);
   });
 
+  test.each(["name", "subject", "body"])("a NUL character in %s is refused", async (field) => {
+    const { db, sent, deps } = await setup();
+    const result = await handleContactForm(deps, form({ ...valid, [field]: "a\0b" }), "en");
+    expect(result).toMatchObject({
+      ok: false,
+      errors: { [field]: dictionary("en").contact.errors.generic },
+    });
+    expect(await db.select().from(contactMessages)).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
   test("the fourth message in an hour gets the localized rate-limit error", async () => {
     const { db, deps } = await setup();
     for (let i = 0; i < 3; i++) {

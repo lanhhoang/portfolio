@@ -11,6 +11,7 @@ export function configText({
   account = `accountId: "${ACCOUNT}",`,
   db = `DB: bindings.d1({ id: "${DATABASE}", name: "portfolio" }),`,
   extra = "",
+  worker = "",
 } = {}): string {
   return `import { bindings, defineConfig } from "cf/config";
 
@@ -19,6 +20,7 @@ export default defineConfig({
   ${extra}
   worker: {
     name: "portfolio",
+    ${worker}
     env: {
       ${db}
       MEDIA: bindings.r2({ name: "portfolio-media" }),
@@ -39,6 +41,7 @@ export function fixture({
   config = configText(),
   buildProd = `SITE_URL=${ORIGIN} pnpm build:cf`,
   builtSiteUrl = ORIGIN as string | null,
+  built = {} as Record<string, unknown>,
 } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "remote-config-"));
   dirs.push(dir);
@@ -52,7 +55,7 @@ export function fixture({
     mkdirSync(out, { recursive: true });
     writeFileSync(
       join(out, "worker.config.json"),
-      JSON.stringify({ env: { SITE_URL: { type: "plain_text", value: builtSiteUrl } } }),
+      JSON.stringify({ ...built, env: { SITE_URL: { type: "plain_text", value: builtSiteUrl } } }),
     );
   }
   return dir;

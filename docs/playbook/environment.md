@@ -41,6 +41,13 @@
 - `astro preview` reads `.dev.vars` from the Astro root, so `vite.envDir` does not isolate it. `scripts/e2e-cloudflare.mjs`
   previews with `--root tmp/e2e-cf-env`, a directory holding a copy of `.cloudflare/output`, a re-exporting
   `astro.config.mjs` and the e2e `.dev.vars`. `vite.envDir` is still set for the build.
+- `cf d1 raw` (1.2.0) has no file or stdin input: SQL goes in one argument (Linux caps it at 128 KiB) and `params` are
+  strings only, so `push-to-cf.mjs` sends typed SQL literals without parameters. Remote is the default;
+  `--local --persist-to <dir>` runs the same command against a throwaway local D1.
+- Miniflare's D1 export (`PRAGMA miniflare_d1_export`) turns a literal `\n` into a newline when the same value also has
+  a real newline. Remote D1 does not. Keep that pair out of round-trip fixtures.
+- `compose.tunnel.yaml` is Linux-only (host networking), needs `-p portfolio-fallback --profile fallback`, and must never
+  be combined with `compose.yaml`. Test it by rendering or with `ingress validate`, without real credentials.
 - Docker e2e: `pnpm e2e:docker` runs the Node target, `E2E_TARGET=cloudflare pnpm e2e:docker` the Cloudflare target.
   Both serve on `127.0.0.1:4399` inside the container. `scripts/e2e-docker.sh` mounts per-checkout volumes for
   `.cloudflare` and `.wrangler` so Linux workerd output stays off the host. The runner's `tmp/e2e-cf-env` (a copy of
