@@ -130,22 +130,25 @@ Turning a language on again restores everything at once.
 
 ### Language switcher
 
-One 44 × 44 px control in the header, after the section links (Work to Contact), in both visual and keyboard order. Like
+One compact control in the header, 44 px high and about 64 px wide, after the section links (Work to Contact), in both visual and keyboard order. Like
 the theme button, it never expands and has no menu.
 
 ```text
-Lanh Hoang            Work  Journal  About  Résumé  Contact  [EN]
+Lanh Hoang            Work  Journal  About  Résumé  Contact  [🌐 EN]
 ```
 
 **(call)** On small screens, where the section links wrap under the name, it follows the last link in the same wrapping
 row instead of taking a line of its own.
 
-- It shows the current language's code. Each click opens the same page in the next public language: en → fr → vi → en.
+- It shows a globe icon followed by the current language's code. Each click opens the same page in the next public language: en → fr → vi → en.
   With two languages on, it switches between them. Going from English to Vietnamese takes two clicks when French is on.
 - **(call)** It is a real link to the next language's address, so it works without JavaScript. Each click also saves the
   language it opens, as described under "Saved choice".
 - **(call)** On an article, it skips languages that have no public translation. With no other translation, the code is
   shown muted and is not a link. The 404 page and admin previews always show it that way.
+- **(call)** The globe is drawn like the theme icons: inline SVG in the text colour, about 20 px, 1.5 px strokes, hidden
+  from screen readers. The code is weight 600 with even letter widths, so the control does not shift between languages.
+  No border, fill or accent; hover underlines the code. No flags, because a flag names a country, not a language.
 - Only English public: no switcher at all, including its landmark.
 - The accessible name and tooltip give the current language and the one a click opens, in the page language, and include
   the visible code.
