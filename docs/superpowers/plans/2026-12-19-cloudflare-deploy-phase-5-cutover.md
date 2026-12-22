@@ -19,6 +19,19 @@
 
 **Revision notes:** Planning inspected repository sources and cached pinned tooling/OpenAPI/S3 documentation without Cloudflare or DNS calls. A `/tmp/portfolio-phase5-proof/probe.mjs` libsql experiment verified all migrations, dependency ordering and literal byte round trips. Remote limits, tunnel routing and real push/pull acceptance remain execution gates, not completed proofs.
 
+**Pre-implementation revision (2026-12-21, against `origin/master` `e635a82`). Where a task below disagrees, this block wins.**
+
+- **Hostname is undecided (owner).** This phase ships everything except the hostname. `cloudflare.config.ts` and `build:cf:prod` keep serving workers.dev. The cutover becomes a small follow-up PR that edits those two files; merging this phase's PR does not cut over. `SITE_URL` keeps its shape (`bindings.text(process.env.SITE_URL ?? …)`): its only source is `build:cf:prod`, so Task 5.2's `SITE_URL` literal and its regex test are dropped.
+- **Preflight enforces a whole cutover.** `readProductionOrigin` accepts a custom hostname only when `cloudflare.config.ts` lists exactly that host in `domains` and sets `workersDev: false` and `previewUrls: false`. A declared domain with a workers.dev origin also fails. A half-edited cutover therefore cannot deploy.
+- **Phase 4 shipped REST with one bearer token, not an S3 SDK.** The owner chose the S3 API signed with `aws4fetch` (dev dependency) for the push. R2 documents `PutObject` with `If-None-Match: *` as atomic; the REST upload (`cf r2 objects put`, the `cloudflare` SDK) documents no conditional header. The client is `scripts/r2-s3.mjs`; keys are `CF_PUSH_R2_ACCESS_KEY_ID` / `CF_PUSH_R2_SECRET_ACCESS_KEY`. Read "SDK" as this client throughout.
+- **Values the export cannot carry are refused (owner).** D1's export writes a raw NUL (the import then stops) and rounds integers beyond 2^53 ([measurements](https://github.com/curlewlabs-com/d1-copy), reproduced locally on Miniflare). `push:cf` refuses them before the bookmark, naming table and column only. The encoder still handles both. The round-trip test covers neither.
+- **Contact form rejects NUL (owner), Task 5.0.** One public message holding a NUL would break every later `pull:prod`.
+- **Miniflare's exporter also merges a literal backslash-n with real newlines** in the same value; remote D1 is reported fixed. The round-trip fixture avoids that pair and the real comparator run covers it.
+- **Statement caps.** 32 KiB per statement would refuse an ordinary long post (`bodyMd` plus `bodyHtml`). Batches still pack to 48 KiB and 50 statements, but one larger statement may travel alone up to phase 3's limits: 100,000 bytes of SQL (documented) and 120,000 bytes of JSON (`MAX_ARG_STRLEN`). Larger rows are refused, never split.
+- **Limits, from [D1 limits](https://developers.cloudflare.com/d1/platform/limits/):** 100 KB statement, 2 MB row, 30 s for a whole batch call, 10 restores per 10 minutes, Time Travel 30 days on Workers Paid (the account's plan). Every "7-day Free" below reads 30 days.
+- **Table inventory** comes from `schema.ts`, as `migrate-d1.mjs` already imports it, so a new table cannot be forgotten.
+- `createRemoteD1`, `runCf` and `recordBookmark` are already exported: no `cf-runner.mjs`. `cf d1 raw` 1.2.0 still has no file or stdin input.
+
 **Carried from the phase 3 revision (2026-12-19), to settle when this phase is verified:** phase 3 bakes the production `SITE_URL` in at build time through `build:cf:prod` in `package.json`, not through a literal in `cloudflare.config.ts`. `cf-preflight.mjs` accepts only a workers.dev origin. The cutover must change the origin in `build:cf:prod`, widen the preflight pattern to the approved hostname, and rewrite this phase's `SITE_URL` interface and test (Task 5.2) to match.
 
 **Branch:** `YYYYMMDD-cf-cutover` (`date +%Y%m%d`), from `master` after phase 4 merges. Use one phase PR; the required post-merge planning cleanup is a separate chore PR.
