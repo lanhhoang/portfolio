@@ -424,6 +424,7 @@ The dry run says whether the replacement is one atomic request or several. With 
 
 `DATA_DIR` is required and must be a snapshot made by `backup.mjs` (or a pulled one), never the live `/data`: the script recognizes a snapshot by its `manifest.json`, and cannot tell whether an app still has some other database open. It refuses:
 
+- a media file whose contents do not match its name (a damaged copy);
 - a folder without `manifest.json`, or whose database size or number of uploads differs from it (an incomplete copy), a WAL database, a symlink or an unexpected file in `uploads/`;
 - a text value holding a NUL character, or an integer beyond 2^53. D1's SQL export cannot carry either, so no later pull could match. The message names the table and column; fix the row on the home box and take a new snapshot;
 - a row whose SQL statement is above 100,000 bytes, D1's limit. A post counts its Markdown and its rendered HTML together. Shorten or split the post.
@@ -432,7 +433,7 @@ Limits, checked on 2026-12-21: 100 KB per SQL statement, 2 MB per row, 30 second
 
 ### Check a push
 
-`scripts/compare-cf-data.mjs` compares the pushed snapshot with a pull taken afterwards: every cell of every table, migration tracking, table, index and trigger definitions, AUTOINCREMENT marks, and the bytes of every media file. It prints table names, counts and `ok` or `MISMATCH`, and exits 1 on any mismatch. It needs a pull taken **before** the push too, because objects that were already in R2 are expected to remain.
+`scripts/compare-cf-data.mjs` compares the pushed snapshot with a pull taken afterwards: every cell of every table, migration tracking, table, index and trigger definitions, AUTOINCREMENT marks, and the bytes of every media file. It prints table names, counts and `ok` or `MISMATCH`, and exits 1 on any mismatch. It needs a pull taken **before** the push too, because objects that were already in R2 are expected to remain. It refuses pulls from two different databases, and a post-push pull that is not the newest of the three.
 
 Use one private work folder for the whole operation, with a separate root for each pull. Two pulls on the same UTC day in one root would delete the first.
 
@@ -450,11 +451,13 @@ Run these **one at a time**. Go on only when the previous one succeeded; pasting
    BACKUP_DIR="$W/pre" node --env-file="$ENV" scripts/pull-prod.mjs
    ```
 
-2. Look for messages that exist only on Cloudflare. **The push deletes them, and the comparison does not report them.** Keep the ones you want before you go on:
+2. List the messages that exist only on Cloudflare. **The push deletes them, and the comparison does not report them.** Keep the ones you want before you go on (an empty table means there are none):
 
    ```bash
-   node --input-type=module -e 'import { createClient } from "@libsql/client"; const c = createClient({ url: `file:${process.argv[1]}/portfolio.db` }); console.table((await c.execute("select id, email, subject, body from contact_messages order by id")).rows)' "$W/pre/<stamp>"
+   node --input-type=module -e 'import { createClient } from "@libsql/client"; const [cf, home] = process.argv.slice(1).map((d) => createClient({ url: `file:${d}/portfolio.db` })); const q = "select created_at, email, subject, body from contact_messages order by created_at"; const known = new Set((await home.execute(q)).rows.map((r) => JSON.stringify(Object.values(r)))); console.table((await cf.execute(q)).rows.filter((r) => !known.has(JSON.stringify(Object.values(r)))))' "$W/pre/<stamp>" "$S"
    ```
+
+   Edits made in the Worker's admin are lost in the same way. If you made any, stop and copy them by hand first.
 
 3. The dry run. Read the counts, and whether the replacement is atomic:
 
@@ -514,7 +517,7 @@ Copying is safe only while nobody can write. Contact messages, logins and sessio
 - **Home box.** Before a cutover or fail-back: `docker compose stop app`, then take the last backup from the stopped app. Nothing can write to a stopped container.
 - **Deploys.** Set `CF_DEPLOY_ENABLED` to `false`. Then, in the Actions tab, wait for or cancel every Quality and Deploy run on `master` that is running, queued, pending or waiting for approval: a Deploy run that was already admitted ignores the variable. Merge nothing, and run no `pnpm deploy:cf` from any laptop, which the variable does not block either. A deploy re-applies `cloudflare.config.ts`: it reopens workers.dev or takes the hostname back, and outside a terminal it can replace an existing DNS record without asking.
 - **Cron.** Comment out the nightly line, then check that no run is still active: `docker compose top app` shows no `backup.mjs` or `pull-prod.mjs`. No backup, pull or restore may overlap.
-- **Drain.** The fence stops new requests, not those already inside the Worker: a contact message waiting for Turnstile or the mail service, or an upload being stored, is saved afterwards. Open the Worker's live logs in the dashboard, wait until nothing has appeared for five minutes, and only then take the pull. This lowers the risk, it does not prove that every write has landed.
+- **Drain.** The fence stops new requests, not those already inside the Worker: a contact message waiting for Turnstile or the mail service, or an upload being stored, is saved afterwards. Go on only when two pulls taken at least five minutes apart hold the same database: `shasum -a 256 "$W"/drain1/*/portfolio.db "$W"/drain2/*/portfolio.db` (each pull in its own `BACKUP_DIR`) shows the same checksum twice. If they differ, something still writes: find it, and repeat. The second pull can serve as the pull from before the push. When D1 does not answer, this check is impossible, and the late writes are part of what you lose.
 
 ### The cutover pull request
 
@@ -534,7 +537,7 @@ workersDev: false,
 previewUrls: false,
 ```
 
-Leave `SITE_URL: bindings.text(process.env.SITE_URL ?? …)` as it is; it is a plain value, not a secret. In the same pull request, replace the workers.dev address in `README.md` and in this file. Before it is merged: `pnpm check`, both e2e targets, and your own test of the branch on an isolated copy at port 4322.
+Leave `SITE_URL: bindings.text(process.env.SITE_URL ?? …)` as it is; it is a plain value, not a secret. In the same pull request, replace the workers.dev address in `README.md` and at the start of "Cloudflare (workers.dev)" in this file. Keep it in "The fence": that is the address you must check is closed. Before it is merged: `pnpm check`, both e2e targets, and your own test of the branch on an isolated copy at port 4322.
 
 **Merging this pull request is the cutover.** Do not merge it outside the procedure below.
 
@@ -568,10 +571,10 @@ In the window:
 
 **While the Worker does not own the hostname** (before step 7, or when the deploy failed; check in the dashboard, because a failed deploy can still have attached it):
 
-1. Set `CF_DEPLOY_ENABLED` to `false`. If the cutover pull request is merged, revert it with a pull request before any other deploy: until then every deploy would attach the hostname.
+1. Set `CF_DEPLOY_ENABLED` to `false`, then cancel or wait for every Quality and Deploy run, those waiting for approval included. An admitted run ignores the variable and could attach the hostname later. Only then check who owns the hostname. If the cutover pull request is merged, revert it with a pull request before any other deploy: until then every deploy would attach the hostname.
 2. Leave workers.dev and previews **off**. The home box does not need them, and the zone rule does not cover them. After a failed push, D1 can be half replaced or empty. Reopen workers.dev only when D1 is known to be good: `compare-cf-data: OK`, or the bookmark restored and the content checked.
 3. `docker compose start app`, and put back the DNS record you removed.
-4. Change the rule to let only your address in, and check that the hostname answers from the home box as it did before. Then delete the rule and restore the `backup.mjs` cron line.
+4. Check the home box at its LAN address. If the hostname was public before the window, also change the rule to let only your address in, and check that the hostname answers from the home box as it did. Then delete the rule and restore the `backup.mjs` cron line.
 
 The home box was never changed, so it loses nothing.
 
@@ -594,6 +597,12 @@ docker compose run --rm --no-deps -T -e BACKUP_DIR=/backups/failover app node sc
 ```
 
 A new pull in that root removes an older one of the same day. If the copied files are not readable by the container's user, `list` or the restore fails with `EACCES`: `chown` the copy to `APP_UID:APP_GID`.
+
+After any copy, check that no media file was damaged. Names come from the contents, so this prints nothing but `media ok` when all is well (the restore itself checks the database):
+
+```bash
+docker compose run --rm --no-deps -T app sh -c 'cd "/backups/failover/$1/uploads" && for f in *; do [ -e "$f" ] || continue; case "$(sha256sum "$f")" in "${f%.*}"*) ;; *) echo "damaged: $f"; bad=1;; esac; done; [ -z "$bad" ] && echo "media ok"' sh <stamp>
+```
 
 ### Set up the tunnel
 
@@ -663,13 +672,14 @@ Trusting forwarded headers would fix the first two. It changes authentication, s
 
 7. Detach the custom domain from the Worker in the dashboard, which also removes its DNS record, then immediately: `cloudflared tunnel route dns portfolio-fallback <hostname>`. If it reports an existing record, stop and look at it. Do not use `--overwrite-dns`. If you cannot create the route, attach the domain to the Worker again in the dashboard rather than leaving the hostname with neither.
 8. Check that the hostname answers 403 from mobile data. Then open the rule for your own address and check, from outside the LAN: `/healthz`, the three languages, canonical links, an image, the résumé PDF, a login with the authenticator code, one small edit, and one contact message that arrives.
-9. Delete the zone rule. Put the `backup.mjs` cron line back, run one backup and check it. The home box is now authoritative.
+9. If D1 answers, take one more pull into `$W` and compare its checksum with the pull you restored, as in "Drain". A difference is a write that landed late: copy it by hand now, or start again from step 3.
+10. Delete the zone rule. Put the `backup.mjs` cron line back, run one backup and check it. The home box is now authoritative.
 
 Keep deploys disabled for as long as the home box serves, from laptops too. Any deploy would take the hostname back.
 
 ### Fail-back
 
-1. Raise the hostname rule and comment out the cron line. Confirm that no backup or deploy is running, queued or waiting, and that workers.dev and previews are closed.
+1. On the home host, `cloudflared tunnel info portfolio-fallback` must work, or run `cloudflared tunnel login` now: you need it to go back. Then raise the hostname rule and comment out the cron line. Confirm that no backup or deploy is running, queued or waiting, and that workers.dev and previews are closed.
 2. Both sides must be at the same migration. If `master` moved during the outage, bring both to it on purpose first; the push refuses a mismatch.
 3. `docker compose stop app`, then `docker compose run --rm --no-deps app node scripts/backup.mjs`. Copy the snapshot to `$W/source/` and archive a second copy, as in step 3 of the cutover window.
 4. Do the six steps of "Check a push". On any failure, go back to the home box (below).
