@@ -1,6 +1,6 @@
 # One language per visitor, public languages and an icon theme button
 
-Status: draft, waiting for the owner's approval. Branch: `20261222-portfolio-v5-refactor-ui`. One phase, one PR.
+Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-refactor-ui`. One phase, one PR.
 
 Items marked **(call)** were settled by the author, not by the owner.
 
