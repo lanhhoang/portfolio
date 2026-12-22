@@ -16,7 +16,7 @@ The owner did not give a reason beyond these outcomes, so none is recorded here.
 1. The home headline appears in the current language only.
 2. `/` picks the language by country.
 3. The owner turns French and Vietnamese on or off in the admin. English is the default and always on.
-4. The language switcher appears only when two or more languages are on.
+4. The language switcher is one compact button, shown only when two or more languages are on.
 5. The theme control is one button with sun, moon and system icons.
 
 ## Non-goals
@@ -48,7 +48,7 @@ The owner did not give a reason beyond these outcomes, so none is recorded here.
 - `src/middleware.ts` writes the `locale` cookie on every successful `/{locale}/...` page, so opening a link saves it.
   Admin previews have the same `locale` route parameter, so they write it too.
 - `src/pages/[locale]/index.astro` loads all three profiles and prints the other headlines as captions.
-- `LanguageSwitcher.astro` always lists all three languages. `alternates="all"` and `expandAlternates` also mean all.
+- `LanguageSwitcher.astro` always lists all three languages in a row. `alternates="all"` and `expandAlternates` also mean all.
 - `ThemeToggle.astro` is a light/dark button with a text label. "System" is only the state before the first click.
 
 ## Behaviour
@@ -130,11 +130,23 @@ Turning a language on again restores everything at once.
 
 ### Language switcher
 
+One 44 × 44 px control in the header, where the row of codes is now. Like the theme button, it never expands and has no
+menu.
+
+```text
+Lanh Hoang   [EN]            Work  Journal  About  Résumé  Contact
+```
+
+- It shows the current language's code. Each click opens the same page in the next public language: en → fr → vi → en.
+  With two languages on, it switches between them. Going from English to Vietnamese takes two clicks when French is on.
+- **(call)** It is a real link to the next language's address, so it works without JavaScript. Each click also saves the
+  language it opens, as described under "Saved choice".
+- **(call)** On an article, it skips languages that have no public translation. With no other translation, the code is
+  shown muted and is not a link. The 404 page and admin previews always show it that way.
 - Only English public: no switcher at all, including its landmark.
-- Two or more: public languages only, in the order en, fr, vi, styled as today.
-- An article without a public translation still shows that language muted and unlinked.
+- The accessible name and tooltip give the current language and the one a click opens, in the page language, and include
+  the visible code.
 - The missing-translation notice stays for public languages whose text is not written yet.
-- An admin preview of a turned-off language lists the public languages with none marked current **(call)**.
 
 ### Theme button
 
@@ -176,7 +188,7 @@ One 44 × 44 px button in the footer, where the toggle is now. It never expands 
 
 - **Unit:** selection order with each step missing or turned off; country mapping and unknown codes; English always
   public; default without a row; the theme order on light and dark devices.
-- **Pages:** one headline on home; switcher with one, two and three languages; sitemap and `hreflang` without a
+- **Pages:** one headline on home; switcher with one, two and three languages, skipping a missing article translation; sitemap and `hreflang` without a
   turned-off language; the missing-translation notice still links to English.
 - **Middleware:** no cookie written; each redirect case; posts pass; admin previews unaffected.
 - **e2e:** turn a language off, see its page redirect and the switcher change, turn it on again; a switcher click is
@@ -188,4 +200,4 @@ One 44 × 44 px button in the footer, where the toggle is now. It never expands 
 ## Left to the builder
 
 File layout, function names, the column format of the setting, how pages receive the public languages, and the exact
-French and Vietnamese wording of the theme labels.
+French and Vietnamese wording of the theme and language labels.
