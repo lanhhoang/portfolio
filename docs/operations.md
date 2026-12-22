@@ -155,14 +155,14 @@ docker compose exec -T app node scripts/backup.mjs list
 
 A successful run prints `pull-prod: <stamp> written; removed …`. A failure prints `pull-prod: <reason>` and exits 1; older snapshots stay. Messages name the stage (`d1 export`, `r2 list`, `r2 get`, `import`), never a token, signed URL or SQL. To check the log, look at the last lines of `~/portfolio-pull.log` for those two forms only.
 
-First pull: confirm the snapshot is listed, then restore it with the drill (see "Restore drill"). Before cutover, run manual or trial pulls into a separate root so they never evict the home box's authoritative backups, and so two same-day pulls both survive for the incremental check (a second same-day snapshot in one root removes the first). `backup.mjs` pruning only counts snapshot-named folders, so a `pull-trial` folder inside `/backups` is never touched:
+First pull: confirm the snapshot is listed, then restore it with the drill (see "Restore drill"). Before cutover, run manual or trial pulls into a separate root so they never evict the home box's authoritative backups. `backup.mjs` pruning only counts snapshot-named folders, so a `pull-trial` folder inside `/backups` is never touched by the real backups. Inside `pull-trial` the same retention applies: a second pull on the same UTC day removes the first one there.
 
 ```bash
 docker compose exec -T -e BACKUP_DIR=/backups/pull-trial app node scripts/pull-prod.mjs
 docker compose exec -T -e BACKUP_DIR=/backups/pull-trial app node scripts/backup.mjs list
 ```
 
-Run it twice (a second apart or more). Incremental check: the second snapshot's `uploads/` has the same file count (or more), and the same media key has the same inode in both (`ls -li /backups/pull-trial/<stamp>/uploads/<key>`; or `stat -c %h` on it prints 2 or more). To restore from that root, stop the app and add `-e BACKUP_DIR=/backups/pull-trial` to `docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>`. Delete the `pull-trial` folder when done. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
+Run it twice (a second apart or more). Incremental check: before the second pull, note the inode of one media file (`docker compose exec -T app ls -i /backups/pull-trial/<stamp1>/uploads/<key>`); after it, the same key in the new snapshot has the same inode number, even though the first snapshot's name was removed, and `uploads/` has the same file count (or more). With an empty bucket there is nothing to compare. To restore from that root, stop the app and add `-e BACKUP_DIR=/backups/pull-trial` to `docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp>`. Delete the `pull-trial` folder when done. The export blocks D1 queries while it runs, so time each pull and write the block window down. Both must be under 10 seconds.
 
 Requests time out after 30 s each (the SQL dump download gets its own 10 minutes), and an export that has not finished after 30 minutes fails. The whole pull is bounded at 45 minutes (`deadline exceeded`: nothing published, partial removed), below the one-hour stale-partial threshold.
 
