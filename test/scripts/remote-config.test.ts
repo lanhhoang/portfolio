@@ -4,6 +4,7 @@ import { runPreflight } from "../../scripts/cf-preflight.mjs";
 import {
   assertAccount,
   assertProductionBuild,
+  readMediaBucket,
   readProductionOrigin,
   readRemoteConfig,
 } from "../../scripts/remote-config.mjs";
@@ -68,15 +69,15 @@ test.each([
   ["absent", {}, true],
   ["empty", { CLOUDFLARE_ACCOUNT_ID: "" }, false],
   ["mismatch", { CLOUDFLARE_ACCOUNT_ID: OTHER }, false],
-])("account %s", (_, env, ok) => {
+])("account %s", async (_, env, ok) => {
   const cwd = fixture();
   const exec = vi.fn();
   if (ok) {
     expect(assertAccount({ cwd, env }).databaseId).toBe(DATABASE);
-    expect(() => runPreflight({ cwd, env })).not.toThrow();
+    await expect(runPreflight({ cwd, env })).resolves.toBeUndefined();
   } else {
     expect(() => assertAccount({ cwd, env })).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
-    expect(() => runPreflight({ cwd, env })).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+    await expect(runPreflight({ cwd, env })).rejects.toThrow(/CLOUDFLARE_ACCOUNT_ID/);
     expect(() => runCf(["d1", "list"], { cwd, env, exec: exec as never })).toThrow(
       /CLOUDFLARE_ACCOUNT_ID/,
     );
@@ -84,19 +85,19 @@ test.each([
   }
 });
 
-test("a build serving the production origin passes", () => {
+test("a build serving the production origin passes", async () => {
   const cwd = fixture();
   expect(readProductionOrigin({ cwd })).toBe(ORIGIN);
-  expect(() => assertProductionBuild({ cwd })).not.toThrow();
+  await expect(assertProductionBuild({ cwd })).resolves.toBeUndefined();
 });
 
-test("the local default origin fails", () => {
+test("the local default origin fails", async () => {
   const cwd = fixture({ builtSiteUrl: "http://127.0.0.1:4322" });
-  expect(() => runPreflight({ cwd, env: {} })).toThrow(/127\.0\.0\.1:4322/);
+  await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/127\.0\.0\.1:4322/);
 });
 
-test("a missing build fails", () => {
-  expect(() => runPreflight({ cwd: fixture({ builtSiteUrl: null }), env: {} })).toThrow(
+test("a missing build fails", async () => {
+  await expect(runPreflight({ cwd: fixture({ builtSiteUrl: null }), env: {} })).rejects.toThrow(
     /no Cloudflare build/,
   );
 });
@@ -109,9 +110,9 @@ test.each([
   ["not workers.dev", "SITE_URL=https://lanhhoang.com pnpm build:cf"],
   ["placeholder", "SITE_URL=https://portfolio.<owner-subdomain>.workers.dev pnpm build:cf"],
   ["extra command", `SITE_URL=${ORIGIN} pnpm build:cf && echo hi`],
-])("a malformed build:cf:prod (%s) fails", (_, buildProd) => {
+])("a malformed build:cf:prod (%s) fails", async (_, buildProd) => {
   const cwd = fixture({ buildProd });
-  expect(() => runPreflight({ cwd, env: {} })).toThrow(/build:cf:prod/);
+  await expect(runPreflight({ cwd, env: {} })).rejects.toThrow(/build:cf:prod/);
 });
 
 test("the preflight entrypoint exits nonzero on failure", () => {
@@ -138,5 +139,69 @@ test("importing the remote scripts starts nothing", () => {
     encoding: "utf8",
   });
   expect(result.status).toBe(0);
+  expect(JSON.parse(result.stdout.trim())).toEqual([]);
+}, 30_000);
+
+test("reads the literal MEDIA bucket name, not its binding key", () => {
+  expect(readMediaBucket({ cwd: fixture() })).toBe("portfolio-media");
+});
+
+test.each([
+  ["missing", configText().replace(/ {6}MEDIA: .*\n/, "")],
+  ["no options", configText().replace('bindings.r2({ name: "portfolio-media" })', "bindings.r2()")],
+  [
+    "no name",
+    configText().replace(
+      'bindings.r2({ name: "portfolio-media" })',
+      'bindings.r2({ jurisdiction: "eu" })',
+    ),
+  ],
+  ["from the environment", configText().replace('"portfolio-media"', "process.env.BUCKET")],
+  ["malformed name", configText().replace("portfolio-media", "Not_A_Bucket")],
+  ["duplicate binding", configText({ extra: 'MEDIA: bindings.r2({ name: "other-media" }),' })],
+  [
+    "decoy comment only",
+    configText().replace(/MEDIA: .*\n/, '// MEDIA: bindings.r2({ name: "portfolio-media" }),\n'),
+  ],
+])("MEDIA bucket %s fails", (_, config) => {
+  expect(() => readMediaBucket({ cwd: fixture({ config }) })).toThrow();
+});
+
+test("a commented-out MEDIA decoy beside the real one is ignored", () => {
+  const config = configText().replace(
+    /MEDIA: .*\n/,
+    '// MEDIA: bindings.r2({ name: "decoy-media" }),\n      MEDIA: bindings.r2({ name: "portfolio-media" }),\n',
+  );
+  expect(readMediaBucket({ cwd: fixture({ config }) })).toBe("portfolio-media");
+});
+
+test("the pull's config readers load no e2e code", () => {
+  // A resolve hook records every specifier; e2e-cloudflare.mjs imports e2e/constants.ts (test
+  // credentials) and must stay out of the production image's import graph.
+  const hook = [
+    "import { registerHooks } from 'node:module';",
+    "globalThis.__resolved = [];",
+    "registerHooks({ resolve(s, c, next) { const r = next(s, c); globalThis.__resolved.push(r.url); return r; } });",
+  ].join("\n");
+  const code = [
+    "const m = await import('./scripts/remote-config.mjs');",
+    "m.readMediaBucket({ cwd: process.argv[1] });",
+    "m.readRemoteConfig({ cwd: process.argv[1] });",
+    "m.assertAccount({ cwd: process.argv[1], env: {} });",
+    "console.log(JSON.stringify(globalThis.__resolved.filter((u) => /e2e/.test(u))));",
+  ].join("\n");
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      `data:text/javascript,${encodeURIComponent(hook)}`,
+      "--input-type=module",
+      "-e",
+      code,
+      fixture(),
+    ],
+    { encoding: "utf8", cwd: process.cwd() },
+  );
+  expect(result.stderr).toBe("");
   expect(JSON.parse(result.stdout.trim())).toEqual([]);
 }, 30_000);

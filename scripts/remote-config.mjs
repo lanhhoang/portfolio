@@ -2,10 +2,10 @@
 // and without reading a token. Every remote script checks the account before calling `cf`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assertBuiltSiteUrl } from "./e2e-cloudflare.mjs";
 
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const BUILD_PROD = new RegExp(
   `^SITE_URL=(https://${LABEL}\\.${LABEL}\\.workers\\.dev) pnpm build:cf$`,
@@ -78,6 +78,28 @@ export function readRemoteConfig({ cwd }) {
 }
 
 /**
+ * The literal R2 bucket name of the `MEDIA` binding (not its key) from `<cwd>/cloudflare.config.ts`.
+ * @param {{ cwd: string }} options
+ * @returns {string}
+ */
+export function readMediaBucket({ cwd }) {
+  const text = stripComments(readFileSync(join(cwd, "cloudflare.config.ts"), "utf8"));
+  only(text, /\b(MEDIA)\s*:/g, "MEDIA binding");
+  const media = only(
+    text,
+    /\bMEDIA\s*:\s*bindings\.r2\(\s*\{([^{}]*)\}\s*\)/g,
+    "MEDIA: bindings.r2({...})",
+  );
+  only(media, /\b(name)\s*:/g, "MEDIA name key");
+  const name = only(media, /\bname\s*:\s*"([^"\n]*)"/g, 'MEDIA name: "<literal>"');
+  if (!BUCKET.test(name))
+    throw new Error(
+      "cloudflare.config.ts: MEDIA bucket name must be 3-63 lowercase letters, digits or hyphens",
+    );
+  return name;
+}
+
+/**
  * Fails unless `CLOUDFLARE_ACCOUNT_ID`, when present (even empty), equals the configured account.
  * @param {{ cwd: string, env: Record<string, string | undefined> }} options
  * @returns {{ accountId: string, databaseId: string }}
@@ -111,9 +133,12 @@ export function readProductionOrigin({ cwd }) {
 /**
  * Fails unless the Cloudflare build output serves the production origin.
  * @param {{ cwd: string }} options
- * @returns {void}
+ * @returns {Promise<void>}
  */
-export function assertProductionBuild({ cwd }) {
+export async function assertProductionBuild({ cwd }) {
   const origin = readProductionOrigin({ cwd });
+  // Dynamic: e2e-cloudflare.mjs imports e2e/constants.ts (test credentials), which the pull
+  // path (readRemoteConfig, assertAccount, readMediaBucket) and the production image must not load.
+  const { assertBuiltSiteUrl } = await import("./e2e-cloudflare.mjs");
   assertBuiltSiteUrl(join(cwd, ".cloudflare/output/v1/workers/default/worker.config.json"), origin);
 }

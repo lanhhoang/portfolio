@@ -151,7 +151,7 @@ export async function runBackup({ dataDir, backupDir, now = new Date(), keep = D
 
 /**
  * @param {string} backupDir
- * @returns {{ name: string; dbBytes: number | null; uploads: number | null }[]} newest first
+ * @returns {{ name: string; dbBytes: number | null; uploads: number | null; pulled: boolean }[]} newest first
  */
 export function listSnapshots(backupDir) {
   const root = resolve(backupDir);
@@ -163,7 +163,12 @@ export function listSnapshots(backupDir) {
     .map((name) => {
       const file = join(root, name, "manifest.json");
       const manifest = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
-      return { name, dbBytes: manifest?.dbBytes ?? null, uploads: manifest?.uploads ?? null };
+      return {
+        name,
+        dbBytes: manifest?.dbBytes ?? null,
+        uploads: manifest?.uploads ?? null,
+        pulled: manifest?.source !== undefined,
+      };
     });
 }
 
@@ -241,7 +246,8 @@ async function main(argv) {
     console.log(`backup: ${r.name} written; removed ${removed}`);
   } else if (command === "list") {
     for (const s of listSnapshots(backupDir)) {
-      console.log(`${s.name}  db ${s.dbBytes ?? "?"} bytes  ${s.uploads ?? "?"} uploads`);
+      const pulled = s.pulled ? " (pulled)" : "";
+      console.log(`${s.name}  db ${s.dbBytes ?? "?"} bytes  ${s.uploads ?? "?"} uploads${pulled}`);
     }
   } else if (command === "restore" && name) {
     await assertAppStopped(Number(process.env.PORT || 4321));
