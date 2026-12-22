@@ -1,0 +1,39 @@
+# Fallback only: a Cloudflare Tunnel that serves the production hostname from the home box while the
+# Worker cannot. Normally stopped. Linux host only (host networking). Runbook: docs/operations.md.
+#
+# Start:   docker compose -p portfolio-fallback -f compose.tunnel.yaml --profile fallback up -d --no-deps tunnel
+# Health:  curl -fsS http://127.0.0.1:20241/ready
+# Stop:    docker compose -p portfolio-fallback -f compose.tunnel.yaml --profile fallback stop tunnel
+#
+# Standalone on purpose: never combine it with compose.yaml, so it can never recreate the app.
+# CF_TUNNEL_CONFIG and CF_TUNNEL_CREDENTIALS_FILE (.env) are absolute paths outside the repository,
+# owned by the uid below with mode 0600. The config's `credentials-file` must be
+# /etc/cloudflared/credentials.json.
+name: portfolio-fallback
+
+services:
+  tunnel:
+    profiles: ["fallback"]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    user: "${APP_UID:-65532}:${APP_GID:-65532}"
+    # Loopback metrics: in a container cloudflared would bind them to every interface.
+    command: >-
+      tunnel --no-autoupdate --metrics 127.0.0.1:20241
+      --config /etc/cloudflared/config.yml run
+    network_mode: host
+    read_only: true
+    volumes:
+      - type: bind
+        source: ${CF_TUNNEL_CONFIG:?set it to the tunnel config path}
+        target: /etc/cloudflared/config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CF_TUNNEL_CREDENTIALS_FILE:?set it to the tunnel credentials path}
+        target: /etc/cloudflared/credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
+    # An explicit stop survives a daemon restart.
+    restart: unless-stopped
