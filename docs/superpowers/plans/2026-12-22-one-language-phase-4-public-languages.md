@@ -1,16 +1,16 @@
-# One Language, Phase 3: Public Languages
+# One Language, Phase 4: Public Languages
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The owner turns French and Vietnamese on or off in the admin, and a language that is off leaves the whole public site without losing content.
 
-**Architecture:** A singleton table stores the public languages. The middleware exposes them as a lazy, once-per-request `locals.publicLocales()` and redirects pages of a turned-off language. The language picker, switcher, head tags and sitemap all read the same list.
+**Architecture:** A new column in the `site_settings` table from phase 2 stores the public languages. The middleware exposes them as a lazy, once-per-request `locals.publicLocales()` and redirects pages of a turned-off language. The language picker, switcher, head tags and sitemap all read the same list.
 
 **Tech Stack:** Astro 7, Drizzle on SQLite/D1, Vitest, Playwright.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-one-language-design.md` ("Public languages in the admin", "What turning a language off does"). **Parent:** `2026-12-22-one-language.md`, tasks 1, 2, 3, 4 and 6, which wins on conflict.
 
-**Needs:** phases 1 and 2 merged.
+**Needs:** phases 1, 2 and 3 merged.
 
 **Usable result:** The switches work end to end. Task 1 alone would show switches that do nothing, so this phase ships as one PR.
 
@@ -36,7 +36,7 @@
 
 - Astro 7.5.2 runs the middleware again when it renders `404.astro`, with the original request URL and empty params (`astro/dist/core/errors/default-handler.js`). So `locals` is set there and a redirect keyed on `params.locale` cannot loop. If middleware throws, the page is retried without it, so helpers must tolerate missing locals.
 - `/admin/preview/[type]/[id]/[locale]` also has `params.locale`; exclude admin paths explicitly.
-- `push-to-cf.mjs` takes its table list from the schema; only its test fixture needs a row.
+- `push-to-cf.mjs` takes its table list from the schema; only its test fixture needs the new column.
 - Playwright runs with `workers: 1`; later spec files share the database.
 - Found while splitting: `test/pages/seo-endpoints.test.ts` calls the sitemap with `{}` and the `/` test context has no `locals`. Both need `locals: {}` once those pages read the setting.
 
@@ -46,13 +46,14 @@
 
 **Files:**
 
-- Create: `src/lib/server/content/languages.ts`, `src/lib/server/content/admin/languages.ts`, `src/actions/admin/languages.ts`, `src/pages/admin/languages.astro`, generated `drizzle/*_site_settings.sql`
+- Create: `src/lib/server/content/languages.ts`, `src/lib/server/content/admin/languages.ts`, `src/actions/admin/languages.ts`, `src/pages/admin/languages.astro`, generated `drizzle/*_public_locales.sql`
 - Modify: `src/lib/server/db/schema.ts`, `src/actions/index.ts`, `src/layouts/AdminLayout.astro`, `test/helpers/push-to-cf.mjs`, `README.md`
-- Test: `test/admin/languages.test.ts` (new), `test/db/schema.test.ts`, `test/pages/admin-layout.test.ts`, `e2e/release-polish.spec.ts`
+- Test: `test/admin/languages.test.ts` (new), `test/pages/admin-layout.test.ts`, `e2e/release-polish.spec.ts`
 
 **Interfaces:**
 
-- Produces: table `siteSettings` (`site_settings`): `id` integer primary key, `publicLocales` text not null (JSON array), `updatedAt` timestamp not null
+- Consumes: table `siteSettings` (phase 2)
+- Produces: its new column `publicLocales`, nullable text (JSON array); null means all languages. This replaces the parent's new table, because phase 2 already created it.
 - Produces: `getPublicLocales(db: Db): Promise<Locale[]>`; `savePublicLocales(deps: AdminDeps, fd: FormData): Promise<FormResult>`; `actions.admin.languages.save`
 
 - [ ] **Step 1: Write the failing tests** in `test/admin/languages.test.ts`
@@ -94,14 +95,16 @@ test.each([
 );
 ```
 
-Add `"site_settings"` after `"resume_translations"` in the table list of `test/db/schema.test.ts`, and `"Languages"` to the labels in `test/pages/admin-layout.test.ts`. The list is alphabetical.
+Also test that the two settings do not overwrite each other: with the opening soon page on, saving languages keeps it on, and `getPublicLocales` returns all three when only the opening soon setting was ever saved.
 
-- [ ] **Step 2: Run** `pnpm vitest run test/admin/languages.test.ts test/db/schema.test.ts test/pages/admin-layout.test.ts`. Expected: FAIL (missing modules, table and label).
-- [ ] **Step 3: Add the table** to `schema.ts` under a `// Site settings (singleton, id = 1)` comment, then run `pnpm db:generate --name site_settings`. Expected: one new SQL file with a single `CREATE TABLE`.
-- [ ] **Step 4: Implement the two functions.** The save reads `fd.getAll("language")` and upserts row 1 with `updatedAt: deps.now`.
+Add `"Languages"` to the labels in `test/pages/admin-layout.test.ts`.
+
+- [ ] **Step 2: Run** `pnpm vitest run test/admin/languages.test.ts test/pages/admin-layout.test.ts`. Expected: FAIL (missing modules, column and label).
+- [ ] **Step 3: Add the column** to `siteSettings`, then run `pnpm db:generate --name public_locales`. Expected: one new SQL file with a single `ALTER TABLE … ADD`.
+- [ ] **Step 4: Implement the two functions.** The save reads `fd.getAll("language")` and upserts row 1, setting only `publicLocales` and `updatedAt`.
 - [ ] **Step 5: Add the action** with `adminForm(savePublicLocales)` and register `languages` in `src/actions/index.ts`.
-- [ ] **Step 6: Build the page.** Follow `resume.astro` for results, `afterSave` and `FormMessage`. Title "Languages"; text "Visitors can see the site in these languages. You can edit all of them at any time."; one checkbox per language (`name="language"`, label from `LOCALE_LABELS`); English is checked and disabled, labelled "English (default, always on)"; button "Save languages". Add the nav entry after "Messages".
-- [ ] **Step 7: Cover the copies and layout checks.** Add an `insert into site_settings` row to the fixture list in `test/helpers/push-to-cf.mjs`, next to `admin_totp_state`, and `/admin/languages` to `ADMIN_PATHS` in `e2e/release-polish.spec.ts`. Add the page to the admin list in `README.md`.
+- [ ] **Step 6: Build the page.** Follow `resume.astro` for results, `afterSave` and `FormMessage`. Title "Languages"; text "Visitors can see the site in these languages. You can edit all of them at any time."; one checkbox per language (`name="language"`, label from `LOCALE_LABELS`); English is checked and disabled, labelled "English (default, always on)"; button "Save languages". Add the nav entry after "Messages", before "Site".
+- [ ] **Step 7: Cover the copies and layout checks.** Give the `site_settings` row in `test/helpers/push-to-cf.mjs` a value for the new column and `/admin/languages` to `ADMIN_PATHS` in `e2e/release-polish.spec.ts`. Add the page to the admin list in `README.md`.
 - [ ] **Step 8: Run** the Step 2 command plus `pnpm vitest run test/scripts`. Expected: PASS.
 - [ ] **Step 9: Gate and commit** `feat(admin): choose the public languages`
 
@@ -117,7 +120,7 @@ Add `"site_settings"` after `"resume_translations"` in the table list of `test/d
 
 **Interfaces:**
 
-- Consumes: `getPublicLocales(db)` (Task 1); `visitorLocale(request, saved, enabled)` (phase 2)
+- Consumes: `getPublicLocales(db)` (Task 1); `visitorLocale(request, saved, enabled)` (phase 3)
 - Produces: `App.Locals.publicLocales: () => Promise<readonly Locale[]>`, and `publicLocalesOf(locals: Partial<App.Locals>): Promise<readonly Locale[]>`, which returns `LOCALES` when the function is missing
 
 - [ ] **Step 1: Write the failing tests.**
@@ -165,13 +168,13 @@ Add `"site_settings"` after `"resume_translations"` in the table list of `test/d
 | `/fr/projects/inconnu`        | `/en/projects`       |
 | `/fr/projects/vivant`         | `/en/projects/live`  |
 
-Middleware tests, with only `en` and `vi` public: `GET` and `HEAD` `/fr/about` with country `VN` give 302, `/vi/about`, `no-store` and the security headers, without rendering; `POST /fr/contact` renders; `/admin/preview/post/1/fr` with a session renders; `/vi/about` renders.
+Middleware tests, with only `en` and `vi` public: `GET` and `HEAD` `/fr/about` with country `VN` give 302, `/vi/about`, `no-store` and the security headers, without rendering; `POST /fr/contact` renders; `/admin/preview/post/1/fr` with a session renders; `/vi/about` renders. With the opening soon page also on, `GET /fr` goes to a public language, and `POST /fr/blog` gives 302 without rendering.
 
-Sitemap test: with `["en"]`, a project public in en and fr yields only its English URL, no `hreflang`, and an item public only in French is absent. Head test: with `locals.publicLocales` returning `["en", "vi"]` and alternates in all three, there is no `hreflang="fr"` and no `og:locale:alternate` of `fr_FR`.
+Sitemap test: the opening soon sitemap also leaves out turned-off languages. With `["en"]`, a project public in en and fr yields only its English URL, no `hreflang`, and an item public only in French is absent. Head test: with `locals.publicLocales` returning `["en", "vi"]` and alternates in all three, there is no `hreflang="fr"` and no `og:locale:alternate` of `fr_FR`.
 
 - [ ] **Step 2: Run** `pnpm vitest run test/content test/middleware.test.ts test/seo test/pages`. Expected: FAIL on the new cases.
 - [ ] **Step 3: Implement `languageRedirect`.** Use `getProject` / `getPost` with the source language and read the target slug from `alternates`. Build paths with `routes`. Take the slug from `context.params`, not from the raw URL.
-- [ ] **Step 4: Redirect in the middleware**, after the admin guard and before `next()`, when `params.locale` is off, the method is `GET` or `HEAD`, and the path is not under `/admin`.
+- [ ] **Step 4: Redirect in the middleware**, after the admin guard and before `next()`, when `params.locale` is off, the method is `GET` or `HEAD`, and the path is not under `/admin`. It runs **before** the opening soon step, so a turned-off language never shows an opening page of its own.
 - [ ] **Step 5: Filter the sitemap and the head.** Filter sitemap rows by language before grouping, so a hidden translation cannot change `lastmod`. `SeoHead` filters `expandAlternates(alternates)` by `publicLocalesOf(Astro.locals)`.
 - [ ] **Step 6: Document** in `README.md` what turning a language off does.
 - [ ] **Step 7: Run** the Step 2 command. Expected: PASS.
@@ -208,7 +211,7 @@ Sitemap test: with `["en"]`, a project public in en and fr yields only its Engli
 
 ---
 
-### Task 6c: Prove phase 3 in a browser
+### Task 6c: Prove phase 4 in a browser
 
 **Files:**
 
@@ -223,7 +226,7 @@ Sitemap test: with `["en"]`, a project public in en and fr yields only its Engli
 
 ## Merge Danger, for the PR
 
-- The migration only adds a table. Rolling the code back leaves it unused.
+- The migration only adds a nullable column. Rolling the code back leaves it unused.
 - `push-to-cf.mjs` refuses to run while the home box and D1 have different migrations. After merging, update both before the next copy.
 
 After the merge, delete this feature's spec and plans in one commit (`docs/playbook/workflow.md`).

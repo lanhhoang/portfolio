@@ -1,6 +1,6 @@
 # Opening soon page
 
-Status: draft, waiting for the owner's approval. Branch: `20261222-portfolio-v5-one-language-design`. Ships as one phase, second
+Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-one-language-design`. Ships as one phase, second
 in the order: interface → **opening soon** → language by country → public languages.
 
 Items marked **(call)** were settled by the author, not by the owner. The look is fixed by

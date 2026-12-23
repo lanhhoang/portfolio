@@ -4,7 +4,7 @@
 
 **Goal:** One headline on the home page, one globe button for the language, and one icon button for the theme.
 
-**Architecture:** Component changes only. No database, middleware or address changes. The middleware still saves the language of any page opened, so the new button is remembered as the old links were; phase 2 replaces that.
+**Architecture:** Component changes only. No database, middleware or address changes. The middleware still saves the language of any page opened, so the new button is remembered as the old links were; phase 3 replaces that.
 
 **Tech Stack:** Astro 7, Tailwind 4, Vitest, Playwright.
 
@@ -14,8 +14,9 @@
 
 ## Not in this phase
 
-- Country selection and saving only on a click: phase 2.
-- Turning languages off. All three are public here, so the switcher always appears: phase 3.
+- Country selection and saving only on a click: phase 3.
+- Turning languages off. All three are public here, so the switcher always appears: phase 4.
+- The opening soon page, which uses this button: phase 2.
 
 ## Global Constraints
 
@@ -91,7 +92,7 @@ The hyphen and no-email tests stay as they are.
 
 - Produces: `<Icon name="globe" | "sun" | "moon" | "monitor" class? />`
 - Produces: dictionary keys `language.switchTo(current, next)` and `language.unavailable(current)`, both functions returning a string
-- Produces: the link carries `data-language="<next>"`, which phase 2 uses to save the choice. The component's props do not change.
+- Produces: the link carries `data-language="<next>"`, which phase 3 uses to save the choice. The component's props do not change.
 
 Copy:
 
@@ -117,7 +118,7 @@ For the first row also assert: exactly one `<a`, visible `EN`, accessible text a
 - [ ] **Step 3: Create `Icon.astro`** with the four icons drawn to the Global Constraints.
 - [ ] **Step 4: Build the button.** Keep `<nav aria-label={t.language.label}>` around one link (or one muted `<span>`): 44 px high, icon, then the code at weight 600 in a fixed-width centred box, underlined on hover. The rest of the name is `sr-only` text after the visible code, not an `aria-label`. It is a plain link; no script in this phase.
 - [ ] **Step 5: Move it after the section links.** Wrap the main nav and the switcher in one wrapping flex row (`w-full lg:w-auto`), with `display: contents` on the main nav and its list so the button follows the last link in the same row. Keep both landmarks separate.
-- [ ] **Step 6: Update e2e.** Shell: click en → fr → vi → en, checking `lang` each time. Site: the article switcher goes en → fr and back to en, never to the Vietnamese draft. Admin CMS: update the switcher assertion near line 89. Smoke: expect the button to show `VI` instead of `[aria-current]`; its cookie assertions stay until phase 2.
+- [ ] **Step 6: Update e2e.** Shell: click en → fr → vi → en, checking `lang` each time. Site: the article switcher goes en → fr and back to en, never to the Vietnamese draft. Admin CMS: update the switcher assertion near line 89. Smoke: expect the button to show `VI` instead of `[aria-current]`; its cookie assertions stay until phase 3.
 - [ ] **Step 7: Update the docs.** `DESIGN.md`: the switcher section, the header description and the no-emoji rule under Don't. `README.md`: the language button.
 - [ ] **Step 8: Run** `pnpm vitest run test/pages test/i18n test/design`. Expected: PASS.
 - [ ] **Step 9: Gate and commit** `feat(public): make the language switcher one button`

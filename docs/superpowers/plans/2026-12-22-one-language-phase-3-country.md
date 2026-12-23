@@ -1,4 +1,4 @@
-# One Language, Phase 2: Language by Country
+# One Language, Phase 3: Language by Country
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -10,16 +10,17 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-one-language-design.md` ("Choosing the language at `/`"). **Parent:** `2026-12-22-one-language.md`, tasks 2, 4 and 6, which wins on conflict.
 
-**Needs:** phase 1 merged (the button and its `data-language` attribute).
+**Needs:** phases 1 and 2 merged (the button and its `data-language` attribute; the middleware's opening soon step).
 
 **Usable result:** Visitors in Vietnam land on Vietnamese and those in France and Monaco on French, unless they picked another language. Opening a shared link no longer changes what a visitor sees next time.
 
 ## Not in this phase
 
-- Turning languages off. Every caller passes `LOCALES` as `enabled`; phase 3 passes the owner's setting. `pickLocale` takes `enabled` now so its contract does not change later.
+- Turning languages off. Every caller passes `LOCALES` as `enabled`; phase 4 passes the owner's setting. `pickLocale` takes `enabled` now so its contract does not change later.
 
 ## Global Constraints
 
+- Do not weaken phase 2: while the opening soon page is on, visitors still see only that page and the contact form. Its e2e spec must keep passing.
 - English is the default. Order everywhere: en, fr, vi.
 - Countries: `VN` → vi; `FR`, `MC` → fr; no other country decides. `XX`, `T1` and missing decide nothing.
 - Selection order: clicked choice, country, `Accept-Language`, English.
@@ -137,7 +138,7 @@ test("a language that is off is skipped at every step", () => {
 
 ---
 
-### Task 6b: Prove phase 2 in a browser
+### Task 6b: Prove phase 3 in a browser
 
 - [ ] **Step 1: Run** `pnpm e2e:docker > tmp/e2e.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`.
 - [ ] **Step 2: Run** `E2E_TARGET=cloudflare pnpm e2e:docker > tmp/e2e-cf.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`, including the `VN` case, which proves the header reaches the Worker.

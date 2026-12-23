@@ -1,7 +1,7 @@
 # One language per visitor, public languages and an icon theme button
 
-Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-one-language-design`. Three phases, one PR
-each: see `docs/superpowers/plans/2026-12-22-one-language-phases.md`.
+Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-one-language-design`. Four phases, one PR
+each (the second is the [opening soon page](2026-12-22-opening-soon-design.md)): see `docs/superpowers/plans/2026-12-22-one-language-phases.md`.
 
 Items marked **(call)** were settled by the author, not by the owner.
 
@@ -108,8 +108,8 @@ Visitors can see the site in these languages. You can edit all of them at any ti
 - English also stays the required source language for content.
 - The action goes through `adminForm`, like every other admin write.
 
-**Storage (call).** One additive migration adds a singleton table `site_settings` (id 1) holding the public languages.
-No row means all three. An unreadable value also counts as all three, so a bad row cannot take the
+**Storage (call).** The public languages are a nullable column in the singleton table `site_settings` (id 1), which
+the opening soon phase creates. No row or no value means all three. An unreadable value also counts as all three, so a bad row cannot take the
 site down. English is public whatever is stored. The whole-copy scripts (`pull-prod.mjs`, `push-to-cf.mjs`) must carry the table; verify that with their tests.
 
 ### What turning a language off does
