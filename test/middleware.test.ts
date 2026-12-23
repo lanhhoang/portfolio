@@ -1,6 +1,7 @@
 import type { APIContext, MiddlewareNext } from "astro";
 import { beforeEach, expect, test, vi } from "vitest";
 import { validateSession } from "../src/lib/server/auth/session";
+import { getOpeningSoon } from "../src/lib/server/content/site-settings";
 import { onRequest } from "../src/middleware";
 
 vi.mock("../src/lib/server/context", () => ({ getDb: () => ({}) }));
@@ -8,9 +9,12 @@ vi.mock("../src/lib/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/server/auth/session")>()),
   validateSession: vi.fn(),
 }));
+vi.mock("../src/lib/server/content/site-settings", () => ({ getOpeningSoon: vi.fn() }));
 const lookup = vi.mocked(validateSession);
+const openingSoon = vi.mocked(getOpeningSoon);
 beforeEach(() => {
   lookup.mockReset();
+  openingSoon.mockReset().mockResolvedValue(false);
 });
 
 interface FakeOptions {
@@ -229,4 +233,168 @@ test("an admin action posted to a /media path without a session is still rejecte
   )) as Response;
   expect(response.status).toBe(401);
   expect(reached).toBe(0);
+});
+
+/** The spec's address table, for the pages a visitor may not see. */
+const CLOSED = [
+  ["/en/blog", "/[locale]/blog"],
+  ["/en/blog/x", "/[locale]/blog/[slug]"],
+  ["/en/about", "/[locale]/about"],
+  ["/en/projects", "/[locale]/projects"],
+  ["/en/resume", "/[locale]/resume"],
+  ["/en/resume.pdf", "/[locale]/resume.pdf"],
+] as const;
+const OPEN = [
+  ["/en", "/[locale]"],
+  ["/en/contact", "/[locale]/contact"],
+] as const;
+const METHODS = ["GET", "HEAD", "POST"] as const;
+const signedIn = () =>
+  lookup.mockResolvedValue({ id: 7, renewedUntil: null } as unknown as Awaited<
+    ReturnType<typeof validateSession>
+  >);
+
+/** Runs the middleware and counts how often the page behind it renders. */
+async function run(ctx: APIContext) {
+  let rendered = 0;
+  const response = (await onRequest(ctx, async () => {
+    rendered++;
+    return new Response("page");
+  })) as Response;
+  return { response, rendered, locals: ctx.locals };
+}
+
+test("while the opening page is on, a visitor is sent home from every other page, by any method", async () => {
+  openingSoon.mockResolvedValue(true);
+  for (const method of METHODS) {
+    for (const [path, routePattern] of [
+      ...CLOSED,
+      ["/en/blog?_action=contact.send", "/[locale]/blog"] as const,
+    ]) {
+      const { response, rendered } = await run(
+        context({ locale: "en", path, method, routePattern }),
+      );
+      const label = `${method} ${path}`;
+      expect(response.status, label).toBe(302);
+      expect(response.headers.get("location"), label).toBe("/en");
+      expect(response.headers.get("cache-control"), label).toBe("no-store");
+      expect(response.headers.get("x-frame-options"), label).toBe("DENY");
+      expect(rendered, label).toBe(0);
+    }
+  }
+});
+
+test("while the opening page is on, home, contact and the 404 page render in the opening state", async () => {
+  openingSoon.mockResolvedValue(true);
+  for (const method of METHODS) {
+    for (const [path, routePattern] of OPEN) {
+      const { response, rendered, locals } = await run(
+        context({ locale: "en", path, method, routePattern }),
+      );
+      expect(response.status, path).toBe(200);
+      expect(rendered, path).toBe(1);
+      expect(locals.openingSoon, path).toBe(true);
+    }
+  }
+  const missing = await run(context({ path: "/nope", routePattern: "/404" }));
+  expect(missing.rendered).toBe(1);
+  expect(missing.locals.openingSoon).toBe(true);
+});
+
+test("while the opening page is on, the signed-in owner gets the real site and a reminder in the admin", async () => {
+  openingSoon.mockResolvedValue(true);
+  signedIn();
+  for (const method of METHODS) {
+    for (const [path, routePattern] of [...OPEN, ...CLOSED]) {
+      const { rendered, locals } = await run(
+        context({ locale: "en", path, method, routePattern, token: "t" }),
+      );
+      expect(rendered, `${method} ${path}`).toBe(1);
+      expect(locals.openingSoon, `${method} ${path}`).toBe(false);
+    }
+  }
+  const admin = await run(context({ path: "/admin", routePattern: "/admin", token: "t" }));
+  expect(admin.rendered).toBe(1);
+  expect(admin.locals.openingSoonReminder).toBe(true);
+  const preview = await run(
+    context({
+      locale: "fr",
+      path: "/admin/preview/post/1/fr",
+      routePattern: "/admin/preview/[type]/[id]/[locale]",
+      token: "t",
+    }),
+  );
+  expect(preview.rendered).toBe(1);
+  expect(preview.locals.openingSoon).toBe(false);
+});
+
+test("an expired session, or one that cannot be checked, counts as a visitor", async () => {
+  openingSoon.mockResolvedValue(true);
+  lookup.mockResolvedValue(null);
+  const blog = { locale: "en", path: "/en/blog", routePattern: "/[locale]/blog", token: "old" };
+  const expired = await run(context(blog));
+  expect(expired.response.status).toBe(302);
+  expect(expired.rendered).toBe(0);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    lookup.mockRejectedValue(new Error("database is locked"));
+    const unknown = await run(context(blog));
+    expect(unknown.response.status).toBe(302);
+    expect(unknown.rendered).toBe(0);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("a setting that cannot be read closes the public pages and keeps the admin open", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    openingSoon.mockRejectedValue(new Error("no such table: site_settings"));
+    const page = await run(
+      context({ locale: "en", path: "/en/about", routePattern: "/[locale]/about" }),
+    );
+    expect(page.response.status).toBe(503);
+    expect(page.response.headers.get("cache-control")).toBe("no-store");
+    expect(page.response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await page.response.text()).toBe(
+      "This site is temporarily unavailable. Please try again soon.",
+    );
+    expect(page.rendered).toBe(0);
+    expect(log).toHaveBeenCalledTimes(1);
+
+    const missing = await run(context({ path: "/nope", routePattern: "/404" }));
+    expect(missing.rendered).toBe(1);
+    expect(missing.locals.openingSoon).toBe(true);
+
+    signedIn();
+    const admin = await run(context({ path: "/admin", routePattern: "/admin", token: "t" }));
+    expect(admin.rendered).toBe(1);
+    expect(admin.locals.openingSoonReminder).toBe(false);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("requests that show neither the site nor the reminder never read the setting", async () => {
+  for (const path of ["/media/x", "/healthz", "/robots.txt", "/", "/admin/login"]) {
+    await run(context({ path, routePattern: path }));
+    expect(openingSoon, path).not.toHaveBeenCalled();
+  }
+});
+
+test("the 404 page of a missing file follows the setting too", async () => {
+  openingSoon.mockResolvedValue(true);
+  const { locals } = await run(context({ path: "/media/x", routePattern: "/404" }));
+  expect(locals.openingSoon).toBe(true);
+});
+
+test("rendering the 404 page for the same request does not read the setting again", async () => {
+  openingSoon.mockResolvedValue(true);
+  const first = context({ path: "/nope", routePattern: "/404" });
+  const second = context({ path: "/nope", routePattern: "/404" });
+  (second as { request: Request }).request = first.request;
+  await run(first);
+  const { locals } = await run(second);
+  expect(locals.openingSoon).toBe(true);
+  expect(openingSoon).toHaveBeenCalledTimes(1);
 });

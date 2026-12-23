@@ -166,6 +166,11 @@ function group(site: URL, locales: Locale[], path: (l: Locale) => string): Sitem
   }));
 }
 
+/** The sitemap while the opening page is on: the home page of each language with profile text. */
+export function homeSitemapXml(profileLocales: Locale[], site: URL): string {
+  return entriesXml(group(site, profileLocales, (l) => `/${l}`));
+}
+
 /** sitemap.xml with xhtml:link alternates; every URL comes from public data only. */
 export function sitemapXml(data: SitemapData, site: URL): string {
   const entries: SitemapEntry[] = [
@@ -193,6 +198,10 @@ export function sitemapXml(data: SitemapData, site: URL): string {
       }
     }
   }
+  return entriesXml(entries);
+}
+
+function entriesXml(entries: SitemapEntry[]): string {
   const body = entries
     .map((e) => {
       const lastmod = e.lastmod ? `<lastmod>${e.lastmod.toISOString()}</lastmod>` : "";
