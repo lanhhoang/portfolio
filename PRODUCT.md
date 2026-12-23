@@ -33,6 +33,7 @@ Language levels are stated honestly: English and Vietnamese at full working leve
 ## Operating Context
 
 - Visitors arrive at locale-prefixed routes (`/en`, `/fr`, `/vi`). Each translation is published independently, so content can exist in one language and not yet in another; a missing translation shows a notice, never English text presented as localized.
+- Each visitor gets one language. At `/` it is the one they last picked with the language button, else the language of their country (Vietnam: Vietnamese; France and Monaco: French), else their browser's, else English. A language address always opens as asked, so shared links keep their language.
 - Public pages: home, projects (index and detail), blog (index and post), about, résumé (page and localized PDF), contact form.
 - While the owner keeps the opening soon page on (`/admin/site`), visitors see only that page, in the three languages, and the contact form. The signed-in owner sees the real site. It exists so the domain can launch before the content does; it is not an outage page.
 - The site follows the device's light or dark setting. One button cycles through system, light and dark, and light or dark is saved in the browser.

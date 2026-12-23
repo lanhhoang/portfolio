@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("root redirects by the locale cookie, the country, then Accept-Language", async ({
+test("root redirects by the saved language, the country, then Accept-Language", async ({
   request,
 }) => {
   const french = await request.get("/", {
@@ -17,7 +17,7 @@ test("root redirects by the locale cookie, the country, then Accept-Language", a
   expect(unknown.headers().location).toBe("/en");
 
   const saved = await request.get("/", {
-    headers: { "accept-language": "fr", cookie: "locale=vi" },
+    headers: { "accept-language": "fr", "cf-ipcountry": "FR", cookie: "language=vi" },
     maxRedirects: 0,
   });
   expect(saved.headers().location).toBe("/vi");
@@ -34,6 +34,7 @@ test("a dead link keeps the language of its address", async ({ request }) => {
     ["/en/nope", "en"],
     ["/en/blog/nope", "en"],
     ["/nope", "vi"],
+    ["/language", "vi"],
   ]) {
     const response = await request.get(path, { headers: { "cf-ipcountry": "VN" } });
     expect(response.status(), path).toBe(404);
@@ -41,17 +42,15 @@ test("a dead link keeps the language of its address", async ({ request }) => {
   }
 });
 
-test("visiting a locale saves it and the root then follows it", async ({ page, context }) => {
+test("opening a page saves no language", async ({ page, context }) => {
   await page.goto("/vi");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   const languages = page.getByRole("navigation", { name: "Ngôn ngữ" });
   await expect(languages.getByRole("link")).toContainText("VI");
-  const cookie = (await context.cookies()).find((c) => c.name === "locale");
-  expect(cookie?.value).toBe("vi");
-  expect(cookie?.sameSite).toBe("Lax");
+  expect(await context.cookies()).toEqual([]);
 
   await page.goto("/");
-  await expect(page).toHaveURL(/\/vi$/);
+  await expect(page).toHaveURL(/\/en$/);
 });
 
 test("an unknown locale is a 404 page", async ({ page }) => {

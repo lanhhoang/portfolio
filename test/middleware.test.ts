@@ -65,26 +65,15 @@ test("middleware 404s unknown locales without rendering the page", async () => {
   expect(rendered).toBe(false);
 });
 
-test("middleware saves a valid locale in a year-long cookie", async () => {
-  const ctx = context({ locale: "fr", path: "/fr", routePattern: "/[locale]" });
-  const response = (await onRequest(ctx, ok)) as Response;
-  expect(ctx.locals.locale).toBe("fr");
-  expect(response.headers.get("set-cookie")).toBe(
-    "locale=fr; Path=/; Max-Age=31536000; SameSite=Lax",
-  );
-});
-
-test("middleware leaves non-locale routes and failed responses without a cookie", async () => {
-  const plain = context({ path: "/healthz", routePattern: "/healthz" });
-  const response = (await onRequest(plain, ok)) as Response;
-  expect(plain.locals.locale).toBeNull();
+test("opening a page never saves a language", async () => {
+  const page = context({ locale: "fr", path: "/fr", routePattern: "/[locale]" });
+  const response = (await onRequest(page, ok)) as Response;
+  expect(page.locals.locale).toBe("fr");
   expect(response.headers.get("set-cookie")).toBeNull();
 
-  const missing = (await onRequest(
-    context({ locale: "vi", path: "/vi/x", routePattern: "/[locale]/x" }),
-    async () => new Response(null, { status: 404 }),
-  )) as Response;
-  expect(missing.headers.get("set-cookie")).toBeNull();
+  const plain = context({ path: "/healthz", routePattern: "/healthz" });
+  await onRequest(plain, ok);
+  expect(plain.locals.locale).toBeNull();
 });
 
 test("every response carries the security headers", async () => {
@@ -419,7 +408,7 @@ test("the sitemap follows the setting, and the contact form's own submission alw
 });
 
 test("requests that show neither the site nor the reminder never read the setting", async () => {
-  for (const path of ["/media/x", "/healthz", "/robots.txt", "/", "/admin/login"]) {
+  for (const path of ["/media/x", "/healthz", "/language", "/robots.txt", "/", "/admin/login"]) {
     await run(context({ path, routePattern: path }));
     expect(openingSoon, path).not.toHaveBeenCalled();
   }

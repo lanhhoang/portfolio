@@ -75,6 +75,8 @@ test("the owner closes the site to visitors, still sees it, gets their message a
   await expect(visitor.getByTestId("contact-sent")).toBeVisible();
   const missing = await visitor.goto("/nope");
   expect(missing?.status()).toBe(404);
+  // The language clicked on the opening page was remembered.
+  await expect(visitor.locator("html")).toHaveAttribute("lang", "fr");
   await expect(visitor.locator('header a[href="/fr/projects"]')).toHaveCount(0);
 
   await page.goto("/admin/messages");

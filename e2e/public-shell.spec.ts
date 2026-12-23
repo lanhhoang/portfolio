@@ -105,6 +105,46 @@ test("the language button cycles through the languages on home", async ({ page }
   }
 });
 
+test("a clicked language is remembered at the front door", async ({ page, context }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(m.text());
+  });
+  await page.goto("/fr");
+  await page.locator("a[data-language]").click();
+  await expect(page).toHaveURL(/\/vi$/);
+  await expect
+    .poll(async () => (await context.cookies()).find((c) => c.name === "language"))
+    .toMatchObject({ value: "vi", sameSite: "Lax", path: "/" });
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/vi$/);
+  expect(problems).toEqual([]);
+});
+
+test("the language button still opens the page when saving fails or scripts are off", async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  let blocked = 0;
+  await page.route("**/language", (route) => {
+    blocked++;
+    return route.abort();
+  });
+  await page.goto("/en");
+  await page.locator("a[data-language]").click();
+  await expect(page).toHaveURL(/\/fr$/);
+  expect(blocked).toBe(1);
+  expect(errors).toEqual([]);
+
+  const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await plain.goto("/en");
+  await plain.locator("a[data-language]").click();
+  await expect(plain).toHaveURL(/\/fr$/);
+  await plain.context().close();
+});
+
 test("the language button follows Contact on the same line at every width", async ({ page }) => {
   for (const width of [320, 390, 430, 540, 639, 640, 768, 900, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
