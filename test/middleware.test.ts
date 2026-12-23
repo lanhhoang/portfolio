@@ -1,7 +1,7 @@
 import type { APIContext, MiddlewareNext } from "astro";
 import { beforeEach, expect, test, vi } from "vitest";
 import { validateSession } from "../src/lib/server/auth/session";
-import { getOpeningSoon } from "../src/lib/server/content/site-settings";
+import { getOpeningSoon, getPublicLocales } from "../src/lib/server/content/site-settings";
 import { onRequest } from "../src/middleware";
 
 const database = vi.hoisted(() => ({ open: vi.fn() }));
@@ -10,13 +10,18 @@ vi.mock("../src/lib/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/server/auth/session")>()),
   validateSession: vi.fn(),
 }));
-vi.mock("../src/lib/server/content/site-settings", () => ({ getOpeningSoon: vi.fn() }));
+vi.mock("../src/lib/server/content/site-settings", () => ({
+  getOpeningSoon: vi.fn(),
+  getPublicLocales: vi.fn(),
+}));
 const lookup = vi.mocked(validateSession);
 const openingSoon = vi.mocked(getOpeningSoon);
+const languages = vi.mocked(getPublicLocales);
 beforeEach(() => {
   database.open.mockReset().mockReturnValue({});
   lookup.mockReset();
   openingSoon.mockReset().mockResolvedValue(false);
+  languages.mockReset().mockResolvedValue(["en", "fr", "vi"]);
 });
 
 interface FakeOptions {
@@ -429,4 +434,48 @@ test("rendering the 404 page for the same request does not read the setting agai
   const { locals } = await run(second);
   expect(locals.openingSoon).toBe(true);
   expect(openingSoon).toHaveBeenCalledTimes(1);
+});
+
+test("the public languages are read once per request, also when its 404 page renders", async () => {
+  languages.mockResolvedValue(["en", "vi"]);
+  const first = context({ path: "/nope", routePattern: "/404" });
+  const second = context({ path: "/nope", routePattern: "/404" });
+  (second as { request: Request }).request = first.request;
+  await run(first);
+  await run(second);
+  for (const ctx of [first, first, second]) {
+    expect(await ctx.locals.publicLocales()).toEqual(["en", "vi"]);
+  }
+  expect(languages).toHaveBeenCalledTimes(1);
+});
+
+test("languages that cannot be read all stay public, and the failure is logged once", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const fail of [
+      () => languages.mockRejectedValue(new Error("no such column: public_locales")),
+      () =>
+        database.open.mockImplementation(() => {
+          throw new Error("unable to open database file");
+        }),
+    ]) {
+      log.mockClear();
+      fail();
+      const ctx = context();
+      await run(ctx);
+      expect(await ctx.locals.publicLocales()).toEqual(["en", "fr", "vi"]);
+      expect(await ctx.locals.publicLocales()).toEqual(["en", "fr", "vi"]);
+      expect(log).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("requests that need no language never read the public languages", async () => {
+  for (const path of ["/media/x", "/healthz", "/language", "/robots.txt"]) {
+    const { rendered } = await run(context({ path, routePattern: path }));
+    expect(rendered, path).toBe(1);
+  }
+  expect(languages).not.toHaveBeenCalled();
 });

@@ -1,7 +1,7 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { expect, test } from "vitest";
 import PublicLayout from "../../src/layouts/PublicLayout.astro";
-import type { Locale } from "../../src/lib/i18n/locales";
+import { LOCALES, type Locale } from "../../src/lib/i18n/locales";
 import { routes } from "../../src/lib/routes";
 
 async function render(
@@ -110,7 +110,13 @@ test("while visitors see the opening page, the header keeps only the name and th
     },
     slots: { default: "<p>body</p>" },
     request: new Request("http://localhost/en/contact"),
-    locals: { locale: "en", adminSessionId: null, openingSoon: true, openingSoonReminder: null },
+    locals: {
+      locale: "en",
+      publicLocales: async () => LOCALES,
+      adminSessionId: null,
+      openingSoon: true,
+      openingSoonReminder: null,
+    },
   });
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   expect(header).toContain("Portfolio");

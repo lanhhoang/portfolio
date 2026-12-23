@@ -1,6 +1,6 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Locale } from "../../src/lib/i18n/locales";
+import { LOCALES, type Locale } from "../../src/lib/i18n/locales";
 import Home from "../../src/pages/[locale]/index.astro";
 
 const lists = vi.hoisted(() => ({ projects: vi.fn(), posts: vi.fn() }));
@@ -39,7 +39,13 @@ async function render(locale: Locale) {
   return container.renderToString(Home, {
     params: { locale },
     request: new Request(`http://localhost/${locale}`),
-    locals: { locale, adminSessionId: null, openingSoon: true, openingSoonReminder: null },
+    locals: {
+      locale,
+      publicLocales: async () => LOCALES,
+      adminSessionId: null,
+      openingSoon: true,
+      openingSoonReminder: null,
+    },
   });
 }
 

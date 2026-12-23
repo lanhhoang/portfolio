@@ -1,13 +1,16 @@
 import type { APIContext } from "astro";
 import { expect, test } from "vitest";
+import type { Locale } from "../../src/lib/i18n/locales";
 import { GET as root } from "../../src/pages/index";
 import { POST as saveLanguage } from "../../src/pages/language";
 
 function context(
   headers: Record<string, string>,
   cookies: Record<string, string> = {},
+  locals: Partial<App.Locals> = {},
 ): APIContext {
   return {
+    locals,
     request: new Request("http://localhost/", { headers }),
     cookies: {
       get: (name: string) => (cookies[name] ? { value: cookies[name] } : undefined),
@@ -35,6 +38,15 @@ test("root redirects to the saved language, then the country, then Accept-Langua
 
   const none = await root(context({}));
   expect(none.headers.get("location")).toBe("/en");
+});
+
+test("root never opens a language that is turned off", async () => {
+  const only = (...enabled: Locale[]) => ({ publicLocales: async () => enabled });
+  const headers = { "accept-language": "vi, fr;q=0.5", "cf-ipcountry": "VN" };
+  const next = await root(context(headers, {}, only("en", "fr")));
+  expect(next.headers.get("location")).toBe("/fr");
+  const saved = await root(context({}, { language: "vi" }, only("en", "fr")));
+  expect(saved.headers.get("location")).toBe("/en");
 });
 
 const post = (body?: BodyInit, headers?: HeadersInit) =>
