@@ -2,8 +2,11 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { ACCOUNT, fixture } from "./remote-fixtures";
+
+// Each test starts many processes: during a full run they can need more than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 const SCRIPT: string = JSON.parse(readFileSync("package.json", "utf8")).scripts["deploy:cf"];
 const PREFLIGHT = resolve("scripts/cf-preflight.mjs");
