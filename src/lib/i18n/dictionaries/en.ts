@@ -16,7 +16,11 @@ export const en = {
     contact: "Contact",
   },
   theme: { toggle: "Dark theme" },
-  language: { label: "Language", unavailable: "not available in this language" },
+  language: {
+    label: "Language",
+    switchTo: (current: string, next: string) => `${current}, switch to ${next}`,
+    unavailable: (current: string) => `${current}, no other language for this page`,
+  },
   missing: {
     notice: "This page is not yet available in English.",
     readEnglish: "Read the English version",

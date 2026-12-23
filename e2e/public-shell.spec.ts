@@ -61,18 +61,33 @@ test("the inline theme script is allowed by the content security policy", async 
   }
 });
 
-test("language switcher on home", async ({ page }) => {
+test("the language button cycles through the languages on home", async ({ page }) => {
   await page.goto("/en");
-  const nav = page.getByRole("navigation", { name: "Language" });
-  await expect(nav.locator("[aria-current]")).toContainText("English");
-  await nav.getByRole("link", { name: "Français" }).click();
-  await expect(page).toHaveURL(/\/fr$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  const french = page.getByRole("navigation", { name: "Langue" });
-  await expect(french.locator("[aria-current]")).toContainText("Français");
-  await french.getByRole("link", { name: "Tiếng Việt" }).click();
-  await expect(page).toHaveURL(/\/vi$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  for (const [label, code, next] of [
+    ["Language", "EN", "fr"],
+    ["Langue", "FR", "vi"],
+    ["Ngôn ngữ", "VI", "en"],
+  ]) {
+    const link = page.getByRole("navigation", { name: label }).getByRole("link");
+    await expect(link).toContainText(code);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/${next}$`));
+    await expect(page.locator("html")).toHaveAttribute("lang", next);
+  }
+});
+
+test("the language button shares a line with Contact at every width", async ({ page }) => {
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const locale of ["en", "fr", "vi"]) {
+      await page.goto(`/${locale}`);
+      await page.evaluate(() => document.fonts.ready);
+      const contact = await page.locator('header a[href$="/contact"]').boundingBox();
+      const button = await page.locator("header [data-language]").boundingBox();
+      expect(button?.y, `${locale} at ${width}px`).toBe(contact?.y);
+      expect(button?.x ?? 0, `${locale} at ${width}px`).toBeGreaterThan(contact?.x ?? 0);
+    }
+  }
 });
 
 test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {

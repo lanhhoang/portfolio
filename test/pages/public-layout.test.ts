@@ -48,6 +48,13 @@ test("the header nav lists Work, Journal, About, Résumé and Contact in the pag
   expect(html).toMatch(/href="\/vi\/blog"[^>]*aria-current="page"/);
 });
 
+test("the language button comes after the section links, in its own landmark", async () => {
+  const html = await render("en", "http://localhost/en");
+  const switcher = html.indexOf('<nav aria-label="Language"');
+  expect(switcher).toBeGreaterThan(html.indexOf('href="/en/contact"'));
+  expect(html.slice(0, switcher)).toMatch(/<\/nav>[^/]*$/);
+});
+
 test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element", async () => {
   const plain = await render("en", "http://localhost/en");
   expect(plain).not.toContain('name="robots"');

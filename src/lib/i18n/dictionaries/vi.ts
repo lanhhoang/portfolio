@@ -11,7 +11,11 @@ export const vi: Dictionary = {
     contact: "Liên hệ",
   },
   theme: { toggle: "Giao diện tối" },
-  language: { label: "Ngôn ngữ", unavailable: "chưa có bằng ngôn ngữ này" },
+  language: {
+    label: "Ngôn ngữ",
+    switchTo: (current: string, next: string) => `${current}, chuyển sang ${next}`,
+    unavailable: (current: string) => `${current}, trang này không có ngôn ngữ khác`,
+  },
   missing: {
     notice: "Trang này chưa có bản tiếng Việt.",
     readEnglish: "Đọc bản tiếng Anh",

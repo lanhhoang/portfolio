@@ -25,7 +25,7 @@ test("visiting a locale saves it and the root then follows it", async ({ page, c
   await page.goto("/vi");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   const languages = page.getByRole("navigation", { name: "Ngôn ngữ" });
-  await expect(languages.locator("[aria-current]")).toContainText("Tiếng Việt");
+  await expect(languages.getByRole("link")).toContainText("VI");
   const cookie = (await context.cookies()).find((c) => c.name === "locale");
   expect(cookie?.value).toBe("vi");
   expect(cookie?.sameSite).toBe("Lax");

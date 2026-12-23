@@ -87,11 +87,11 @@ test("owner creates an English post, adds French, publishes both and previews th
     await page.goto("/en/blog/shipping-v5");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shipping v5");
     const switcher = page.getByRole("navigation", { name: "Language" });
+    await expect(switcher.getByRole("link")).toHaveCount(1);
     await expect(switcher.getByRole("link", { name: "Français" })).toHaveAttribute(
       "href",
       "/fr/blog/livrer-la-v5",
     );
-    await expect(switcher.getByRole("link", { name: "Tiếng Việt" })).toHaveCount(0);
   });
 });
 

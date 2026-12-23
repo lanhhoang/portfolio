@@ -101,7 +101,7 @@ The visitor is a recruiter or hiring manager who decides in seconds. The layout 
 - Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.
 - Square corners everywhere. No radius.
 - One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for the action, the focus outline and the text selection.
-- Underlined text links as the only interactive device.
+- Underlined text links as the main interactive device; only the language and theme controls use an icon.
 - One language per page, with missing translations shown as a notice, never silently replaced by English.
 
 ## Colors
@@ -118,7 +118,7 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 - **Off-White Wall** (`#f4f4f2` light / `#121413` dark, token `canvas`): The page background.
 - **Label White** (`#ffffff` light / `#1b1e1c` dark, token `surface`): The wall label card, the 404 and missing-translation cards, and the header/footer bands sit on the canvas. This is the only raised plane.
 - **Near-Black Ink** (`#161616` light / `#ededea` dark, token `ink`): Name, titles, body text.
-- **Gallery Grey** (`#5d5d5d` light / `#a3a7a4` dark, token `muted`): Meta lines, summaries, captions, the footer and inactive locale codes. Both pairs meet WCAG AA on canvas and surface, as pinned by `test/design/contrast.test.ts`.
+- **Gallery Grey** (`#5d5d5d` light / `#a3a7a4` dark, token `muted`): Meta lines, summaries, captions, the footer and a language code with no other language to open. Both pairs meet WCAG AA on canvas and surface, as pinned by `test/design/contrast.test.ts`.
 - **Hairline Grey** (`#dcdcd8` light / `#2e3330` dark, token `line`): Placeholder plates behind work images that have no cover.
 - **Ink Rule** (`#161616` light / `#ededea` dark, token `line-strong`): The UI boundary colour, held to a 3:1 minimum by the contrast test. In the build it drives the scrollbar thumb; it matches ink in both themes.
 
@@ -159,7 +159,7 @@ The home first viewport is a two-part hall: the name fills the left column and t
 
 Work is a three-column grid from 768px (`md:grid-cols-3`) with 3rem column gaps and 8rem before the next section. Below 768px the works stack in one column. The journal list is a two-column row (12rem date, then title and excerpt) from 768px, and stacks below that.
 
-The header is one flex row: name on the left, locale codes, then the main nav wrapping onto its own line on small screens. The footer sits 8rem below the content.
+The header is one flex row: name on the left, then the section links followed by the language button, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
 
 Vertical rhythm: sections are separated by roughly 5 to 8rem (`pb-20` to `pb-32`) of empty wall. Gaps inside a section are 2.5rem or less.
 
@@ -175,7 +175,7 @@ Depth is communicated by the difference between canvas and surface, and by the f
 
 ## Shapes
 
-Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the active locale code, and a 10px square outline used as the dark-theme indicator in the footer toggle.
+Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page, and a 10px square outline used as the dark-theme indicator in the footer toggle.
 
 Placeholder plates for work are 5:2 rectangles with a 1px inset outline. Work images are `object-cover` to the same 5:2 frame.
 
@@ -225,8 +225,9 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Language Switcher (Header)
 
-- **Style:** Three codes (EN, FR, VI) in one row, weight 500 when linked, weight 600 with an underline when current, and muted with `abbr` when unavailable.
-- **Behaviour:** Unavailable languages are not links; they carry a screen-reader note.
+- **Style:** One control after the section links, 44px high: a globe icon (20px, 1.5px stroke, text colour) and the current language's code at weight 600, centred in a fixed width so nothing shifts between languages. No border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
+- **Behaviour:** A plain link to the same page in the next language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
+- **Wrapping:** The last section link reserves the button's room, so the two always share a line.
 
 ### Missing-Translation Notice
 
@@ -263,4 +264,5 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Don't** fall back silently to English on a non-English page.
 - **Don't** add section eyebrows or kicker labels above headings.
 - **Don't** add horizontal rules or dividers. Separation comes from space and the surface card.
-- **Don't** add icons, glyph markers or decorative shapes beside links or labels.
+- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions.
+- **Don't** use emoji in the interface, public or admin. Icons are inline SVG in the text colour. Emoji the owner writes in content are shown as written.

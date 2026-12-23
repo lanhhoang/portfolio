@@ -11,7 +11,11 @@ export const fr: Dictionary = {
     contact: "Contact",
   },
   theme: { toggle: "Thème sombre" },
-  language: { label: "Langue", unavailable: "non disponible dans cette langue" },
+  language: {
+    label: "Langue",
+    switchTo: (current: string, next: string) => `${current}, passer en ${next}`,
+    unavailable: (current: string) => `${current}, aucune autre langue pour cette page`,
+  },
   missing: {
     notice: "Cette page n’est pas encore disponible en français.",
     readEnglish: "Lire la version anglaise",

@@ -330,7 +330,7 @@
       "Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.",
       "Square corners everywhere. No radius.",
       "One deep green accent, used only for the action, the focus outline and the text selection.",
-      "Underlined text links as the only interactive device.",
+      "Underlined text links as the main interactive device; only the language and theme controls use an icon.",
       "One language per page, with missing translations shown as a notice, never silently replaced by English."
     ],
     "rules": [
@@ -382,7 +382,8 @@
       "Don't fall back silently to English on a non-English page.",
       "Don't add section eyebrows or kicker labels above headings.",
       "Don't add horizontal rules or dividers. Separation comes from space and the surface card.",
-      "Don't add icons, glyph markers or decorative shapes beside links or labels."
+      "Don't add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions.",
+      "Don't use emoji in the interface. Icons are inline SVG in the text colour."
     ]
   }
 }
