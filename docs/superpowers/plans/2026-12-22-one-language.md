@@ -124,7 +124,7 @@ Add `"site_settings"` after `"resume_translations"` in the table list of `test/d
 **Files:**
 
 - Create: `src/lib/server/visitor.ts`, `src/lib/public/languages.ts`, `src/pages/language.ts`
-- Modify: `src/lib/i18n/locales.ts`, `src/env.d.ts`, `src/middleware.ts`, `src/pages/index.ts`, `src/pages/404.astro`, `README.md`, `docs/operations.md`
+- Modify: `src/lib/i18n/locales.ts`, `src/env.d.ts`, `src/middleware.ts`, `src/pages/index.ts`, `src/pages/404.astro`, `playwright.config.ts`, `README.md`, `docs/operations.md`
 - Test: `test/i18n/locales.test.ts`, `test/server/visitor.test.ts` (new), `test/pages/endpoints.test.ts`, `test/pages/notfound.test.ts`, `test/middleware.test.ts`, `e2e/smoke.spec.ts`
 
 **Interfaces:**
@@ -185,8 +185,8 @@ test("a language that is off is skipped at every step", () => {
 - [ ] **Step 2: Run** `pnpm vitest run test/i18n test/server/visitor.test.ts test/pages test/middleware.test.ts`. Expected: FAIL on the new cases.
 - [ ] **Step 3: Implement selection.** Keep the country map in `locales.ts` as a `Map`. In `visitor.ts`, read `cf` through a local structural type.
 - [ ] **Step 4: Update the middleware.** Stop writing the cookie and set the memoized `locals.publicLocales` before any early return that renders a page. It catches failures, logs them and returns `LOCALES`. It queries only when called, so `/media` and `/healthz` cost nothing.
-- [ ] **Step 5: Update `/`, the 404 page and add `POST /language`.** The 404 page uses the first path segment when it is a public language, otherwise `visitorLocale`. The endpoint needs no database.
-- [ ] **Step 6: Update e2e and docs.** In `smoke.spec.ts`, send `cf-ipcountry: XX` with every `/` request, because local Workers may carry the developer's real country; use the `language` cookie; add a `VN` case; change the "visiting a locale saves it" test to assert that no cookie is saved. Update the selection order in `README.md`; in `docs/operations.md`, note it and add "turn on IP Geolocation (zone, Network)" to "Set up the tunnel".
+- [ ] **Step 5: Update `/`, the 404 page and add `POST /language`.** The 404 page uses the first path segment when it is a public language, otherwise `visitorLocale`. The endpoint needs no database and stops reading the body after 1 KB (phase 3, Task 2b).
+- [ ] **Step 6: Update e2e and docs.** In `playwright.config.ts`, send `cf-ipcountry: XX` with every request, because local Workers carry the developer's real country. In `smoke.spec.ts`, use the `language` cookie; add a `VN` case; change the "visiting a locale saves it" test to assert that no cookie is saved. Update the selection order in `README.md`; in `docs/operations.md`, note it and add "turn on IP Geolocation (zone, Network)" to "Set up the tunnel".
 - [ ] **Step 7: Run** the Step 2 command. Expected: PASS.
 - [ ] **Step 8: Gate and commit** `feat(i18n): choose the language by country at the front door`
 
@@ -274,7 +274,7 @@ Also assert, for the first row: one `<a>`, visible `EN`, accessible text and `ti
 - [ ] **Step 3: Simplify the home page.** Load one profile; delete `captions`, `others`, the inline language tag and `home.alsoIn`. Keep the `words()` wrapping.
 - [ ] **Step 4: Build the button.** Keep `<nav aria-label={t.language.label}>` around one link (or one muted `<span>`): 44 px high, icon, then the code at weight 600 in a fixed-width centred box, underlined on hover. The rest of the name is `sr-only` text after the visible code, not an `aria-label`. The script posts `language=<data-language>` to `/language` on click with `fetch(..., { method: "POST", keepalive: true })`, ignores failures and never blocks the navigation.
 - [ ] **Step 5: Move it after the section links.** Wrap the main nav and the switcher in one wrapping flex row (`w-full lg:w-auto`), with `display: contents` on the main nav and its list so the button follows the last link in the same row. Reserve the button's width beside the last link, so the two wrap together (phase 1, Task 4b). Keep both landmarks separate.
-- [ ] **Step 6: Update e2e.** Shell: click en → fr → vi → en, and the saved choice then drives `/` (poll for the cookie; send `cf-ipcountry: XX`). Site: the article switcher goes en → fr and back to en, never to the Vietnamese draft. Admin CMS: update the switcher assertion near line 89.
+- [ ] **Step 6: Update e2e.** Shell: click en → fr → vi → en, and the saved choice then drives `/` (poll for the cookie). Site: the article switcher goes en → fr and back to en, never to the Vietnamese draft. Admin CMS: update the switcher assertion near line 89.
 - [ ] **Step 7: Update the docs** listed in the spec for the headline, the switcher and the no-emoji rule. In `DESIGN.md`, remove the `language-tag` components and keep every colour value, because `test/design` compares them.
 - [ ] **Step 8: Run** `pnpm vitest run test/pages test/i18n test/design`. Expected: PASS.
 - [ ] **Step 9: Gate and commit** `feat(public): one headline and one language button`

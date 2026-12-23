@@ -54,3 +54,13 @@ const label = next
     </span>
   )}
 </nav>
+
+<script>
+  // Remember the click in the background. The link never waits for it, and works when it fails.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-language]")) {
+    link.addEventListener("click", () => {
+      const body = new URLSearchParams({ language: link.dataset.language ?? "" });
+      fetch("/language", { method: "POST", body, keepalive: true }).catch(() => {});
+    });
+  }
+</script>

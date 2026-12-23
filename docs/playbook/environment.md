@@ -8,7 +8,7 @@
   or `pnpm dev --port 4322`. The owner also runs `pnpm dev` themselves.
 - `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` first against a fresh `DATA_DIR`; `pnpm start` does both.
 - Scripted POSTs (curl, fetch) get 403 from Astro's `checkOrigin` unless they send
-  `-H 'Sec-Fetch-Site: same-origin'`. Browsers send it. Don't add a custom origin check (`docs/operations.md`).
+  `-H 'Sec-Fetch-Site: same-origin'`. Browsers send it, except on a plain-HTTP LAN address (incidents.md). Don't add a custom origin check (`docs/operations.md`).
 - BSD `sed`: `sed -i ''` for single-line edits only. Rewrite multi-line edits (e.g. `compose.yaml` env blocks) with
   the edit tool or `python3 -I - <<'EOF'`, then re-read the file.
 - `npx --yes prettier@3` exits 127 on this host (npm 11). Use `pnpm dlx prettier@3 --check <file>`.

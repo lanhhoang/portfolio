@@ -21,6 +21,8 @@ export default defineConfig({
     ...devices["iPhone 13"],
     defaultBrowserType: "chromium",
     baseURL: `http://127.0.0.1:${PORT}`,
+    // An unknown country: the local Worker would otherwise see the developer's real one.
+    extraHTTPHeaders: { "cf-ipcountry": "XX" },
   },
   webServer: cloudflare
     ? {

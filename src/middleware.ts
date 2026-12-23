@@ -1,13 +1,11 @@
 import { ActionError, getActionContext } from "astro:actions";
 import { defineMiddleware } from "astro:middleware";
-import { isLocale, LOCALE_COOKIE } from "./lib/i18n/locales";
+import { isLocale } from "./lib/i18n/locales";
 import { adminGuardDecision, LOGIN_PATH } from "./lib/server/auth/guard";
 import { SESSION_COOKIE, sessionCookieOptions, validateSession } from "./lib/server/auth/session";
 import { getOpeningSoon } from "./lib/server/content/site-settings";
 import { getDb } from "./lib/server/context";
 import { type OpeningSoonState, openingSoonDecision } from "./lib/server/opening-soon";
-
-const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
@@ -55,7 +53,10 @@ function isAdminPath(pathname: string): boolean {
 
 /** Public addresses that show nothing of the site, so they never need the opening-soon setting. */
 function ignoresOpeningSoon(pathname: string): boolean {
-  return ["/", "/healthz", "/robots.txt"].includes(pathname) || pathname.startsWith("/media/");
+  return (
+    ["/", "/healthz", "/language", "/robots.txt"].includes(pathname) ||
+    pathname.startsWith("/media/")
+  );
 }
 
 /** Never throws, not even when the database cannot be opened: a failure must not look like "off". */
@@ -162,12 +163,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.openingSoon = state !== "off";
   }
 
-  const response = await next();
-  if (param !== undefined && response.ok) {
-    response.headers.append(
-      "set-cookie",
-      `${LOCALE_COOKIE}=${param}; Path=/; Max-Age=${ONE_YEAR_SECONDS}; SameSite=Lax`,
-    );
-  }
-  return secure(response, noStore);
+  return secure(await next(), noStore);
 });

@@ -2,6 +2,15 @@
 
 Past mistakes and the rules they produced, newest first.
 
+## 2026-12-23: Forms are refused on a plain-HTTP LAN address
+
+**What happened.** The runbook said every browser sends `Sec-Fetch-Site`, so a LAN IP works. Chromium omits it on
+`http://<LAN IP>`; Astro then compares `Origin` with `http://localhost:<port>` and answers 403. e2e runs on `127.0.0.1`,
+where browsers do send it, so nothing failed.
+
+**Rules.** A test on `127.0.0.1` proves nothing about a plain-HTTP LAN address: probe the container's own IP. Changing
+what the origin check trusts (`security.allowedDomains`) is the owner's decision.
+
 ## 2026-12-18: A commit went in while `pnpm check` was failing
 
 **What happened.** `pnpm check` and `git commit` were chained without stopping on failure. The commit landed with a
@@ -31,7 +40,7 @@ the plan. See plans.md.
 ## 2026-12-15: Scripted form POSTs returned 403
 
 **What happened.** Login and contact POSTs from `curl` got 403 and looked like a broken form. Astro's `checkOrigin`
-rejects POSTs without `Sec-Fetch-Site: same-origin`; browsers always send it.
+rejects POSTs without `Sec-Fetch-Site: same-origin`; browsers send it over HTTPS and on localhost only (see 2026-12-23).
 
 **Rules.** Add `-H 'Sec-Fetch-Site: same-origin'` to scripted POSTs. Don't add a custom origin check
 (`docs/operations.md`, Troubleshooting).

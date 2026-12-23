@@ -217,7 +217,7 @@ Sitemap test: the opening soon sitemap also leaves out turned-off languages. Wit
 
 - Create: `e2e/languages.spec.ts`
 
-- [ ] **Step 1: Write the spec.** Use `resetAuthState` and `login`; delete the `site_settings` row in `beforeEach` and `afterEach`, so a failure cannot leave a language off. Cases: English is checked and disabled; turning French off makes `/fr/about` land on `/en/about`, makes the button go en → vi and removes `/fr` from new head tags; turning both off removes the button; turning them on again restores `/fr/about`. Send `cf-ipcountry: XX`, so the landing language does not depend on where the tests run.
+- [ ] **Step 1: Write the spec.** Use `resetAuthState` and `login`; delete the `site_settings` row in `beforeEach` and `afterEach`, so a failure cannot leave a language off. Cases: English is checked and disabled; turning French off makes `/fr/about` land on `/en/about`, makes the button go en → vi and removes `/fr` from new head tags; turning both off removes the button; turning them on again restores `/fr/about`. Phase 3 already sends `cf-ipcountry: XX` with every request, so the landing language does not depend on where the tests run.
 - [ ] **Step 2: Run** `pnpm e2e:docker > tmp/e2e.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`.
 - [ ] **Step 3: Run** `E2E_TARGET=cloudflare pnpm e2e:docker > tmp/e2e-cf.log 2>&1; echo EXIT=$?`. Expected: `EXIT=0`.
 - [ ] **Step 4: Look at it.** In the Playwright container, take screenshots of `/admin/languages` and of the header with three, two and one public languages, at iPhone 13 and 1440 px. Fix what is wrong and rerun the affected checks.
