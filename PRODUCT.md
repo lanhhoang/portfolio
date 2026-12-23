@@ -34,7 +34,7 @@ Language levels are stated honestly: English and Vietnamese at full working leve
 
 - Visitors arrive at locale-prefixed routes (`/en`, `/fr`, `/vi`). Each translation is published independently, so content can exist in one language and not yet in another; a missing translation shows a notice, never English text presented as localized.
 - Public pages: home, projects (index and detail), blog (index and post), about, résumé (page and localized PDF), contact form.
-- The site follows the visitor's light/dark preference, and the visitor can save an override.
+- The site follows the device's light or dark setting. One button cycles through system, light and dark, and light or dark is saved in the browser.
 - Runs as one Node container on a small server on the owner's LAN first, behind no CDN. Fonts and assets are self-hosted; the content security policy allows no third-party origins.
 
 ## Capabilities and Constraints

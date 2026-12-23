@@ -8,7 +8,7 @@ interface FirstPaint {
 }
 type Probed = Window & { __firstPaint?: FirstPaint };
 
-test("theme toggle persists and no flash", async ({ page }) => {
+test("the theme button cycles, persists and does not flash", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(m.text());
@@ -17,11 +17,11 @@ test("theme toggle persists and no flash", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/en");
 
-  const toggle = page.getByRole("button", { name: "Dark theme" });
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await toggle.click();
+  await page.getByRole("button", { name: "Theme: system" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const dark = page.getByRole("button", { name: "Theme: dark" });
+  await expect(dark).toHaveAttribute("title", "Theme: dark");
+  await expect(dark.locator("svg:visible")).toHaveCount(1);
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
 
   // On the next navigation, record how the very first rendered <body> looks.
@@ -46,7 +46,36 @@ test("theme toggle persists and no flash", async ({ page }) => {
   expect(first?.scheme).toBe("dark");
   expect(first?.background).toBe(settled);
   expect(first?.background).not.toBe("rgba(0, 0, 0, 0)");
+
+  // The saved theme continues in the same order: dark, light, then back to the device's.
+  await page.getByRole("button", { name: "Thème : sombre" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
+  await page.getByRole("button", { name: "Thème : clair" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
+  await expect(page.getByRole("button", { name: "Thème : système" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull();
   expect(problems).toEqual([]);
+});
+
+test("the theme button still cycles when browser storage is blocked", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/en");
+  for (const theme of ["dark", "light", "system"]) {
+    await page.getByRole("button", { name: /^Theme: / }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByRole("button", { name: `Theme: ${theme}` })).toBeVisible();
+  }
+  expect(errors).toEqual([]);
 });
 
 test("the inline theme script is allowed by the content security policy", async ({ request }) => {

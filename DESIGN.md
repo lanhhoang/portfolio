@@ -175,11 +175,11 @@ Depth is communicated by the difference between canvas and surface, and by the f
 
 ## Shapes
 
-Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page, and a 10px square outline used as the dark-theme indicator in the footer toggle.
+Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page. The language and theme icons are line drawings with square ends.
 
 Placeholder plates for work are 5:2 rectangles with a 1px inset outline. Work images are `object-cover` to the same 5:2 frame.
 
-Borders are used only where a rule is needed: the theme toggle's square indicator (1.5px border), and the focus outline.
+Borders are used only where a rule is needed, such as the search input and the focus outline.
 
 ## Components
 
@@ -234,14 +234,14 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Style:** A surface card (`max-w-md`, padding 2rem) containing a lede-weight notice and an underlined action to read the English version.
 - **Rule:** Shown instead of content whenever a translation does not exist. English text is never presented as localized.
 
-### Theme Toggle (Footer)
+### Theme Button (Footer)
 
-- **Style:** A square outline (10px, 1.5px border) followed by "Dark theme"; the square fills when dark theme is active.
-- **Behaviour:** Hidden until JavaScript runs. Saves the visitor's override to local storage. Otherwise the page follows the system preference.
+- **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text.
+- **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
 
 ### Footer
 
-- **Style:** Muted text, rights line on the left and the theme toggle beside it, contact links underlined on the right. Sits 8rem below the last section.
+- **Style:** Muted text, rights line on the left and the theme button beside it, contact links underlined on the right. Sits 8rem below the last section.
 
 ## Do's and Don'ts
 

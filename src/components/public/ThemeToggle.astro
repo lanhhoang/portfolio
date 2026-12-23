@@ -1,6 +1,7 @@
 ---
 import type { Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
+import Icon from "./Icon.astro";
 
 interface Props {
   locale: Locale;
@@ -12,42 +13,44 @@ const t = dictionary(Astro.props.locale);
 <button
   type="button"
   data-theme-toggle
+  data-label-system={t.theme.system}
+  data-label-light={t.theme.light}
+  data-label-dark={t.theme.dark}
   hidden
-  aria-pressed="false"
-  class="group inline-flex min-h-11 items-center gap-2 font-medium underline-offset-8 hover:underline"
+  class="inline-flex size-11 items-center justify-center"
 >
-  <span
-    aria-hidden="true"
-    class="inline-block size-2.5 border-[1.5px] border-current group-aria-pressed:bg-current"
-  ></span>
-  {t.theme.toggle}
+  <Icon name="monitor" class="hidden in-data-[theme=system]:block" />
+  <Icon name="sun" class="hidden in-data-[theme=light]:block" />
+  <Icon name="moon" class="hidden in-data-[theme=dark]:block" />
 </button>
 
 <script>
   import { THEME_STORAGE_KEY } from "../../lib/theme/init-script";
+  import { nextTheme, type Theme } from "../../lib/theme/next-theme";
 
   const root = document.documentElement;
   const media = window.matchMedia("(prefers-color-scheme: dark)");
-  const isDark = () =>
-    root.dataset.theme === "dark" || (root.dataset.theme !== "light" && media.matches);
-  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
-  const sync = () => {
-    for (const button of buttons) button.setAttribute("aria-pressed", String(isDark()));
-  };
+  // The first-paint script has already set one of the three values.
+  const current = () => root.dataset.theme as Theme;
 
-  for (const button of buttons) {
-    button.hidden = false;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]")) {
+    const sync = () => {
+      const label = button.getAttribute(`data-label-${current()}`) ?? "";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    };
     button.addEventListener("click", () => {
-      const next = isDark() ? "light" : "dark";
+      const next = nextTheme(current(), media.matches);
       root.dataset.theme = next;
       try {
-        localStorage.setItem(THEME_STORAGE_KEY, next);
+        if (next === "system") localStorage.removeItem(THEME_STORAGE_KEY);
+        else localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
         // Storage blocked: the choice lasts for this page only.
       }
       sync();
     });
+    sync();
+    button.hidden = false;
   }
-  media.addEventListener("change", sync);
-  sync();
 </script>

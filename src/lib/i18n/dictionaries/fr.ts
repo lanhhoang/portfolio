@@ -10,7 +10,7 @@ export const fr: Dictionary = {
     resume: "CV",
     contact: "Contact",
   },
-  theme: { toggle: "Thème sombre" },
+  theme: { system: "Thème : système", light: "Thème : clair", dark: "Thème : sombre" },
   language: {
     label: "Langue",
     switchTo: (current: string, next: string) => `${current}, passer en ${next}`,

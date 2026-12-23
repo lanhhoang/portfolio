@@ -68,12 +68,17 @@ test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element
   expect(html).not.toContain("</script><script>alert(1)");
 });
 
-test("the theme toggle is hidden until the script runs, so it never appears without working", async () => {
+test("the theme button is hidden until the script runs, so it never appears without working", async () => {
   const html = await render("en", "http://localhost/en");
-  expect(html).toMatch(/<button[^>]*data-theme-toggle[^>]*hidden/);
-  // The toggle sits in the footer, so the header holds only name, languages and sections.
-  expect(html.indexOf("data-theme-toggle")).toBeGreaterThan(html.indexOf("<footer"));
-  expect(html).toContain('aria-pressed="false"');
+  // The button sits in the footer, so the header holds only name, sections and language.
+  const footer = html.slice(html.indexOf("<footer"));
+  const button = /<button[^>]*data-theme-toggle[\s\S]*?<\/button>/.exec(footer)?.[0] ?? "";
+  expect(button).toMatch(/^<button[^>]*\shidden/);
+  expect(button).not.toContain("aria-pressed");
+  expect(button.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(3);
+  expect(button).toContain('data-label-system="Theme: system"');
+  expect(button).toContain('data-label-light="Theme: light"');
+  expect(button).toContain('data-label-dark="Theme: dark"');
 });
 
 test("pages can add head tags through the head slot", async () => {

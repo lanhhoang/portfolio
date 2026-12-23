@@ -15,7 +15,7 @@ export const en = {
     resume: "Résumé",
     contact: "Contact",
   },
-  theme: { toggle: "Dark theme" },
+  theme: { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" },
   language: {
     label: "Language",
     switchTo: (current: string, next: string) => `${current}, switch to ${next}`,

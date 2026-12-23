@@ -10,7 +10,7 @@ export const vi: Dictionary = {
     resume: "Hồ sơ",
     contact: "Liên hệ",
   },
-  theme: { toggle: "Giao diện tối" },
+  theme: { system: "Giao diện: theo hệ thống", light: "Giao diện: sáng", dark: "Giao diện: tối" },
   language: {
     label: "Ngôn ngữ",
     switchTo: (current: string, next: string) => `${current}, chuyển sang ${next}`,
