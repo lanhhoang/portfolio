@@ -1,3 +1,7 @@
 allowBuilds:
   esbuild: true
   workerd: true
+# css-select 6 (astro > svgo) still asks for domutils 3: GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr.
+# Remove once svgo ships a css-select that depends on domutils >= 4.1.0.
+overrides:
+  domutils@<4.1.0: ^4.1.2

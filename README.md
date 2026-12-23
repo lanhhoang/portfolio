@@ -36,7 +36,7 @@ Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must 
 
 ## Requirements
 
-- Node 24 (`.nvmrc`), pnpm 12.9.1 through corepack (`corepack enable`).
+- Node 24 (`.nvmrc`), pnpm 12.19.0 through corepack (`corepack enable`).
 - Docker (Docker Desktop on macOS) for `pnpm e2e:docker` and the image smoke test.
 
 ## Develop
