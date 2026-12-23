@@ -2,6 +2,7 @@
 import type { Alternate } from "../../lib/server/content/public";
 import type { Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
+import { publicLocalesOf } from "../../lib/public/languages";
 import { routes } from "../../lib/routes";
 import LanguageSwitcher from "./LanguageSwitcher.astro";
 
@@ -16,6 +17,7 @@ interface Props {
 
 const { locale, name, alternates, path, reduced = false } = Astro.props;
 const t = dictionary(locale);
+const hasLanguageButton = (await publicLocalesOf(Astro.locals)).length > 1;
 const here = Astro.url.pathname.replace(/\/+$/, "");
 const items = [
   { href: routes.work(locale), label: t.nav.work },
@@ -43,7 +45,7 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
         <nav aria-label={t.a11y.mainNav} class="contents">
           <ul class="contents">
             {items.map((item) => (
-              <li class="last:pr-16 sm:last:pr-19">
+              <li class:list={[hasLanguageButton && "last:pr-16 sm:last:pr-19"]}>
                 <a
                   href={item.href}
                   aria-current={isCurrent(item.href) ? "page" : undefined}
@@ -55,9 +57,11 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
             ))}
           </ul>
         </nav>
-        <div class="-ml-16 sm:-ml-19">
-          <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-        </div>
+        {hasLanguageButton && (
+          <div class="-ml-16 sm:-ml-19">
+            <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+          </div>
+        )}
       </div>
     )}
   </div>

@@ -35,7 +35,8 @@ Language levels are stated honestly: English and Vietnamese at full working leve
 - Visitors arrive at locale-prefixed routes (`/en`, `/fr`, `/vi`). Each translation is published independently, so content can exist in one language and not yet in another; a missing translation shows a notice, never English text presented as localized.
 - Each visitor gets one language. At `/` it is the one they last picked with the language button, else the language of their country (Vietnam: Vietnamese; France and Monaco: French), else their browser's, else English. A language address always opens as asked, so shared links keep their language.
 - Public pages: home, projects (index and detail), blog (index and post), about, résumé (page and localized PDF), contact form.
-- While the owner keeps the opening soon page on (`/admin/site`), visitors see only that page, in the three languages, and the contact form. The signed-in owner sees the real site. It exists so the domain can launch before the content does; it is not an outage page.
+- The owner decides which languages visitors can see (`/admin/languages`). English is always public. A language that is off leaves the whole public site, and its addresses lead to a public language; its content is kept and stays editable.
+- While the owner keeps the opening soon page on (`/admin/site`), visitors see only that page, in the public languages, and the contact form. The signed-in owner sees the real site. It exists so the domain can launch before the content does; it is not an outage page.
 - The site follows the device's light or dark setting. One button cycles through system, light and dark, and light or dark is saved in the browser.
 - Runs as one Node container on a small server on the owner's LAN first, behind no CDN. Fonts and assets are self-hosted; the content security policy allows no third-party origins.
 

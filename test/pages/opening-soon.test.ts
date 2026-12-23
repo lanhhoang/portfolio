@@ -34,14 +34,14 @@ beforeEach(() => {
   lists.posts.mockReset().mockResolvedValue([]);
 });
 
-async function render(locale: Locale) {
+async function render(locale: Locale, enabled: readonly Locale[] = LOCALES) {
   const container = await AstroContainer.create();
   return container.renderToString(Home, {
     params: { locale },
     request: new Request(`http://localhost/${locale}`),
     locals: {
       locale,
-      publicLocales: async () => LOCALES,
+      publicLocales: async () => enabled,
       adminSessionId: null,
       openingSoon: true,
       openingSoonReminder: null,
@@ -111,4 +111,11 @@ test("the scene is hidden from screen readers and needs no inline styles", async
     expect(body, part).toMatch(new RegExp(`<div class="${part}[ "][^>]*aria-hidden="true"`));
   }
   expect(body).not.toMatch(/\sstyle=/);
+});
+
+test("with only English public, the opening page keeps the theme button and drops the language one", async () => {
+  const body = bodyOf(await render("en", ["en"]));
+  expect(body).toMatch(/<button[^>]*data-theme-toggle/);
+  expect(body).not.toContain('aria-label="Language"');
+  expect(body).not.toContain("data-language");
 });

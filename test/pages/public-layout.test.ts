@@ -127,3 +127,35 @@ test("while visitors see the opening page, the header keeps only the name and th
   expect(html).toContain("<footer");
   expect(html).toContain('href="#main"');
 });
+
+test("with only English public, the header has no language button and reserves no room for it", async () => {
+  const header = async (enabled: Locale[]) => {
+    const container = await AstroContainer.create();
+    const locals: Partial<App.Locals> = {
+      openingSoon: false,
+      publicLocales: async () => enabled,
+    };
+    const html = await container.renderToString(PublicLayout, {
+      props: {
+        locale: "en",
+        title: "T",
+        description: "D",
+        alternates: "all",
+        path: (l: Locale) => routes.home(l),
+      },
+      slots: { default: "<p>body</p>" },
+      request: new Request("http://localhost/en"),
+      locals: locals as App.Locals,
+    });
+    return html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  };
+  const two = await header(["en", "vi"]);
+  expect(two).toContain('aria-label="Language"');
+  expect(two).toContain("last:pr-16");
+  expect(two).toContain("-ml-16");
+  const one = await header(["en"]);
+  expect(one).toContain('href="/en/contact"');
+  expect(one).not.toContain('aria-label="Language"');
+  expect(one).not.toContain("last:pr-16");
+  expect(one).not.toContain("-ml-16");
+});

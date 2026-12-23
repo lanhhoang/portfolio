@@ -2,6 +2,7 @@
 import type { Alternate } from "../../lib/server/content/public";
 import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
+import { publicLocalesOf } from "../../lib/public/languages";
 import Icon from "./Icon.astro";
 
 interface Props {
@@ -22,38 +23,44 @@ function hrefFor(l: Locale): string | null {
   return match ? path(l, match.slug) : null;
 }
 
-// The next language that has this page, in site order, wrapping around.
+const enabled = await publicLocalesOf(Astro.locals);
+// The next public language that has this page, in site order, wrapping around.
 const at = LOCALES.indexOf(locale);
-const next = [...LOCALES.slice(at + 1), ...LOCALES.slice(0, at)].find((l) => hrefFor(l) !== null);
+const next = [...LOCALES.slice(at + 1), ...LOCALES.slice(0, at)].find(
+  (l) => enabled.includes(l) && hrefFor(l) !== null,
+);
 const href = next && hrefFor(next);
 const label = next
   ? t.language.switchTo(LOCALE_LABELS[locale], LOCALE_LABELS[next])
   : t.language.unavailable(LOCALE_LABELS[locale]);
 ---
 
-<nav aria-label={t.language.label}>
-  {href ? (
-    <a
-      href={href}
-      hreflang={next}
-      data-language={next}
-      title={label}
-      class="group inline-flex min-h-11 items-center gap-2 font-semibold"
-    >
-      <Icon name="globe" />
-      <span class="w-6 text-center underline-offset-8 group-hover:underline">
-        {locale.toUpperCase()}
+{/* With one public language there is nothing to switch, so no landmark either. */}
+{enabled.length > 1 && (
+  <nav aria-label={t.language.label}>
+    {href ? (
+      <a
+        href={href}
+        hreflang={next}
+        data-language={next}
+        title={label}
+        class="group inline-flex min-h-11 items-center gap-2 font-semibold"
+      >
+        <Icon name="globe" />
+        <span class="w-6 text-center underline-offset-8 group-hover:underline">
+          {locale.toUpperCase()}
+        </span>
+        <span class="sr-only">{label}</span>
+      </a>
+    ) : (
+      <span title={label} class="inline-flex min-h-11 items-center gap-2 font-semibold text-muted">
+        <Icon name="globe" />
+        <span class="w-6 text-center">{locale.toUpperCase()}</span>
+        <span class="sr-only">{label}</span>
       </span>
-      <span class="sr-only">{label}</span>
-    </a>
-  ) : (
-    <span title={label} class="inline-flex min-h-11 items-center gap-2 font-semibold text-muted">
-      <Icon name="globe" />
-      <span class="w-6 text-center">{locale.toUpperCase()}</span>
-      <span class="sr-only">{label}</span>
-    </span>
-  )}
-</nav>
+    )}
+  </nav>
+)}
 
 <script>
   // Remember the click in the background. The link never waits for it, and works when it fails.
