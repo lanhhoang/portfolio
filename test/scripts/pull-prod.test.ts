@@ -553,7 +553,8 @@ describe.skipIf(!probe.ok)("pull-prod", () => {
         "2026-12-17T031500Z",
         "2026-12-18T031530Z",
       ]);
-    });
+      // Ten full pulls: a busy CI runner can need more than the default 5 s.
+    }, 30_000);
 
     test("keeps foreign names and young partials, removes stale partials", async () => {
       const f = await fixture({ media: {} });
