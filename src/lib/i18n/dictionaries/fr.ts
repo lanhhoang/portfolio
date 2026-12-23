@@ -25,6 +25,11 @@ export const fr: Dictionary = {
     body: "Cette page n’existe pas ou a été déplacée.",
     home: "Aller à l’accueil",
   },
+  opening: {
+    status: "Ce site ouvre bientôt.",
+    note: "Je prépare encore les réalisations à présenter ici.",
+    action: "Me contacter",
+  },
   home: {
     getInTouch: "Me contacter",
     workHeading: "Réalisations choisies",

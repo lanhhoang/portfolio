@@ -4,5 +4,9 @@ declare namespace App {
     locale: import("./lib/i18n/locales").Locale | null;
     /** Set by middleware when the request carries a valid admin session; null otherwise. */
     adminSessionId: number | null;
+    /** Set by middleware: this response shows a visitor the opening-soon state, not the real site. */
+    openingSoon: boolean;
+    /** Set by middleware on the signed-in owner's admin pages: "on", "unreadable", or null while off. */
+    openingSoonReminder: "on" | "unreadable" | null;
   }
 }

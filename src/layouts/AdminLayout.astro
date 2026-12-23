@@ -18,6 +18,7 @@ const nav = [
   { href: "/admin/skills", label: "Skills" },
   { href: "/admin/resume", label: "Résumé" },
   { href: "/admin/messages", label: "Messages" },
+  { href: "/admin/site", label: "Site" },
 ];
 const isCurrent = (href: string) =>
   href === "/admin" ? path === href : path === href || path.startsWith(`${href}/`);
@@ -62,6 +63,19 @@ const isCurrent = (href: string) =>
       </header>
     )}
     <main id="main" tabindex="-1" class="mx-auto max-w-5xl p-4">
+      {Astro.locals.openingSoonReminder === "on" && (
+        <p class="mb-4 rounded border border-neutral-400 p-3">
+          <a href="/admin/site" class="underline underline-offset-4">
+            Opening soon page is on
+          </a>
+        </p>
+      )}
+      {Astro.locals.openingSoonReminder === "unreadable" && (
+        <p role="alert" class="mb-4 rounded border border-red-700 bg-red-50 p-3 text-red-800">
+          The opening soon setting could not be read. Visitors see a temporary error instead of the
+          site.
+        </p>
+      )}
       <slot />
     </main>
   </body>

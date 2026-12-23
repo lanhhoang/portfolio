@@ -78,7 +78,7 @@ describe.skipIf(!probe.ok)("home box to D1 and back", () => {
 
       const result = await compareData({ source, post: after.path, pre: before.path });
       expect(summary(result)).toEqual({ ok: true, failed: [] });
-      expect(result.checks).toHaveLength(22 + 4);
+      expect(result.checks).toHaveLength(23 + 4);
 
       // The pulled snapshot boots on the Node target without changing anything.
       const booted = mkdtempSync(join(tmpdir(), "push-boot-"));

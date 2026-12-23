@@ -25,6 +25,11 @@ export const vi: Dictionary = {
     body: "Trang này không tồn tại hoặc đã được chuyển.",
     home: "Về trang chủ",
   },
+  opening: {
+    status: "Trang web sắp ra mắt.",
+    note: "Tôi vẫn đang chuẩn bị các dự án để giới thiệu tại đây.",
+    action: "Liên hệ với tôi",
+  },
   home: {
     getInTouch: "Liên hệ với tôi",
     workHeading: "Dự án nổi bật",

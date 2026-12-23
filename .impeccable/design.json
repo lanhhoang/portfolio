@@ -243,6 +243,36 @@
           "oklch(70% 0.004 150)",
           "oklch(88% 0.003 150)"
         ]
+      },
+      "floor-light": {
+        "role": "neutral",
+        "displayName": "Gallery Floor",
+        "canonical": "#c6c6c1",
+        "tonalRamp": [
+          "oklch(25% 0.004 110)",
+          "oklch(38% 0.005 110)",
+          "oklch(52% 0.006 110)",
+          "oklch(66% 0.006 110)",
+          "oklch(75% 0.006 110)",
+          "oklch(82% 0.006 110)",
+          "oklch(90% 0.004 110)",
+          "oklch(97% 0.002 110)"
+        ]
+      },
+      "floor-dark": {
+        "role": "neutral",
+        "displayName": "Gallery Floor (dark)",
+        "canonical": "#1b1e1c",
+        "tonalRamp": [
+          "oklch(12% 0.004 150)",
+          "oklch(18% 0.005 150)",
+          "oklch(24% 0.005 150)",
+          "oklch(32% 0.005 150)",
+          "oklch(42% 0.005 150)",
+          "oklch(55% 0.005 150)",
+          "oklch(70% 0.004 150)",
+          "oklch(88% 0.003 150)"
+        ]
       }
     },
     "typographyMeta": {
@@ -280,6 +310,11 @@
         "name": "link-colour",
         "value": "text-decoration-color 120ms ease, color 120ms ease",
         "purpose": "Hover and focus change on links and buttons. Off under prefers-reduced-motion."
+      },
+      {
+        "name": "opening-scene",
+        "value": "clip-path (beam, spill) and rotateY (leaf), 2.6s after 0.5s, cubic-bezier(0.16, 1, 0.3, 1), backwards",
+        "purpose": "Opening soon page only: the lamp's light widens, the door opens and the light crosses the floor, once per load. Off under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
@@ -382,7 +417,7 @@
       "Don't fall back silently to English on a non-English page.",
       "Don't add section eyebrows or kicker labels above headings.",
       "Don't add horizontal rules or dividers. Separation comes from space and the surface card.",
-      "Don't add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions.",
+      "Don't add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions, and the opening soon scene is the only picture made of shapes.",
       "Don't use emoji in the interface. Icons are inline SVG in the text colour."
     ]
   }

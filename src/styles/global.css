@@ -29,6 +29,13 @@
   --line-strong: light-dark(#161616, #ededea);
   --accent: light-dark(#2f5d50, #8cc2b0);
   --accent-ink: light-dark(#ffffff, #121413);
+  /* The opening-soon scene only (OpeningSoon.astro). */
+  --scene-wall: light-dark(#dcdcd8, #121413);
+  --scene-light: light-dark(#ffffff, #2e3330);
+  --scene-floor: light-dark(#c6c6c1, #1b1e1c);
+  --scene-doorway: light-dark(#ffffff, #ededea);
+  --scene-leaf: light-dark(#161616, #1b1e1c);
+  --scene-handle: light-dark(#f4f4f2, #ededea);
 }
 :root[data-theme="light"] {
   color-scheme: light;

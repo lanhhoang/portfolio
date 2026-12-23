@@ -18,6 +18,8 @@ colors:
   accent-dark: "#8cc2b0"
   accent-ink-light: "#ffffff"
   accent-ink-dark: "#121413"
+  floor-light: "#c6c6c1"
+  floor-dark: "#1b1e1c"
 typography:
   display:
     fontFamily: "Manrope Variable, ui-sans-serif, system-ui, sans-serif"
@@ -121,6 +123,10 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 - **Gallery Grey** (`#5d5d5d` light / `#a3a7a4` dark, token `muted`): Meta lines, summaries, captions, the footer and a language code with no other language to open. Both pairs meet WCAG AA on canvas and surface, as pinned by `test/design/contrast.test.ts`.
 - **Hairline Grey** (`#dcdcd8` light / `#2e3330` dark, token `line`): Placeholder plates behind work images that have no cover.
 - **Ink Rule** (`#161616` light / `#ededea` dark, token `line-strong`): The UI boundary colour, held to a 3:1 minimum by the contrast test. In the build it drives the scrollbar thumb; it matches ink in both themes.
+
+### Opening Scene
+
+- **Gallery Floor** (`#c6c6c1` light / `#1b1e1c` dark, token `scene-floor`): The floor of the opening soon page, and nothing else. The scene's other tokens (`scene-wall`, `scene-light`, `scene-doorway`, `scene-leaf`, `scene-handle`) reuse the values above. Text on the wall and in the light meets WCAG AA, as pinned by the contrast test.
 
 ### Named Rules
 
@@ -234,7 +240,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Style:** A surface card (`max-w-md`, padding 2rem) containing a lede-weight notice and an underlined action to read the English version.
 - **Rule:** Shown instead of content whenever a translation does not exist. English text is never presented as localized.
 
-### Theme Button (Footer)
+### Theme Button (Footer and Opening Soon Page)
 
 - **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text. The icon is muted like the footer and turns to ink on hover.
 - **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
@@ -242,6 +248,16 @@ Each component is a plain typographic element. Shape and colour come from the la
 ### Footer
 
 - **Style:** Muted text, rights line on the left and the theme button beside it, contact links underlined on the right. Sits 8rem below the last section.
+
+### Opening Soon Scene
+
+The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` while the owner keeps the site closed; it is an opening, not a maintenance notice.
+
+- **Scene:** Flat shapes in palette colours: a lamp hanging from the ceiling over the name, its light widening down the wall, an open door, and the light from the doorway on the floor. No shadows, gradients or outlines beyond the 1.5px door frame. All of it is hidden from screen readers.
+- **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the theme and language buttons sit outside it, at the top right, in ink. No header or footer.
+- **Long names:** The name wraps by word inside the light, which holds about eight letters per line; a longer single word ("Christopher") breaks inside the word instead of leaving the light.
+- **Small screens:** Below 1024px the door moves under the text, at the right.
+- **Motion:** One moment, once per page load: the lamp's light widens while the door opens and the light spreads across the floor. All three start at 0.5s, last 2.6s and share `cubic-bezier(0.16, 1, 0.3, 1)`. The text never moves. With reduced motion the finished scene shows at once.
 
 ## Do's and Don'ts
 
@@ -264,5 +280,5 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Don't** fall back silently to English on a non-English page.
 - **Don't** add section eyebrows or kicker labels above headings.
 - **Don't** add horizontal rules or dividers. Separation comes from space and the surface card.
-- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions.
+- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions, and the opening soon scene is the only picture made of shapes. Do not carry its lamp, door or light to another page.
 - **Don't** use emoji in the interface, public or admin. Icons are inline SVG in the text colour. Emoji the owner writes in content are shown as written.

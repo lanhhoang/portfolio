@@ -21,6 +21,7 @@ const ADMIN_PATHS = [
   "/admin/projects",
   "/admin/posts",
   "/admin/messages",
+  "/admin/site",
 ];
 const VIEWPORTS = [
   { label: "a 320 px phone", width: 320, height: 640 },

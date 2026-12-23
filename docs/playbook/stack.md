@@ -37,5 +37,8 @@
 - Locales `en`, `fr`, `vi`. Dictionaries: `src/lib/i18n/dictionaries/{en,fr,vi}.ts`; `fr` and `vi` are typed as
   `Dictionary`, so a missing key fails `pnpm typecheck`. Add every new key in all three.
 - English is the required source for content; other locales are optional translations.
+- Never write an `animation` shorthand without a name (`animation: 2s ease` plus a separate `animation-name`): the
+  build's minifier (Lightning CSS) turns it into `animation: none`. Use longhands. `pnpm dev` and unit tests don't
+  minify, so prove motion in e2e (`e2e/opening-soon.spec.ts`).
 - UI work starts from `PRODUCT.md` and `DESIGN.md`. Colour, font and contrast tokens in `DESIGN.md` and
   `src/styles/global.css` move together (`test/design/*`).

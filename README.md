@@ -20,6 +20,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 - Markdown (with a live preview) is rendered, sanitized and highlighted when you save; public pages will only ever show the stored HTML. `/admin/preview/<project|post>/<id>/<locale>` shows any translation regardless of state, rendered by the same article components as the public pages inside the public layout.
 - Images (JPEG, PNG, WebP, AVIF, up to 5 MB) and résumé PDFs (up to 10 MB) are checked by content, stored under unguessable content-addressed names in `DATA_DIR/uploads` and served from `/media/<name>`. Removing a record or link does not delete the file.
 - The dashboard lists drafts, scheduled items, unread messages and failed email deliveries.
+- `/admin/site` has one switch, "Opening soon page" (off by default). While it is on, visitors see only an animated opening page at `/en`, `/fr` and `/vi` and the contact form; every other public page redirects there, and the sitemap lists only the home pages. The signed-in owner still sees the real site, with a reminder on every admin page. See [Launch with the opening soon page](docs/operations.md#launch-with-the-opening-soon-page).
 - `/en`, `/fr`, `/vi` show the home page in the chosen design: owner name, headline in the page language, featured work and the latest posts, with one language button (a globe and the current code; each click opens the next language that has the page) and a theme button (system, light or dark; saved in the browser, applied before first paint). A language with no translated profile shows a notice linking to the English page.
 - `/:locale/projects` and `/:locale/blog` list public work and posts with a search box (`?q=`) and tag links (`?tag=`); both stay inside the page language, and a search result page is not indexed. `/:locale/projects/<slug>` and `/:locale/blog/<slug>` show one item (404 unless that translation is public). `/:locale/about` and `/:locale/resume` show the profile, experience and skills; `/:locale/resume.pdf` streams the stored PDF (404 when there is none).
 - Home, About and Résumé in a language with no translation show a notice linking to English and are marked `noindex`; the Work and Journal lists show a localized empty state instead. Detail pages link only the languages in which they are public.
@@ -121,7 +122,7 @@ runs the Worker in local workerd with state under `.cloudflare/state`.
 - To change the schema, edit `src/lib/server/db/schema.ts`, run `pnpm db:generate --name <change>` and commit `drizzle/` with the schema. Migration files are named `<UTC YYYYMMDDHHmmss>_<change>.sql`. Never hand-edit generated files.
 - `/healthz` returns 200 only after a query against the migrated database (503 otherwise). The compose healthcheck reads it.
 - Tests use an in-memory database (`createTestDb()` in `test/helpers/db.ts`); e2e uses a fresh `tmp/e2e-data`.
-- `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` once (and after pulling a new migration) before `pnpm dev`, or `/healthz` answers 503.
+- `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` once (and after pulling a new migration) before `pnpm dev`, or `/healthz` answers 503 (new database) or the public pages do (missing the `site_settings` migration, which `/healthz` does not check).
 
 ## Owner login
 

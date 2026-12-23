@@ -8,6 +8,7 @@ import { posts } from "./admin/posts";
 import { profile } from "./admin/profile";
 import { projects } from "./admin/projects";
 import { resume } from "./admin/resume";
+import { site } from "./admin/site";
 import { skills } from "./admin/skills";
 import { tags } from "./admin/tags";
 import { login } from "./auth";
@@ -37,5 +38,6 @@ export const server = {
     projects,
     posts,
     messages,
+    site,
   },
 };

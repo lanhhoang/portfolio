@@ -3,7 +3,9 @@ import { defineMiddleware } from "astro:middleware";
 import { isLocale, LOCALE_COOKIE } from "./lib/i18n/locales";
 import { adminGuardDecision, LOGIN_PATH } from "./lib/server/auth/guard";
 import { SESSION_COOKIE, sessionCookieOptions, validateSession } from "./lib/server/auth/session";
+import { getOpeningSoon } from "./lib/server/content/site-settings";
 import { getDb } from "./lib/server/context";
+import { type OpeningSoonState, openingSoonDecision } from "./lib/server/opening-soon";
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -49,6 +51,32 @@ function unauthorized(
 
 function isAdminPath(pathname: string): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+/** Public addresses that show nothing of the site, so they never need the opening-soon setting. */
+function ignoresOpeningSoon(pathname: string): boolean {
+  return ["/", "/healthz", "/robots.txt"].includes(pathname) || pathname.startsWith("/media/");
+}
+
+/** Never throws, not even when the database cannot be opened: a failure must not look like "off". */
+async function readOpeningSoon(): Promise<OpeningSoonState> {
+  try {
+    return (await getOpeningSoon(getDb())) ? "on" : "off";
+  } catch (error) {
+    console.error("Opening soon setting could not be read; public pages answer 503.", error);
+    return "unreadable";
+  }
+}
+
+const openingSoonReads = new WeakMap<Request, Promise<OpeningSoonState>>();
+/** One read per request: Astro runs the middleware again, with the same request, to render the 404 page. */
+function openingSoonState(request: Request): Promise<OpeningSoonState> {
+  let read = openingSoonReads.get(request);
+  if (!read) {
+    read = readOpeningSoon();
+    openingSoonReads.set(request, read);
+  }
+  return read;
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -108,6 +136,30 @@ export const onRequest = defineMiddleware(async (context, next) => {
       unauthorized(actionContext.action?.calledFrom === "rpc", actionContext.serializeActionResult),
       noStore,
     );
+  }
+
+  context.locals.openingSoon = false;
+  context.locals.openingSoonReminder = null;
+  const { pathname } = context.url;
+  if (isAdminPath(pathname)) {
+    if (session) {
+      const state = await openingSoonState(context.request);
+      context.locals.openingSoonReminder = state === "off" ? null : state;
+    }
+  } else if (!session && (context.routePattern === "/404" || !ignoresOpeningSoon(pathname))) {
+    const state = await openingSoonState(context.request);
+    const outcome = openingSoonDecision({ pathname, locale: context.locals.locale, state });
+    if (outcome === "home") return secure(context.redirect(`/${param}`, 302), true);
+    if (outcome === "unavailable") {
+      return secure(
+        new Response("This site is temporarily unavailable. Please try again soon.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+        }),
+        true,
+      );
+    }
+    context.locals.openingSoon = state !== "off";
   }
 
   const response = await next();

@@ -37,6 +37,12 @@ const PAIRS: [string, string, number][] = [
   ["accent-ink", "accent", 4.5],
   ["line-strong", "canvas", 3],
   ["line-strong", "surface", 3],
+  ["ink", "scene-wall", 4.5],
+  ["muted", "scene-wall", 4.5],
+  ["accent", "scene-wall", 4.5],
+  ["ink", "scene-light", 4.5],
+  ["muted", "scene-light", 4.5],
+  ["accent", "scene-light", 4.5],
 ];
 
 test("text and control colours meet WCAG AA in both themes", () => {

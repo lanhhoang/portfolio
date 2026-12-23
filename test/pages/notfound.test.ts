@@ -16,3 +16,17 @@ test("the not-found page speaks the visitor's language", async () => {
   expect(await render({ cookie: "locale=fr" })).toContain("Page introuvable");
   expect(await render({})).toContain("Page not found");
 });
+
+test("the not-found page links to other sections only when the site is known to be open", async () => {
+  const page = async (locals: Partial<App.Locals>) => {
+    const container = await AstroContainer.create();
+    return container.renderToString(NotFound, {
+      request: new Request("http://localhost/nope"),
+      locals: locals as App.Locals,
+    });
+  };
+  expect(await page({ openingSoon: false })).toContain('href="/en/projects"');
+  expect(await page({ openingSoon: true })).not.toContain('href="/en/projects"');
+  // Astro renders this page without the middleware when the middleware itself fails.
+  expect(await page({})).not.toContain('href="/en/projects"');
+});

@@ -28,6 +28,7 @@ describe("schema", () => {
       "projects",
       "resume",
       "resume_translations",
+      "site_settings",
       "skill_group_translations",
       "skill_groups",
       "skills",

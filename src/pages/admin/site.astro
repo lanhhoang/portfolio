@@ -1,0 +1,50 @@
+---
+import { actions } from "astro:actions";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { primaryClass } from "../../lib/admin/ui";
+
+const save = Astro.getActionResult(actions.admin.site.save);
+if (wasOk(save)) return Astro.redirect(afterSave(Astro.url));
+
+const failed = formErrors(save);
+// The middleware already read the setting for the reminder. The layout explains a failed read.
+const state = Astro.locals.openingSoonReminder;
+const saved = Astro.url.searchParams.get("saved") === "1";
+---
+
+<AdminLayout title="Site">
+  <PageHeader title="Site" />
+  <FormMessage error={failed?.errors.form} saved={saved} />
+  {state === "unreadable" ? (
+    <p class="max-w-prose">
+      The switch is not shown because its value is unknown. Check that the latest migration has run
+      and look at the server log, then reload this page.
+    </p>
+  ) : (
+    <form method="POST" action={actions.admin.site.save} class="mt-4 grid gap-4">
+      <div class="grid gap-1">
+        <label class="flex items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            name="openingSoon"
+            checked={state === "on"}
+            aria-describedby="opening-soon-help"
+          >
+          Opening soon page
+        </label>
+        <p id="opening-soon-help" class="max-w-prose text-sm">
+          Visitors see only the opening page and the contact form. You still see the real site while
+          signed in. To see what visitors see, open the site in a private window.
+        </p>
+      </div>
+      <div>
+        <button type="submit" class={primaryClass}>
+          Save
+        </button>
+      </div>
+    </form>
+  )}
+</AdminLayout>

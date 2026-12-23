@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createTestDb, days, makePost } from "../helpers/db";
+import { createTestDb, days, makePost, makeProfile } from "../helpers/db";
 
 const holder = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("../../src/lib/server/context", () => ({
@@ -16,7 +16,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const ctx = {} as Parameters<typeof sitemap>[0];
+const context = (openingSoon: boolean) =>
+  ({ locals: { openingSoon } }) as Parameters<typeof sitemap>[0];
+const ctx = context(false);
 
 test("the sitemap endpoint serves xml built from public data and SITE_URL", async () => {
   const db = await createTestDb();
@@ -32,6 +34,31 @@ test("the sitemap endpoint serves xml built from public data and SITE_URL", asyn
   const xml = await response.text();
   expect(xml).toContain("<loc>https://example.test/en/blog/hello</loc>");
   expect(xml).not.toContain("bonjour");
+  expect(response.headers.get("cache-control")).toBe("public, max-age=300");
+});
+
+test("while the opening page is on, the sitemap lists only home pages with profile text", async () => {
+  const db = await createTestDb();
+  holder.db = db;
+  await makeProfile(db, {
+    translations: [
+      { locale: "en", displayName: "Ada", headline: "Product engineer" },
+      { locale: "fr", displayName: "Ada", headline: "Ingénieure produit" },
+    ],
+  });
+  await makePost(db, {
+    translations: [
+      { locale: "en", title: "Hello", slug: "hello", state: "published", publishedAt: days(-1) },
+    ],
+  });
+  const response = await sitemap(context(true));
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const xml = await response.text();
+  expect([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual([
+    "https://example.test/en",
+    "https://example.test/fr",
+  ]);
+  expect(xml).toContain('hreflang="fr" href="https://example.test/fr"');
 });
 
 test("the robots endpoint blocks admin and names the sitemap", async () => {
