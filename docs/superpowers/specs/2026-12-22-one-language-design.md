@@ -1,6 +1,6 @@
 # One language per visitor, public languages and an icon theme button
 
-Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-refactor-ui`. Three phases, one PR
+Status: approved by the owner on 2026-12-22. Branch: `20261222-portfolio-v5-one-language-design`. Three phases, one PR
 each: see `docs/superpowers/plans/2026-12-22-one-language-phases.md`.
 
 Items marked **(call)** were settled by the author, not by the owner.

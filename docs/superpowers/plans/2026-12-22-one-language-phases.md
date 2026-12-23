@@ -23,7 +23,7 @@ The parent runs task 1 first. Here it moves to the last phase, because switches 
 
 ## Order and dependencies
 
-Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-one-language-phase-1-interface`, `-phase-2-country`, `-phase-3-public-languages`. The spec and these plans stay on `20261222-portfolio-v5-refactor-ui`.
+Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-one-language-phase-1-interface`, `-phase-2-country`, `-phase-3-public-languages`. The spec and these plans stay on `20261222-portfolio-v5-one-language-design`.
 
 - Phase 1 needs nothing. The middleware still saves every visited language, so the new button is remembered from day one.
 - Phase 2 needs phase 1's button and its `data-language` attribute.
