@@ -244,6 +244,25 @@ Tick each item on the box, from a phone and a desktop on the LAN.
 - [ ] A backup exists in the second-disk folder, the nightly cron has run once, `scripts/restore-drill.sh` passed, and one real restore was done and logged in the drill table.
 - [ ] `docs/polish-audit.md` has no open item marked "blocking".
 
+## Launch with the opening soon page
+
+The site can go live on its domain before the content exists. While the switch in `/admin/site` is on, visitors see only the opening page (`/en`, `/fr`, `/vi`) and the contact form; every other page sends them to the opening page. You see the real site while signed in, and every admin page shows "Opening soon page is on". The switch is off by default and works on the next request, without a deploy.
+
+Before you make the address public:
+
+- [ ] Profile text (name and headline) saved in each language. A language without it shows "Portfolio" and no headline, and search engines are told not to list it.
+- [ ] The public email and the links in the profile are real: the footer of the contact page shows them.
+- [ ] `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, so the form has a spam check.
+- [ ] `CONTACT_TO` empty until Resend works (see [Contact email (Resend) check](#contact-email-resend-check)). While it is empty, each message is saved, shows as **Delivery failed** and can be sent again later. With `CONTACT_TO` set but Resend not configured, messages are marked "delivered" though nothing was sent, and cannot be sent again.
+- [ ] The switch is on: `/admin/site`, tick "Opening soon page", Save.
+- [ ] Checked in a private window: `/en`, `/fr` and `/vi` show the opening page, `/en/projects` lands on `/en`, and a test message appears in `/admin/messages`.
+
+Nobody is alerted about a message while email is off, so look at the dashboard often.
+
+To open the site: untick the box in `/admin/site` and save. Everything returns at once; content, publishing states and schedules were never changed. Check `/en/projects` in a private window. Search engines may take a while to notice.
+
+If the setting cannot be read, visitors get "This site is temporarily unavailable" (503) instead of the real site, and the log says `Opening soon setting could not be read`. The usual cause is a missing migration.
+
 ## Cloudflare (workers.dev)
 
 The Worker serves `https://portfolio.hanthony.workers.dev`. Only the workers.dev address is attached; the custom domain is attached at the cutover (see [Cutover, failover and fail-back](#cutover-failover-and-fail-back)). The home box above is unchanged and remains the authoritative copy of the content. Until off-platform backups exist, the D1 database holds only disposable content and is not a copy of the home box.
@@ -551,6 +570,7 @@ Before the window:
 4. Add the production hostname to the Turnstile widget.
 5. Create the tunnel ("Set up the tunnel") and pass its checks, so a rollback has somewhere to go.
 6. Decide which side is authoritative. Normally that is the home box. What the Worker holds is replaced; step 2 of "Check a push" is where you save its messages.
+7. To launch with the opening soon page, follow ["Launch with the opening soon page"](#launch-with-the-opening-soon-page) and switch it on **on the home box, before its last backup** (step 2 of the window). The push replaces everything on Cloudflare with the home box's data, this setting included, so a switch set on the Worker would be lost.
 
 In the window:
 
@@ -562,7 +582,7 @@ In the window:
 6. If a DNS record already uses the production hostname, write down its type, target and proxy setting, then remove only that record. A custom domain cannot be created over an existing record.
 7. Set `CF_DEPLOY_ENABLED` to `true`, merge the cutover pull request, and wait for Quality and then Deploy to pass for that exact commit. The migration step must have nothing to apply. Then set the variable back to `false`, whether the deploy passed or not.
 8. In the dashboard, check that the Worker owns the hostname, that its certificate is active, and that workers.dev and preview URLs are still off. Check that the hostname answers 403 from mobile data.
-9. Open the rule for your own address only and check: `/healthz`, `/en`, `/fr`, `/vi`, `/sitemap.xml` and the canonical links (production hostname), `/admin/login` with the authenticator code, one `/media/<key>`, `/en/resume.pdf`, and a real message from `/en/contact` that reaches your inbox.
+9. Open the rule for your own address only and check: `/healthz`, `/en`, `/fr`, `/vi`, `/sitemap.xml` and the canonical links (production hostname), `/admin/login` with the authenticator code, one `/media/<key>`, `/en/resume.pdf`, and a real message from `/en/contact` that reaches your inbox. With the opening soon page on, check signed out first: `/en/projects` must land on `/en`, `/sitemap.xml` lists only home pages, and `/en/resume.pdf` redirects to `/en` until you sign in. Until Resend works, the message cannot reach your inbox: it must appear in `/admin/messages` as failed, with "CONTACT_TO is not set".
 10. Delete the zone rule and check from another connection. Set `CF_DEPLOY_ENABLED` to `true`.
 11. Home box: it is now staging and fallback. Make sure `SITE_URL` in `.env` is its LAN address, then `docker compose up -d`.
 12. Cron: replace the `backup.mjs` line with the `pull-prod.mjs` line ("Cron: three states"). Run one pull by hand and check the log the next morning.
@@ -573,7 +593,7 @@ In the window:
 
 1. Set `CF_DEPLOY_ENABLED` to `false`, then cancel or wait for every Quality and Deploy run, those waiting for approval included. An admitted run ignores the variable and could attach the hostname later. Only then check who owns the hostname. If the cutover pull request is merged, revert it with a pull request before any other deploy: until then every deploy would attach the hostname.
 2. Leave workers.dev and previews **off**. The home box does not need them, and the zone rule does not cover them. After a failed push, D1 can be half replaced or empty. Reopen workers.dev only when D1 is known to be good: `compare-cf-data: OK`, or the bookmark restored and the content checked.
-3. `docker compose start app`, and put back the DNS record you removed.
+3. `docker compose start app`, and put back the DNS record you removed. If you switched the opening soon page on for the launch and the home box should show the full site, switch it off again in `/admin/site`.
 4. Check the home box at its LAN address. If the hostname was public before the window, also change the rule to let only your address in, and check that the hostname answers from the home box as it did. Then delete the rule and restore the `backup.mjs` cron line.
 
 The home box was never changed, so it loses nothing.
