@@ -581,11 +581,12 @@ export interface PublicDocument {
   updatedAt: Date; // newest change among the public translations, never before it became public
 }
 
-/** One entry per project (or post) with at least one public translation. */
+/** One entry per project (or post) with at least one public translation in an `enabled` language. */
 export async function listPublicDocuments(
   db: Db,
-  a: { now: Date; kind: PublicKind },
+  a: { now: Date; kind: PublicKind; enabled?: readonly Locale[] },
 ): Promise<PublicDocument[]> {
+  const enabled = a.enabled ?? LOCALES;
   const rows =
     a.kind === "project"
       ? await db
@@ -599,7 +600,12 @@ export async function listPublicDocuments(
             publishedAt: projectTranslations.publishedAt,
           })
           .from(projectTranslations)
-          .where(publicWhere(projectTranslations, a.now))
+          .where(
+            and(
+              inArray(projectTranslations.locale, enabled),
+              publicWhere(projectTranslations, a.now),
+            ),
+          )
           .orderBy(asc(projectTranslations.projectId))
       : await db
           .select({
@@ -612,7 +618,9 @@ export async function listPublicDocuments(
             publishedAt: postTranslations.publishedAt,
           })
           .from(postTranslations)
-          .where(publicWhere(postTranslations, a.now))
+          .where(
+            and(inArray(postTranslations.locale, enabled), publicWhere(postTranslations, a.now)),
+          )
           .orderBy(asc(postTranslations.postId));
   const byId = new Map<number, PublicDocument>();
   for (const r of rows) {
@@ -645,22 +653,27 @@ export interface SitemapData {
   posts: PublicDocument[];
 }
 
-/** Everything the sitemap needs, read through the public predicate. */
-export async function getSitemapData(db: Db, now: Date): Promise<SitemapData> {
+/** Everything the sitemap needs in the `enabled` languages, read through the public predicate. */
+export async function getSitemapData(
+  db: Db,
+  now: Date,
+  enabled: readonly Locale[] = LOCALES,
+): Promise<SitemapData> {
   const [profileRow, resumeLocales, projectLocales, postLocales, projectDocs, postDocs] =
     await Promise.all([
       getProfile(db, "en"),
       listResumeLocales(db),
       listPublicLocales(db, { now, kind: "project" }),
       listPublicLocales(db, { now, kind: "post" }),
-      listPublicDocuments(db, { now, kind: "project" }),
-      listPublicDocuments(db, { now, kind: "post" }),
+      listPublicDocuments(db, { now, kind: "project", enabled }),
+      listPublicDocuments(db, { now, kind: "post", enabled }),
     ]);
+  const isEnabled = (l: Locale) => enabled.includes(l);
   return {
-    profileLocales: profileRow.locales,
-    resumeLocales,
-    projectLocales,
-    postLocales,
+    profileLocales: profileRow.locales.filter(isEnabled),
+    resumeLocales: resumeLocales.filter(isEnabled),
+    projectLocales: projectLocales.filter(isEnabled),
+    postLocales: postLocales.filter(isEnabled),
     projects: projectDocs,
     posts: postDocs,
   };

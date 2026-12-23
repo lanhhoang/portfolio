@@ -250,12 +250,13 @@ The site can go live on its domain before the content exists. While the switch i
 
 Before you make the address public:
 
-- [ ] Profile text (name and headline) saved in each language. A language without it shows "Portfolio" and no headline, and search engines are told not to list it.
+- [ ] The public languages are the ones you want: `/admin/languages`. A language that is off has no opening page; its address goes to a public one.
+- [ ] Profile text (name and headline) saved in each public language. A language without it shows "Portfolio" and no headline, and search engines are told not to list it.
 - [ ] The public email and the links in the profile are real: the footer of the contact page shows them.
 - [ ] `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, so the form has a spam check.
 - [ ] `CONTACT_TO` empty until Resend works (see [Contact email (Resend) check](#contact-email-resend-check)). While it is empty, each message is saved, shows as **Delivery failed** and can be sent again later. With `CONTACT_TO` set but Resend not configured, messages are marked "delivered" though nothing was sent, and cannot be sent again.
 - [ ] The switch is on: `/admin/site`, tick "Opening soon page", Save.
-- [ ] Checked in a private window: `/en`, `/fr` and `/vi` show the opening page, `/en/projects` lands on `/en`, and a test message appears in `/admin/messages`.
+- [ ] Checked in a private window: `/en`, and `/fr` and `/vi` when they are public, show the opening page, `/en/projects` lands on `/en`, and a test message appears in `/admin/messages`.
 
 Nobody is alerted about a message while email is off, so look at the dashboard often.
 

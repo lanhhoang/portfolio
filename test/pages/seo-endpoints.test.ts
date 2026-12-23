@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Locale } from "../../src/lib/i18n/locales";
 import { createTestDb, days, makePost, makeProfile } from "../helpers/db";
 
 const holder = vi.hoisted(() => ({ db: null as unknown }));
@@ -16,8 +17,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const context = (openingSoon: boolean) =>
-  ({ locals: { openingSoon } }) as Parameters<typeof sitemap>[0];
+const context = (openingSoon: boolean, enabled: Locale[] = ["en", "fr", "vi"]) =>
+  ({ locals: { openingSoon, publicLocales: async () => enabled } }) as unknown as Parameters<
+    typeof sitemap
+  >[0];
 const ctx = context(false);
 
 test("the sitemap endpoint serves xml built from public data and SITE_URL", async () => {
@@ -59,6 +62,10 @@ test("while the opening page is on, the sitemap lists only home pages with profi
     "https://example.test/fr",
   ]);
   expect(xml).toContain('hreflang="fr" href="https://example.test/fr"');
+
+  const english = await (await sitemap(context(true, ["en", "vi"]))).text();
+  expect(english).toContain("<loc>https://example.test/en</loc>");
+  expect(english).not.toContain("example.test/fr");
 });
 
 test("the robots endpoint blocks admin and names the sitemap", async () => {
@@ -67,4 +74,21 @@ test("the robots endpoint blocks admin and names the sitemap", async () => {
   const body = await response.text();
   expect(body).toContain("Disallow: /admin");
   expect(body).toContain("Sitemap: https://example.test/sitemap.xml");
+});
+
+test("the sitemap endpoint follows the public languages", async () => {
+  const db = await createTestDb();
+  holder.db = db;
+  const live = { state: "published", publishedAt: days(-1) } as const;
+  await makePost(db, {
+    translations: [
+      { locale: "en", title: "Hello", slug: "hello", ...live },
+      { locale: "fr", title: "Bonjour", slug: "bonjour", ...live },
+    ],
+  });
+  const all = await (await sitemap(context(false))).text();
+  expect(all).toContain("/fr/blog/bonjour");
+  const xml = await (await sitemap(context(false, ["en", "vi"]))).text();
+  expect(xml).toContain("/en/blog/hello");
+  expect(xml).not.toContain("bonjour");
 });

@@ -1,6 +1,12 @@
 ---
 import type { Locale } from "../../lib/i18n/locales";
-import { type AlternatesProp, buildHead, type PathFn } from "../../lib/server/seo";
+import { publicLocalesOf } from "../../lib/public/languages";
+import {
+  type AlternatesProp,
+  buildHead,
+  expandAlternates,
+  type PathFn,
+} from "../../lib/server/seo";
 import { siteUrl } from "../../lib/server/context";
 
 interface Props {
@@ -17,6 +23,7 @@ interface Props {
 }
 
 const { locale, title, description, alternates, path, noindex, ogType, ogImage } = Astro.props;
+const enabled = await publicLocalesOf(Astro.locals);
 // Absolute URLs come from SITE_URL (parent fact 20), never from Astro.url.origin.
 const head = buildHead({
   site: siteUrl(),
@@ -24,7 +31,7 @@ const head = buildHead({
   locale,
   title,
   description,
-  alternates,
+  alternates: expandAlternates(alternates).filter((a) => enabled.includes(a.locale)),
   path,
   noindex,
   ogType,

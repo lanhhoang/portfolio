@@ -94,6 +94,42 @@ describe("sitemap", () => {
     expect(later).not.toContain("https://example.test/vi/blog/xin-chao");
   });
 
+  test("the sitemap leaves out turned-off languages, their dates included", async () => {
+    const db = await createTestDb();
+    const live = { state: "published", publishedAt: days(-2) } as const;
+    await makeProfile(db, {
+      translations: [
+        { locale: "en", displayName: "Lan", headline: "Product engineer" },
+        { locale: "fr", displayName: "Lan", headline: "Ingénieur produit" },
+      ],
+    });
+    await makeResume(db, { translations: [{ locale: "fr", title: "CV" }] });
+    await makeProject(db, {
+      translations: [
+        { locale: "en", title: "Live", slug: "live", ...live },
+        // Due after the last edit, so this translation alone would move the date.
+        {
+          locale: "fr",
+          title: "Vivant",
+          slug: "vivant",
+          state: "scheduled",
+          scheduledAt: days(2),
+        },
+      ],
+    });
+    await makePost(db, { translations: [{ locale: "fr", title: "Seul", slug: "seul", ...live }] });
+
+    const xml = sitemapXml(await getSitemapData(db, days(3), ["en"]), site);
+    expect(locs(xml)).toEqual([
+      "https://example.test/en",
+      "https://example.test/en/about",
+      "https://example.test/en/projects",
+      "https://example.test/en/projects/live",
+    ]);
+    expect(xml).not.toContain("hreflang");
+    expect(xml).toContain(`<lastmod>${T0.toISOString()}</lastmod>`);
+  });
+
   test("robots allows the site, blocks admin and points at the sitemap", () => {
     expect(robotsTxt(site)).toBe(
       "User-agent: *\nDisallow: /admin\nAllow: /\n\nSitemap: https://example.test/sitemap.xml\n",
