@@ -1,6 +1,6 @@
 # AGENTS.md
 
-portfolio: Lanh Hoang's personal site and admin CMS (v5). Astro 7 SSR (Node adapter, standalone) with Svelte 5 islands and Tailwind 4, Drizzle on libsql SQLite, Node 24, pnpm. One Docker container on the LAN today; Cloudflare Workers later.
+portfolio: Lanh Hoang's personal site and admin CMS (v5). Astro 7 SSR (Node adapter, standalone) with Svelte 5 islands and Tailwind 4, Drizzle on libsql SQLite, Node 26, pnpm. One Docker container on the LAN today; Cloudflare Workers later.
 
 Read the playbook file that matches your step before you start it:
 

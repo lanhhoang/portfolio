@@ -2,12 +2,13 @@
 # tool, `runtime` ships only prod deps plus the built server, run as a
 # non-root user.
 
-FROM node:24-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 # Install pnpm (version from `packageManager`) into the image now, in a
 # world-readable place. Otherwise corepack downloads it on first use, which
 # the non-root runtime user can't do offline or without a writable home.
 ENV COREPACK_HOME=/opt/corepack COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+# Node 26 images no longer ship corepack.
+RUN npm install -g corepack@0.37.0 && corepack enable
 WORKDIR /app
 # --chmod: pnpm 12 writes pnpm-lock.yaml as 0600 on the host, and `pnpm start`
 # reads it as the non-root user.

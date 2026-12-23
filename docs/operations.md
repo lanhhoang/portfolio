@@ -24,7 +24,7 @@ Everything below runs in the repository folder on the box, e.g. `cd /srv/portfol
    docker run --rm -it portfolio-tools pnpm admin:hash
    ```
 
-   (or `pnpm install && pnpm admin:hash` with Node 24 on the box). It asks for the password twice without echo (at least 12 characters) and prints `pbkdf2_sha256:…`. Paste that into `.env` as `ADMIN_PASSWORD_HASH=…` unquoted; it contains no `$`, so Compose leaves it alone.
+   (or `pnpm install && pnpm admin:hash` with Node 26 on the box). It asks for the password twice without echo (at least 12 characters) and prints `pbkdf2_sha256:…`. Paste that into `.env` as `ADMIN_PASSWORD_HASH=…` unquoted; it contains no `$`, so Compose leaves it alone.
 
    Then make the authenticator secret (set `ADMIN_EMAIL` first; it labels the account):
 
@@ -106,7 +106,7 @@ bash scripts/restore-drill.sh
 
 The last line is `restore-drill: OK (…)`. Run it after the first install, and again after changing the Dockerfile or `scripts/backup.mjs`. Then do one real restore of a real snapshot, from your backup folder, on the box before you rely on it: restore the newest snapshot as above, confirm the site, and (to undo) restore the `pre-restore` folder by moving its `portfolio.db` and `uploads` back.
 
-The drill has two cycles: a local backup, then a pulled snapshot. For the second it generates a snapshot from a Miniflare D1 export of synthetic data. To rehearse a real pulled snapshot, run `bash scripts/restore-drill.sh <image> --snapshot <absolute-snapshot-directory>`: the directory must be named like `2026-12-14T031509Z` and hold `portfolio.db`. It is mounted read-only and copied into the drill's own volume, and only counts are logged. Both cycles must print `restore-drill: OK (…)`. The default run generates the snapshot on the host, so the machine needs Node 24 and the dev dependencies (`pnpm install`); on a Docker-only box pass `--snapshot`. Without either, the script exits 2 before any Docker work.
+The drill has two cycles: a local backup, then a pulled snapshot. For the second it generates a snapshot from a Miniflare D1 export of synthetic data. To rehearse a real pulled snapshot, run `bash scripts/restore-drill.sh <image> --snapshot <absolute-snapshot-directory>`: the directory must be named like `2026-12-14T031509Z` and hold `portfolio.db`. It is mounted read-only and copied into the drill's own volume, and only counts are logged. Both cycles must print `restore-drill: OK (…)`. The default run generates the snapshot on the host, so the machine needs Node 26 and the dev dependencies (`pnpm install`); on a Docker-only box pass `--snapshot`. Without either, the script exits 2 before any Docker work.
 
 Record the drill: date, snapshot name, result, in the log below. For a pulled snapshot, write "pulled" in Notes.
 
@@ -395,7 +395,7 @@ Until the last box is ticked, the fallback is prepared but untested. Do not coun
 
 ### Push settings
 
-`scripts/push-to-cf.mjs` runs on a machine you trust with Node 24, the repository and `pnpm install`: the laptop or the home host, not the container. D1 goes through your personal `pnpm exec cf auth login`. R2 needs its own key pair.
+`scripts/push-to-cf.mjs` runs on a machine you trust with Node 26, the repository and `pnpm install`: the laptop or the home host, not the container. D1 goes through your personal `pnpm exec cf auth login`. R2 needs its own key pair.
 
 - Create an R2 API token with **Object Read & Write**, limited to the `portfolio-media` bucket. The script only lists, reads and creates objects that do not exist, but the key can also overwrite and delete. Revoke it after each use if you do not expect another push soon.
 - Keep the settings in a private file outside the repository (mode 0600). Never add the push keys to `.env`, `compose.yaml`, GitHub or the Worker.

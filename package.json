@@ -5,9 +5,9 @@
   "imports": {
     "#platform": "./src/lib/server/node/platform.ts"
   },
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.19.0",
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=26.15.1"
   },
   "scripts": {
     "dev": "astro dev",

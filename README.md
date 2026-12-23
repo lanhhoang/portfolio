@@ -1,6 +1,6 @@
 # Portfolio v5
 
-Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 24, shipped as one Docker container for the owner's home Linux box (LAN only). It is also built as a Cloudflare Worker, a second target served on workers.dev until the cutover moves the production hostname to it.
+Personal portfolio and blog in English, French and Vietnamese, with the public site (including a contact form) and a single-owner admin. Astro 7 server-rendered on Node 26, shipped as one Docker container for the owner's home Linux box (LAN only). It is also built as a Cloudflare Worker, a second target served on workers.dev until the cutover moves the production hostname to it.
 
 Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs/superpowers/plans/`. Operations runbook: [`docs/operations.md`](docs/operations.md). Polish and audit results: [`docs/polish-audit.md`](docs/polish-audit.md).
 
@@ -36,13 +36,13 @@ Fonts are self-hosted through `@fontsource-variable` packages (no CDN) and must 
 
 ## Requirements
 
-- Node 24 (`.nvmrc`), pnpm 12.9.1 through corepack (`corepack enable`).
+- Node 26.15.1 or later (`.nvmrc`), pnpm 12.19.0 through corepack. Node 26 does not include corepack: `npm install -g corepack`.
 - Docker (Docker Desktop on macOS) for `pnpm e2e:docker` and the image smoke test.
 
 ## Develop
 
 ```sh
-corepack enable
+npm install -g corepack && corepack enable
 pnpm install
 node scripts/migrate.mjs   # creates ./data and applies migrations
 pnpm dev                   # http://localhost:4321
@@ -178,7 +178,7 @@ docker compose stop app
 docker compose run --rm --no-deps app node scripts/backup.mjs restore <stamp> && docker compose up -d
 ```
 
-`bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one. The default run generates it on the host, so it needs Node 24 and `pnpm install`; on a Docker-only box pass `--snapshot`.
+`bash scripts/restore-drill.sh` rehearses the whole cycle on throwaway volumes. It also restores a pulled snapshot; `bash scripts/restore-drill.sh [image] --snapshot <absolute-snapshot-directory>` uses a snapshot you name instead of a generated one. The default run generates it on the host, so it needs Node 26 and `pnpm install`; on a Docker-only box pass `--snapshot`.
 
 ### Script and backup settings
 
