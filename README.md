@@ -6,7 +6,7 @@ Design: `docs/superpowers/specs/2026-12-14-portfolio-v5-design.md`. Plans: `docs
 
 ## What works today
 
-- `/` redirects to `/en`, `/fr` or `/vi`: a saved `locale` cookie wins, then the browser's `Accept-Language`, then English.
+- `/` redirects to `/en`, `/fr` or `/vi`: a saved `locale` cookie wins, then the visitor's country (Vietnam opens Vietnamese; France and Monaco open French), then the browser's `Accept-Language`, then English. The country comes from Cloudflare (`CF-IPCountry` or `request.cf`), so direct visits to the home box have none. The not-found page picks its language the same way, unless its address starts with one (`/en/...`).
 - `/en`, `/fr`, `/vi` show the home page and save the locale in a `locale` cookie (one year, `SameSite=Lax`).
 - Any other first path segment (`/zz`, `/zz/anything`) and any unknown path render the not-found page with status 404.
 - `/healthz` answers `200 ok` once the migrated database answers a query, `503` otherwise.

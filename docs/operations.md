@@ -653,6 +653,8 @@ Once, on the Linux home host. `compose.tunnel.yaml` is separate from `compose.ya
    cloudflared tunnel info portfolio-fallback      # needs cert.pem; names the tunnel
    ```
 
+6. In the Cloudflare dashboard, open the domain, then Network, and turn on **IP Geolocation**. It adds the `CF-IPCountry` header, which `/` uses to open the language of the visitor's country. Without it, visitors through the tunnel get their browser's language.
+
 Two different secrets are involved. The credentials JSON runs the tunnel. `cert.pem`, written by `cloudflared tunnel login`, is what `cloudflared tunnel route dns` needs to move the hostname, and it can change DNS for the zone. Keep it private (mode 0600) on the home host. If you prefer to delete it, you must log in again **before** you detach the Worker in a failover, or the hostname stays down.
 
 To revoke the tunnel: `cloudflared tunnel delete portfolio-fallback`, then create a new one.

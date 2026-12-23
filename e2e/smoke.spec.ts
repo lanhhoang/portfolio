@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-test("root redirects by Accept-Language and the locale cookie", async ({ request }) => {
+test("root redirects by the locale cookie, the country, then Accept-Language", async ({
+  request,
+}) => {
   const french = await request.get("/", {
     headers: { "accept-language": "fr-CA,fr;q=0.9,en;q=0.8" },
     maxRedirects: 0,
@@ -19,6 +21,24 @@ test("root redirects by Accept-Language and the locale cookie", async ({ request
     maxRedirects: 0,
   });
   expect(saved.headers().location).toBe("/vi");
+
+  const vietnam = await request.get("/", {
+    headers: { "accept-language": "fr", "cf-ipcountry": "VN" },
+    maxRedirects: 0,
+  });
+  expect(vietnam.headers().location).toBe("/vi");
+});
+
+test("a dead link keeps the language of its address", async ({ request }) => {
+  for (const [path, lang] of [
+    ["/en/nope", "en"],
+    ["/en/blog/nope", "en"],
+    ["/nope", "vi"],
+  ]) {
+    const response = await request.get(path, { headers: { "cf-ipcountry": "VN" } });
+    expect(response.status(), path).toBe(404);
+    expect(await response.text(), path).toContain(`<html lang="${lang}"`);
+  }
 });
 
 test("visiting a locale saves it and the root then follows it", async ({ page, context }) => {
