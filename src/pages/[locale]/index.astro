@@ -1,11 +1,13 @@
 ---
 import MissingTranslation from "../../components/public/MissingTranslation.astro";
 import SeoHead from "../../components/public/SeoHead.astro";
+import OpeningSoon from "../../components/public/OpeningSoon.astro";
 import PostCard from "../../components/public/PostCard.astro";
 import ProjectCard from "../../components/public/ProjectCard.astro";
 import { isLocale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
 import { ownerFrom } from "../../lib/public/owner";
+import { splitHyphenated } from "../../lib/public/words";
 import { routes } from "../../lib/routes";
 import { getDb } from "../../lib/server/context";
 import { getProfile, listPosts, listProjects } from "../../lib/server/content/public";
@@ -17,19 +19,21 @@ if (!isLocale(locale)) return new Response(null, { status: 404 });
 const t = dictionary(locale);
 const db = getDb();
 const now = new Date();
+// While the opening page is on, visitors get it here instead of the real home page.
+const opening = Astro.locals.openingSoon;
 const [profile, projects, posts] = await Promise.all([
   getProfile(db, locale),
-  listProjects(db, { locale, now, limit: 3 }),
-  listPosts(db, { locale, now, limit: 3 }),
+  opening ? [] : listProjects(db, { locale, now, limit: 3 }),
+  opening ? [] : listPosts(db, { locale, now, limit: 3 }),
 ]);
 
 const me = profile.translation;
 const featured = projects.filter((p) => p.featured);
 const shown = (featured.length > 0 ? featured : projects).slice(0, 3);
 const title = me ? `${me.displayName} — ${me.headline}` : t.site.fallbackName;
-// Hyphenated words ("AI-powered") stay whole on the label; the spaces between words still wrap.
-const words = (text: string) => text.split(/(\S*-\S*)/);
-const description = me?.intro || me?.headline || t.site.fallbackName;
+const description = opening
+  ? [t.opening.status, me?.headline].filter(Boolean).join(" ")
+  : me?.intro || me?.headline || t.site.fallbackName;
 // hreflang: only the locales with a translated profile (the switcher keeps "all").
 const alternates = profile.locales.map((l) => ({ locale: l, slug: "" }));
 const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(locale);
@@ -43,6 +47,7 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
   path={(l) => routes.home(l)}
   noindex={!me}
   owner={ownerFrom(profile)}
+  chrome={opening ? "none" : undefined}
 >
   <SeoHead
     slot="head"
@@ -53,7 +58,13 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
     path={(l) => routes.home(l)}
     noindex={!me}
   />
-  {me ? (
+  {opening ? (
+    <OpeningSoon
+      locale={locale}
+      name={me?.displayName ?? t.site.fallbackName}
+      headline={me?.headline ?? null}
+    />
+  ) : me ? (
     <>
       <section
         aria-labelledby="intro"
@@ -64,7 +75,7 @@ const contactHref = profile.email ? `mailto:${profile.email}` : routes.contact(l
         </h1>
         <div class="wall-label bg-surface p-7 sm:p-8">
           <p class="text-lede text-balance">
-            {words(me.headline).map((w) =>
+            {splitHyphenated(me.headline).map((w) =>
               w.includes("-") ? <span class="whitespace-nowrap">{w}</span> : w,
             )}
           </p>

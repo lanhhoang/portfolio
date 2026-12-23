@@ -97,3 +97,27 @@ test("pages can add head tags through the head slot", async () => {
   expect(html.indexOf('rel="canonical"')).toBeGreaterThan(html.indexOf("<head"));
   expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf("</head>"));
 });
+
+test("while visitors see the opening page, the header keeps only the name and the language", async () => {
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(PublicLayout, {
+    props: {
+      locale: "en",
+      title: "T",
+      description: "D",
+      alternates: "all",
+      path: (l: Locale) => routes.contact(l),
+    },
+    slots: { default: "<p>body</p>" },
+    request: new Request("http://localhost/en/contact"),
+    locals: { locale: "en", adminSessionId: null, openingSoon: true, openingSoonReminder: false },
+  });
+  const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  expect(header).toContain("Portfolio");
+  expect(header).toContain('data-language="fr"');
+  for (const href of ["/en/projects", "/en/blog", "/en/about", "/en/resume", "/en/contact"]) {
+    expect(header, href).not.toContain(`href="${href}"`);
+  }
+  expect(html).toContain("<footer");
+  expect(html).toContain('href="#main"');
+});

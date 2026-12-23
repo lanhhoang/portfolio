@@ -7,7 +7,7 @@ async function render(path: string, adminSessionId: number | null) {
   return container.renderToString(AdminLayout, {
     props: { title: "Page" },
     request: new Request(`http://localhost${path}`),
-    locals: { adminSessionId, locale: null },
+    locals: { adminSessionId, locale: null, openingSoon: false, openingSoonReminder: false },
     slots: { default: "<p>body</p>" },
   });
 }

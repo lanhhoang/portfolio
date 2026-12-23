@@ -30,6 +30,11 @@ export const en = {
     body: "This page does not exist or has moved.",
     home: "Go to the home page",
   },
+  opening: {
+    status: "This site opens soon.",
+    note: "I am still preparing the work to show here.",
+    action: "Get in touch",
+  },
   home: {
     getInTouch: "Get in touch",
     workHeading: "Selected work",

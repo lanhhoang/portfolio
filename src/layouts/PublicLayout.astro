@@ -18,6 +18,8 @@ interface Props {
   noindex?: boolean;
   jsonLd?: object[];
   owner?: Owner;
+  /** "reduced": no section links in the header. "none": no header or footer, and an unpadded main. */
+  chrome?: "full" | "reduced" | "none";
 }
 
 const {
@@ -29,6 +31,7 @@ const {
   noindex = false,
   jsonLd = [],
   owner,
+  chrome = Astro.locals.openingSoon ? "reduced" : "full",
 } = Astro.props;
 const t = dictionary(locale);
 // "<" is escaped so no stored string can close the script element.
@@ -64,15 +67,22 @@ const t = dictionary(locale);
     >
       {t.a11y.skip}
     </a>
-    <SiteHeader
-      locale={locale}
-      name={owner?.name ?? t.site.fallbackName}
-      alternates={alternates}
-      path={path}
-    />
-    <main id="main" tabindex="-1" class="mx-auto max-w-page px-5 pt-6 sm:px-10 sm:pt-20 lg:px-24">
+    {chrome !== "none" && (
+      <SiteHeader
+        locale={locale}
+        name={owner?.name ?? t.site.fallbackName}
+        alternates={alternates}
+        path={path}
+        reduced={chrome === "reduced"}
+      />
+    )}
+    <main
+      id="main"
+      tabindex="-1"
+      class:list={[chrome !== "none" && "mx-auto max-w-page px-5 pt-6 sm:px-10 sm:pt-20 lg:px-24"]}
+    >
       <slot />
     </main>
-    <SiteFooter locale={locale} owner={owner} />
+    {chrome !== "none" && <SiteFooter locale={locale} owner={owner} />}
   </body>
 </html>
