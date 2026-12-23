@@ -23,7 +23,6 @@ export const vi: Dictionary = {
   },
   home: {
     getInTouch: "Liên hệ với tôi",
-    alsoIn: "Bằng các ngôn ngữ khác của tôi",
     workHeading: "Dự án nổi bật",
     allWork: "Tất cả dự án",
     emptyWork: "Chưa có dự án nào bằng tiếng Việt.",

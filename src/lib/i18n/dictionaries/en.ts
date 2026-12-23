@@ -28,7 +28,6 @@ export const en = {
   },
   home: {
     getInTouch: "Get in touch",
-    alsoIn: "In my other languages",
     workHeading: "Selected work",
     allWork: "All work",
     emptyWork: "No projects published in English yet.",

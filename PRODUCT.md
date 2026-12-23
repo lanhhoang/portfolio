@@ -48,7 +48,7 @@ Language levels are stated honestly: English and Vietnamese at full working leve
 ## Brand Commitments
 
 - The owner's name as authored: Anthony Hoang.
-- The three working languages are visible as identity on the public site.
+- The site is published in the three working languages. The home label shows one at a time, the language of the page.
 - The v4 look (Be Vietnam Pro, five accent presets, the marcoroth.dev reference) is **not** carried over. v5's visual direction is chosen fresh.
 
 ## Evidence on Hand

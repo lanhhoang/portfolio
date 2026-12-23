@@ -262,10 +262,6 @@
       "body": {
         "displayName": "Body",
         "purpose": "Running text, summaries and excerpts, max-w-prose."
-      },
-      "label": {
-        "displayName": "Language Code",
-        "purpose": "EN, FR, VI codes only, uppercase, tracked."
       }
     },
     "shadows": [],
@@ -297,9 +293,9 @@
       "name": "Wall Label",
       "kind": "card",
       "refersTo": "wall-label",
-      "description": "The identity card beside the name: headline in the current language, the same line in other languages, availability, and the one action.",
-      "html": "<div class=\"ds-wall-label\"><p class=\"ds-lede\"><span class=\"ds-code\">EN</span>Full-stack engineer building AI-powered products</p><p class=\"ds-caption\"><span class=\"ds-code\">FR</span>Ingénieur full-stack</p><p class=\"ds-avail\">Open to new roles</p><a class=\"ds-action\" href=\"#\">Get in touch</a></div>",
-      "css": ".ds-wall-label { background: #ffffff; color: #161616; padding: 2rem; font-family: \"Manrope Variable\", ui-sans-serif, system-ui, sans-serif; font-weight: 450; line-height: 1.6; } .ds-lede { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0; } .ds-caption { color: #5d5d5d; margin: 0.5rem 0 0; } .ds-avail { font-weight: 500; margin: 1.25rem 0 0; } .ds-code { color: #2f5d50; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin-right: 0.5rem; } @media (prefers-color-scheme: dark) { .ds-wall-label { background: #1b1e1c; color: #ededea; } .ds-caption { color: #a3a7a4; } .ds-code { color: #8cc2b0; } }"
+      "description": "The identity card beside the name: headline in the page language, availability, and the one action.",
+      "html": "<div class=\"ds-wall-label\"><p class=\"ds-lede\">Full-stack engineer building AI-powered products</p><p class=\"ds-avail\">Open to new roles</p><a class=\"ds-action\" href=\"#\">Get in touch</a></div>",
+      "css": ".ds-wall-label { background: #ffffff; color: #161616; padding: 2rem; font-family: \"Manrope Variable\", ui-sans-serif, system-ui, sans-serif; font-weight: 450; line-height: 1.6; } .ds-lede { font-size: 1.25rem; font-weight: 700; line-height: 1.35; margin: 0; } .ds-avail { font-weight: 500; margin: 1.25rem 0 0; } @media (prefers-color-scheme: dark) { .ds-wall-label { background: #1b1e1c; color: #ededea; } }"
     },
     {
       "name": "Action Link",
@@ -328,24 +324,24 @@
   ],
   "narrative": {
     "northStar": "The Museum Wall Label",
-    "overview": "The public site is a gallery wall. The name hangs large at the bottom left of the first viewport, like an exhibition title. A small white label beside it says what he is, in English, French and Vietnamese, with one action. The work hangs below it, each piece with its own short label. Nothing else competes for the wall. The personality is quiet, exact and unhurried. Space is the main material: wide margins, a large gap between the hall and the works, and very few devices. Hierarchy comes from weight and size inside one typeface, not from colour, ornament or a second family.",
+    "overview": "The public site is a gallery wall. The name hangs large at the bottom left of the first viewport, like an exhibition title. A small white label beside it says what he is, in the language of the page, with one action. The work hangs below it, each piece with its own short label. Nothing else competes for the wall. The personality is quiet, exact and unhurried. Space is the main material: wide margins, a large gap between the hall and the works, and very few devices. Hierarchy comes from weight and size inside one typeface, not from colour, ornament or a second family.",
     "keyCharacteristics": [
       "One typeface, Manrope Variable, with weight carrying the hierarchy.",
       "Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.",
       "Square corners everywhere. No radius.",
-      "One deep green accent, used only for language tags and the action.",
+      "One deep green accent, used only for the action, the focus outline and the text selection.",
       "Underlined text links as the only interactive device.",
-      "Three languages stated as identity, with missing translations shown as a notice, never silently replaced by English."
+      "One language per page, with missing translations shown as a notice, never silently replaced by English."
     ],
     "rules": [
       {
         "name": "The One Green Rule",
-        "body": "The accent appears only on language codes and the single action in the wall label. If a new element wants green, it is probably wrong.",
+        "body": "The accent appears only on the single action in the wall label, the focus outline and the text selection. If a new element wants green, it is probably wrong.",
         "section": "colors"
       },
       {
         "name": "The Ink-Only Rule",
-        "body": "Text is ink or muted. The accent is the one exception, and only for language codes and the action. No other text colours are introduced.",
+        "body": "Text is ink or muted. The accent is the one exception, and only for the action. No other text colours are introduced.",
         "section": "colors"
       },
       {
@@ -371,8 +367,8 @@
     ],
     "dos": [
       "Do set every heading in Manrope Variable at weight 600, with the tight tracking of the display and title scales.",
-      "Do use the wall label, with its surface card and its language tag, for any identity statement that must appear in more than one language.",
-      "Do keep the accent to the language tags and the single action.",
+      "Do use the wall label, with its surface card, for the identity statement, in the page language only.",
+      "Do keep the accent to the single action, the focus outline and the text selection.",
       "Do use underlined text as the link device.",
       "Do keep the 404 on the hall layout: a large display numeral on the left and the label card on the right.",
       "Do show a missing-translation notice in place of content when a translation is not published.",
@@ -384,7 +380,7 @@
       "Don't introduce a second typeface, including system display faces, to create contrast.",
       "Don't use the accent as a fill, a header band or a decorative background.",
       "Don't fall back silently to English on a non-English page.",
-      "Don't add section eyebrows or kicker labels above headings. The language tag is reserved for language codes in the wall label.",
+      "Don't add section eyebrows or kicker labels above headings.",
       "Don't add horizontal rules or dividers. Separation comes from space and the surface card.",
       "Don't add icons, glyph markers or decorative shapes beside links or labels."
     ]

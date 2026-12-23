@@ -101,18 +101,15 @@ test("home shows the owner, featured work and the latest posts", async () => {
   expect(html).toContain("May 1, 2026");
 });
 
-test("the wall label captions the headline in the other translated languages only", async () => {
+test("the wall label shows the headline in the page language only", async () => {
   const html = await render("en");
-  expect(html).toMatch(/<p lang="fr"[^>]*>[\s\S]*?Ingénieure produit<\/p>/);
-  expect(html).not.toMatch(/<p[^>]*lang="vi"/);
-  expect(html).toContain('href="mailto:ada@example.test"');
-});
-
-test("the wall label tags its own language too and leaves the intro to the page description", async () => {
-  const html = await render("en");
-  expect(html).toMatch(/class="wall-label[\s\S]*?>en<\/span>[\s\S]*?Product engineer/);
   const label = /class="wall-label[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  expect(label).toContain("Product engineer");
+  expect(label).not.toContain("Ingénieure produit");
+  expect(label).not.toMatch(/<p[^>]*lang=/);
+  expect(label).not.toMatch(/>\s*en\s*<\/span>/);
   expect(label).not.toContain("I ship.");
+  expect(label).toContain('href="mailto:ada@example.test"');
   expect(html).toContain('<meta name="description" content="I ship."');
 });
 

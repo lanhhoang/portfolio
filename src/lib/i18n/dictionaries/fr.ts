@@ -23,7 +23,6 @@ export const fr: Dictionary = {
   },
   home: {
     getInTouch: "Me contacter",
-    alsoIn: "Dans mes autres langues",
     workHeading: "Réalisations choisies",
     allWork: "Toutes les réalisations",
     emptyWork: "Aucun projet publié en français pour l’instant.",

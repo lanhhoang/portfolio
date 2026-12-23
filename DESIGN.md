@@ -1,6 +1,6 @@
 ---
 name: Anthony Hoang Portfolio
-description: A quiet museum wall of one name, one label in three languages, and the work hung below it.
+description: A quiet museum wall of one name, one label, and the work hung below it.
 colors:
   canvas-light: "#f4f4f2"
   canvas-dark: "#121413"
@@ -49,12 +49,6 @@ typography:
     fontWeight: 450
     lineHeight: 1.6
     letterSpacing: "0em"
-  label:
-    fontFamily: "Manrope Variable, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.75rem"
-    fontWeight: 700
-    lineHeight: 1.6
-    letterSpacing: "0.1em"
 rounded:
   none: "0px"
 spacing:
@@ -73,12 +67,6 @@ components:
     backgroundColor: "{colors.surface-dark}"
     textColor: "{colors.ink-dark}"
     padding: "2rem"
-  language-tag:
-    textColor: "{colors.accent-light}"
-    typography: "{typography.label}"
-  language-tag-dark:
-    textColor: "{colors.accent-dark}"
-    typography: "{typography.label}"
   action-link:
     textColor: "{colors.accent-light}"
     typography: "{typography.lede}"
@@ -101,7 +89,7 @@ components:
 
 **Creative North Star: "The Museum Wall Label"**
 
-The public site is a gallery wall. The name hangs large at the bottom left of the first viewport, like an exhibition title. A small white label beside it says what he is, in English, French and Vietnamese, with one action. The work hangs below it, each piece with its own short label. Nothing else competes for the wall.
+The public site is a gallery wall. The name hangs large at the bottom left of the first viewport, like an exhibition title. A small white label beside it says what he is, in the language of the page, with one action. The work hangs below it, each piece with its own short label. Nothing else competes for the wall.
 
 The personality is quiet, exact and unhurried. Space is the main material: wide margins, a large gap between the hall and the works, and very few devices. The site refuses the hello-headline-plus-card-grid portfolio by saying less and setting it exactly. Hierarchy comes from weight and size inside one typeface, not from colour, ornament or a second family.
 
@@ -112,9 +100,9 @@ The visitor is a recruiter or hiring manager who decides in seconds. The layout 
 - One typeface, Manrope Variable, with weight carrying the hierarchy.
 - Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.
 - Square corners everywhere. No radius.
-- One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for language tags and the action.
+- One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for the action, the focus outline and the text selection.
 - Underlined text links as the only interactive device.
-- Three languages stated as identity, with missing translations shown as a notice, never silently replaced by English.
+- One language per page, with missing translations shown as a notice, never silently replaced by English.
 
 ## Colors
 
@@ -122,7 +110,7 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 
 ### Primary
 
-- **Deep Gallery Green** (`#2f5d50` light / `#8cc2b0` dark, tokens `accent`): The only colour that signals action or language. Used for the language tags (EN, FR, VI) on the wall label, the "Get in touch" action, the focus outline and the text selection background. It is never used for large fills.
+- **Deep Gallery Green** (`#2f5d50` light / `#8cc2b0` dark, tokens `accent`): The only colour that signals action. Used for the "Get in touch" action, the focus outline and the text selection background. It is never used for large fills.
 - **Green Ink** (`#ffffff` light / `#121413` dark, tokens `accent-ink`): Text placed on the accent, for example the skip link when it is focused.
 
 ### Neutral
@@ -136,15 +124,14 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 
 ### Named Rules
 
-**The One Green Rule.** The accent appears only on language codes and the single action in the wall label. If a new element wants green, it is probably wrong.
+**The One Green Rule.** The accent appears only on the single action in the wall label, the focus outline and the text selection. If a new element wants green, it is probably wrong.
 
-**The Ink-Only Rule.** Text is ink or muted. The accent is the one exception, and only for language codes and the action. No other text colours are introduced.
+**The Ink-Only Rule.** Text is ink or muted. The accent is the one exception, and only for the action. No other text colours are introduced.
 
 ## Typography
 
 **Display Font:** Manrope Variable (`@fontsource-variable/manrope`, self-hosted, with the Vietnamese subset)
 **Body Font:** Manrope Variable (same family)
-**Label Font:** Manrope Variable (same family, uppercase only for language codes)
 
 **Character:** A single geometric-humanist sans. The name is set heavy and tight; the label is set in weights 700 and 450. Manrope's Vietnamese glyphs are part of the reason it was chosen: the site must render stacked diacritics correctly.
 
@@ -155,7 +142,6 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 - **Lede** (700, 1.25rem, line-height 1.35): The label's main line and the notice titles.
 - **Card title** (700, 1.125rem, line-height 1.75rem): Work and journal entry titles.
 - **Body** (450, 1.0625rem, line-height 1.6): Running text, summaries and excerpts. Prose blocks cap at `max-w-prose`.
-- **Label** (700, 0.75rem, letter-spacing 0.1em, uppercase): Language codes only (EN, FR, VI).
 
 ### Named Rules
 
@@ -203,13 +189,8 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 - **Shape:** Rectangle, 0 radius. Padding 2rem (1.75rem on mobile).
 - **Colour:** `surface` background, `ink` text (dark theme: `surface` and `ink` dark values).
-- **Content, in order:** the headline in the owner's current language, prefixed by a language tag; the same headline in other languages as caption lines, each with its own tag and muted; availability as medium-weight text; and the action link.
+- **Content, in order:** the headline in the page language only; availability as medium-weight text; and the action link.
 - **Behaviour:** The label fades in once after the title (500ms, one keyframe, `opacity 0 → 1`). It is named `wall-label` so that a locale switch keeps it in place under a 180ms cross-document view transition.
-
-### Language Tag
-
-- **Style:** Uppercase two-letter code, 0.75rem, weight 700, letter-spacing 0.1em, accent colour, inline before the text it labels.
-- **Rule:** Used only inside the wall label and its caption lines. It is a language code, not a section eyebrow.
 
 ### Action Link (Get in Touch)
 
@@ -228,7 +209,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 ### Search Form
 
 - **Style:** A single row on the list pages (`/projects`, `/blog`), inside a `<search>` landmark: a square input (1px `line-strong` border, `canvas` fill, 44px minimum height, hidden label for screen readers), then the submit as underlined text in weight 500 (1.5px underline, offset 6px), and a "Clear filters" link in the same style only while a search or tag is active.
-- **Rule:** The submit is a text link, not a button box: no fill, no border, no accent. The accent stays with the language tags and the one action.
+- **Rule:** The submit is a text link, not a button box: no fill, no border, no accent. The accent stays with the one action.
 - **Behaviour:** A plain `GET` form with no script. A search stays inside the page language, and the results page is not indexed.
 
 ### Tag Filter
@@ -266,8 +247,8 @@ Each component is a plain typographic element. Shape and colour come from the la
 ### Do:
 
 - **Do** set every heading in Manrope Variable at weight 600, with the tight tracking of the display and title scales.
-- **Do** use the wall label, with its surface card and its language tag, for any identity statement that must appear in more than one language.
-- **Do** keep the accent to the language tags and the single action. The accent is the only colour that signals a link or a language.
+- **Do** use the wall label, with its surface card, for the identity statement, in the page language only.
+- **Do** keep the accent to the single action, the focus outline and the text selection.
 - **Do** use underlined text as the link device. It is the world's native affordance, used in the header, the footer and the work list.
 - **Do** keep the 404 on the hall layout: a large display numeral on the left and the label card on the right.
 - **Do** show a missing-translation notice in place of content when a translation is not published.
@@ -280,6 +261,6 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Don't** introduce a second typeface, including system display faces, to create contrast.
 - **Don't** use the accent as a fill, a header band or a decorative background.
 - **Don't** fall back silently to English on a non-English page.
-- **Don't** add section eyebrows or kicker labels above headings. The language tag is reserved for language codes in the wall label.
+- **Don't** add section eyebrows or kicker labels above headings.
 - **Don't** add horizontal rules or dividers. Separation comes from space and the surface card.
 - **Don't** add icons, glyph markers or decorative shapes beside links or labels.
