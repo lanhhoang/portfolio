@@ -418,7 +418,7 @@ Privacy: rows travel as SQL in the arguments of the `cf` process, so other users
 1. Reads the whole snapshot, checks that migrations, tables, table, index and trigger definitions are identical on both sides, checks that media present on both sides has the same bytes, and plans every statement. Any refusal happens here, before anything changes.
 2. Records a D1 Time Travel bookmark and prints it. **Save it**: it is the undo point.
 3. Creates the media missing from R2 with `If-None-Match: *`. Existing objects are never overwritten; objects that exist only in R2 stay.
-4. Checks the migrations again, then deletes and inserts every row of all 22 application tables, sessions, login attempts and messages included, and sets the AUTOINCREMENT marks. `__drizzle_migrations` is not touched.
+4. Checks the migrations again, then deletes and inserts every row of all 23 application tables, sessions, login attempts and messages included, and sets the AUTOINCREMENT marks. `__drizzle_migrations` is not touched.
 
 The dry run says whether the replacement is one atomic request or several. With several, a failure in the middle can leave the site empty, which is why every address stays fenced until the check at the end passes.
 

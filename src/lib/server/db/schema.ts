@@ -266,6 +266,15 @@ export const resumeTranslations = sqliteTable(
   (t) => [uniqueIndex("resume_translations_resume_locale").on(t.resumeId, t.locale)],
 );
 
+// Site settings (singleton, id = 1)
+
+export const siteSettings = sqliteTable("site_settings", {
+  id: integer().primaryKey(),
+  /** On: visitors see only the opening page and the contact form. */
+  openingSoon: integer({ mode: "boolean" }).notNull().default(false),
+  updatedAt: timestamp().notNull(),
+});
+
 // Contact
 
 export const contactMessages = sqliteTable(
