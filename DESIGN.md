@@ -240,7 +240,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 - **Style:** A surface card (`max-w-md`, padding 2rem) containing a lede-weight notice and an underlined action to read the English version.
 - **Rule:** Shown instead of content whenever a translation does not exist. English text is never presented as localized.
 
-### Theme Button (Footer)
+### Theme Button (Footer and Opening Soon Page)
 
 - **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text. The icon is muted like the footer and turns to ink on hover.
 - **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
@@ -254,7 +254,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` while the owner keeps the site closed; it is an opening, not a maintenance notice.
 
 - **Scene:** Flat shapes in palette colours: a lamp hanging from the ceiling over the name, its light widening down the wall, an open door, and the light from the doorway on the floor. No shadows, gradients or outlines beyond the 1.5px door frame. All of it is hidden from screen readers.
-- **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the language button sits outside it, at the top right. No header, footer or theme button.
+- **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the theme and language buttons sit outside it, at the top right, in ink. No header or footer.
 - **Long names:** The name wraps by word inside the light, which holds about eight letters per line; a longer single word ("Christopher") breaks inside the word instead of leaving the light.
 - **Small screens:** Below 1024px the door moves under the text, at the right.
 - **Motion:** One moment, once per page load: the lamp's light widens while the door opens and the light spreads across the floor. All three start at 0.5s, last 2.6s and share `cubic-bezier(0.16, 1, 0.3, 1)`. The text never moves. With reduced motion the finished scene shows at once.

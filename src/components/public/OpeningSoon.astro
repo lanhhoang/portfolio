@@ -4,6 +4,7 @@ import { dictionary } from "../../lib/i18n/t";
 import { splitHyphenated } from "../../lib/public/words";
 import { routes } from "../../lib/routes";
 import LanguageSwitcher from "./LanguageSwitcher.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 
 interface Props {
   locale: Locale;
@@ -17,7 +18,8 @@ const t = dictionary(locale);
 ---
 
 <div class="scene">
-  <div class="language">
+  <div class="controls">
+    <ThemeToggle locale={locale} />
     <LanguageSwitcher locale={locale} alternates="all" path={(l) => routes.home(l)} />
   </div>
   <div class="wall">
@@ -170,7 +172,9 @@ const t = dictionary(locale);
       calc(var(--l) - var(--door-w) * 1.5) 100%
     );
   }
-  .language {
+  .controls {
+    display: flex;
+    gap: 0.5rem;
     position: absolute;
     z-index: 1;
     top: 1.5rem;
@@ -203,7 +207,7 @@ const t = dictionary(locale);
       height: 11.5rem;
       margin-right: 1.25rem;
     }
-    .language {
+    .controls {
       top: 0.75rem;
     }
   }

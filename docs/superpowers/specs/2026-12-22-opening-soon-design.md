@@ -106,7 +106,8 @@ before switching on can still list real addresses for up to five minutes. `robot
 - The action always opens the contact form, never an email link.
 - Without profile text in a language, the name falls back to "Portfolio", as elsewhere on the site, and the headline is
   left out. English text is never shown on another language's page.
-- The language button from phase 1 sits at the top right. There is no other navigation or footer, and no theme button; the
+- The language button from phase 1 sits at the top right. The theme button sits to its left (added at the
+  owner's request on 2026-12-23). There is no other navigation or footer; the
   page follows the device or the theme the visitor saved earlier **(call)**.
 
 ### Scene

@@ -62,11 +62,12 @@ test("the opening page shows the name, status, headline, note and the contact fo
   expect(body).not.toContain("mailto:");
 });
 
-test("the opening page keeps the skip link and the language button and has no way to the real site", async () => {
+test("the opening page keeps the skip link, the theme and language buttons, and has no way to the real site", async () => {
   const html = await render("en");
   expect(html).toContain('href="#main"');
   expect(html).toContain('id="main"');
   expect(html).toContain('data-language="fr"');
+  expect(html).toMatch(/<button[^>]*data-theme-toggle/);
   for (const gone of ["home-work", "home-journal", "/en/projects", "/en/blog", "/en/about"]) {
     expect(html, gone).not.toContain(gone);
   }

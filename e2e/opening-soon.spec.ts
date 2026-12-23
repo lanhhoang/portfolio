@@ -185,3 +185,30 @@ test("the lamp, the door and the floor light share one moment, and reduced motio
   await page.goto("/en");
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
+
+test("the theme button changes the scene, is remembered and stays clear of the rest", async ({
+  page,
+}) => {
+  await switchOn();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.goto("/en");
+  const wall = () => page.locator(".scene").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await wall()).toBe("rgb(220, 220, 216)");
+  const button = page.getByRole("button", { name: "Theme: system" });
+  const [theme, language, lamp] = await Promise.all(
+    [button, page.locator("a[data-language]"), page.locator(".lamp")].map((l) => l.boundingBox()),
+  );
+  if (!theme || !language || !lamp)
+    throw new Error("the theme button, language or lamp is missing");
+  expect(theme.width).toBeGreaterThanOrEqual(44);
+  expect(theme.height).toBeGreaterThanOrEqual(44);
+  expect(theme.x).toBeGreaterThanOrEqual(lamp.x + lamp.width);
+  expect(theme.x + theme.width).toBeLessThanOrEqual(language.x);
+  await button.click();
+  await expect(page.getByRole("button", { name: "Theme: dark" })).toBeVisible();
+  expect(await wall()).toBe("rgb(18, 20, 19)");
+  await page.locator("a[data-language]").click();
+  await expect(page).toHaveURL(/\/fr$/);
+  expect(await wall()).toBe("rgb(18, 20, 19)");
+});
