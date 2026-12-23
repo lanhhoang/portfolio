@@ -112,10 +112,10 @@ test("a project detail page links only its public translations and has an absolu
   expect(page).toContain('hreflang="x-default" href="https://example.test/en/projects/rocket"');
   expect(page).not.toContain("ten-lua");
   expect(page).not.toContain('<link rel="alternate" hreflang="vi"');
-  // The switcher links French and marks Vietnamese unavailable.
+  // The language button opens French and never the scheduled Vietnamese page.
   expect(page).toContain('href="/fr/projects/fusee"');
   expect(page).not.toContain('href="/vi');
-  expect(page).toContain("not available in this language");
+  expect(page).toContain('data-language="fr"');
   expect(page).toContain('data-testid="article-body"');
   expect(page).toContain("<p>Body **bold**</p>");
   expect(page).toContain('href="https://live.example"');

@@ -127,7 +127,7 @@ Copy, exactly:
   `public-layout.test.ts`: with `openingSoon: true`, the header has the name and the language button but no link to `/en/projects`; the footer is still there. `contrast.test.ts`: add `ink`, `muted` and `accent` on `line`, each 4.5.
 
 - [ ] **Step 2: Run** `pnpm vitest run test/pages test/design`. Expected: FAIL on the new cases.
-- [ ] **Step 3: Add `chrome`** to the layout and a matching prop to `SiteHeader`.
+- [ ] **Step 3: Add `chrome`** to the layout and a matching prop to `SiteHeader`. In `reduced`, also drop the negative margin phase 1 puts around the language button; without the section links it would pull the button over the name.
 - [ ] **Step 4: Add the scene colours** to `global.css` as `light-dark()` tokens with the mock's values: `--scene-wall`, `--scene-light`, `--scene-floor`, `--scene-doorway`, `--scene-leaf`. Only `#c6c6c1` is new; add it to the `DESIGN.md` frontmatter as `floor-light`, with `floor-dark` `#1b1e1c`.
 - [ ] **Step 5: Build `OpeningSoon.astro`** from the mock: same geometry, timing and breakpoint, in a scoped `<style>`. Replace the mock's `EN` with the real `LanguageSwitcher`. The name wraps by itself instead of `<br>`: give the `h1` a `max-width` of `4.1em` and `overflow-wrap: break-word`. Keep hyphenated words whole in the headline, as the home label does.
 - [ ] **Step 6: Use it in the home page** when `Astro.locals.openingSoon`, with `chrome="none"` and without querying projects or posts. The page keeps its existing `SeoHead`.

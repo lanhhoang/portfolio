@@ -1,0 +1,29 @@
+---
+interface Props {
+  name: "globe" | "sun" | "moon" | "monitor";
+  class?: string;
+}
+
+const { name, class: className } = Astro.props;
+// DESIGN.md: icons are only for the language and theme controls. Text colour, square ends, no fill.
+const PATHS = {
+  globe:
+    "M10 2.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15M10 2.5c-4.5 4.5-4.5 10.5 0 15c4.5-4.5 4.5-10.5 0-15M2.5 10h15",
+  sun: "M10 6.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M10 1v2.5M10 16.5V19M1 10h2.5M16.5 10H19M3.6 3.6l1.8 1.8M14.6 14.6l1.8 1.8M3.6 16.4l1.8-1.8M14.6 5.4l1.8-1.8",
+  moon: "M16.5 12A7 7 0 0 1 8 3.5a7 7 0 1 0 8.5 8.5Z",
+  monitor: "M2.5 3.5h15v10h-15ZM10 13.5V17M6 17h8",
+};
+---
+
+<svg
+  aria-hidden="true"
+  width="20"
+  height="20"
+  viewBox="0 0 20 20"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.5"
+  class={className}
+>
+  <path d={PATHS[name]}></path>
+</svg>

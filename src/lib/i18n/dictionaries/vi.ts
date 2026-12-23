@@ -10,8 +10,12 @@ export const vi: Dictionary = {
     resume: "Hồ sơ",
     contact: "Liên hệ",
   },
-  theme: { toggle: "Giao diện tối" },
-  language: { label: "Ngôn ngữ", unavailable: "chưa có bằng ngôn ngữ này" },
+  theme: { system: "Giao diện: theo hệ thống", light: "Giao diện: sáng", dark: "Giao diện: tối" },
+  language: {
+    label: "Ngôn ngữ",
+    switchTo: (current: string, next: string) => `${current}, chuyển sang ${next}`,
+    unavailable: (current: string) => `${current}, trang này không có ngôn ngữ khác`,
+  },
   missing: {
     notice: "Trang này chưa có bản tiếng Việt.",
     readEnglish: "Đọc bản tiếng Anh",
@@ -23,7 +27,6 @@ export const vi: Dictionary = {
   },
   home: {
     getInTouch: "Liên hệ với tôi",
-    alsoIn: "Bằng các ngôn ngữ khác của tôi",
     workHeading: "Dự án nổi bật",
     allWork: "Tất cả dự án",
     emptyWork: "Chưa có dự án nào bằng tiếng Việt.",

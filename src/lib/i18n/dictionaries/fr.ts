@@ -10,8 +10,12 @@ export const fr: Dictionary = {
     resume: "CV",
     contact: "Contact",
   },
-  theme: { toggle: "Thème sombre" },
-  language: { label: "Langue", unavailable: "non disponible dans cette langue" },
+  theme: { system: "Thème : système", light: "Thème : clair", dark: "Thème : sombre" },
+  language: {
+    label: "Langue",
+    switchTo: (current: string, next: string) => `${current}, passer en ${next}`,
+    unavailable: (current: string) => `${current}, aucune autre langue pour cette page`,
+  },
   missing: {
     notice: "Cette page n’est pas encore disponible en français.",
     readEnglish: "Lire la version anglaise",
@@ -23,7 +27,6 @@ export const fr: Dictionary = {
   },
   home: {
     getInTouch: "Me contacter",
-    alsoIn: "Dans mes autres langues",
     workHeading: "Réalisations choisies",
     allWork: "Toutes les réalisations",
     emptyWork: "Aucun projet publié en français pour l’instant.",

@@ -8,7 +8,7 @@ interface FirstPaint {
 }
 type Probed = Window & { __firstPaint?: FirstPaint };
 
-test("theme toggle persists and no flash", async ({ page }) => {
+test("the theme button cycles, persists and does not flash", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") problems.push(m.text());
@@ -17,11 +17,11 @@ test("theme toggle persists and no flash", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/en");
 
-  const toggle = page.getByRole("button", { name: "Dark theme" });
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await toggle.click();
+  await page.getByRole("button", { name: "Theme: system" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const dark = page.getByRole("button", { name: "Theme: dark" });
+  await expect(dark).toHaveAttribute("title", "Theme: dark");
+  await expect(dark.locator("svg:visible")).toHaveCount(1);
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
 
   // On the next navigation, record how the very first rendered <body> looks.
@@ -46,7 +46,36 @@ test("theme toggle persists and no flash", async ({ page }) => {
   expect(first?.scheme).toBe("dark");
   expect(first?.background).toBe(settled);
   expect(first?.background).not.toBe("rgba(0, 0, 0, 0)");
+
+  // The saved theme continues in the same order: dark, light, then back to the device's.
+  await page.getByRole("button", { name: "Thème : sombre" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
+  await page.getByRole("button", { name: "Thème : clair" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "system");
+  await expect(page.getByRole("button", { name: "Thème : système" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull();
   expect(problems).toEqual([]);
+});
+
+test("the theme button still cycles when browser storage is blocked", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    });
+  });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/en");
+  for (const theme of ["dark", "light", "system"]) {
+    await page.getByRole("button", { name: /^Theme: / }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.getByRole("button", { name: `Theme: ${theme}` })).toBeVisible();
+  }
+  expect(errors).toEqual([]);
 });
 
 test("the inline theme script is allowed by the content security policy", async ({ request }) => {
@@ -61,18 +90,52 @@ test("the inline theme script is allowed by the content security policy", async 
   }
 });
 
-test("language switcher on home", async ({ page }) => {
+test("the language button cycles through the languages on home", async ({ page }) => {
   await page.goto("/en");
-  const nav = page.getByRole("navigation", { name: "Language" });
-  await expect(nav.locator("[aria-current]")).toContainText("English");
-  await nav.getByRole("link", { name: "Français" }).click();
-  await expect(page).toHaveURL(/\/fr$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  const french = page.getByRole("navigation", { name: "Langue" });
-  await expect(french.locator("[aria-current]")).toContainText("Français");
-  await french.getByRole("link", { name: "Tiếng Việt" }).click();
-  await expect(page).toHaveURL(/\/vi$/);
-  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  for (const [label, code, next] of [
+    ["Language", "EN", "fr"],
+    ["Langue", "FR", "vi"],
+    ["Ngôn ngữ", "VI", "en"],
+  ]) {
+    const link = page.getByRole("navigation", { name: label }).getByRole("link");
+    await expect(link).toContainText(code);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/${next}$`));
+    await expect(page.locator("html")).toHaveAttribute("lang", next);
+  }
+});
+
+test("the language button follows Contact on the same line at every width", async ({ page }) => {
+  for (const width of [320, 390, 430, 540, 639, 640, 768, 900, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const locale of ["en", "fr", "vi"]) {
+      const at = `${locale} at ${width}px`;
+      await page.goto(`/${locale}`);
+      await page.evaluate(() => document.fonts.ready);
+      const contact = await page.locator('header a[href$="/contact"]').boundingBox();
+      const button = await page.locator("header [data-language]").boundingBox();
+      if (!contact || !button) throw new Error(`${at}: Contact or the language button is missing`);
+      expect(button.y, `${at}: same line`).toBe(contact.y);
+      expect(button.x, `${at}: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test.describe("with a mouse", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("the theme button darkens on hover, so it reads as a control", async ({ page }) => {
+    await page.goto("/en");
+    const button = page.getByRole("button", { name: "Theme: system" });
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    await expect(button).not.toHaveCSS("color", ink);
+    await button.hover();
+    await expect(button).toHaveCSS("color", ink);
+  });
 });
 
 test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {

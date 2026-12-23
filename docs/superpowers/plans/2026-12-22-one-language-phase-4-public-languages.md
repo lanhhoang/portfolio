@@ -186,7 +186,7 @@ Sitemap test: the opening soon sitemap also leaves out turned-off languages. Wit
 
 **Files:**
 
-- Modify: `src/components/public/LanguageSwitcher.astro`, `PRODUCT.md`, `DESIGN.md`, `README.md`
+- Modify: `src/components/public/LanguageSwitcher.astro`, `src/components/public/SiteHeader.astro`, `PRODUCT.md`, `DESIGN.md`, `README.md`
 - Test: `test/pages/layout.test.ts`
 
 **Interfaces:**
@@ -204,7 +204,7 @@ Sitemap test: the opening soon sitemap also leaves out turned-off languages. Wit
 | fr   | en, vi | none         | no link, muted (admin preview) |
 
 - [ ] **Step 2: Run** `pnpm vitest run test/pages/layout.test.ts`. Expected: FAIL on the new cases.
-- [ ] **Step 3: Implement** in the component's frontmatter: candidates must be public, and fewer than two public languages renders nothing.
+- [ ] **Step 3: Implement** in the component's frontmatter: candidates must be public, and fewer than two public languages renders nothing. In that case `SiteHeader` also drops the room phase 1 reserves beside Contact.
 - [ ] **Step 4: Update the docs.** `PRODUCT.md`: owner-controlled languages. `DESIGN.md` and `README.md`: when the button is hidden.
 - [ ] **Step 5: Run** `pnpm vitest run test/pages test/design`. Expected: PASS.
 - [ ] **Step 6: Gate and commit** `feat(public): offer only public languages`

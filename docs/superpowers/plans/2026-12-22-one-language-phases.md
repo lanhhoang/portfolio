@@ -26,7 +26,7 @@ The parent runs task 1 first. Here it moves to the last phase, because switches 
 
 ## Order and dependencies
 
-Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-one-language-phase-1-interface`, `-phase-2-opening-soon`, `-phase-3-country`, `-phase-4-public-languages`. The specs and these plans stay on `20261222-portfolio-v5-one-language-design`.
+Strictly sequential: each branch starts from `master` after the previous phase merges. Branch names use the system date at creation: `YYYYMMDD-portfolio-v5-one-language-phase-1-interface`, `-phase-2-opening-soon`, `-phase-3-country`, `-phase-4-public-languages`. The specs and these plans are on `master` (PR #116).
 
 - Phase 1 needs nothing. The middleware still saves every visited language, so the new button is remembered from day one.
 - Phase 2 needs phase 1's language button and `Icon`. **The domain can move after this phase**, following the launch notes it adds to `docs/operations.md`. Until phase 3, `/` uses the visitor's browser language.

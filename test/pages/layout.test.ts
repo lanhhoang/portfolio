@@ -15,38 +15,48 @@ async function render(
   return container.renderToString(component, { props });
 }
 
-test("the language switcher links only the published translations", async () => {
-  const html = await render(LanguageSwitcher, {
-    locale: "en",
-    alternates: [
-      { locale: "en", slug: "hello" },
-      { locale: "fr", slug: "bonjour" },
-    ],
-    path,
-  });
-  expect(html).toContain('href="/fr/blog/bonjour"');
-  expect(html).not.toContain('href="/vi');
-  expect(html).toContain('aria-current="true"');
-  expect(html).toContain("not available in this language");
+const all = "all" as const;
+const slugs = (...locales: string[]) =>
+  locales.map((locale) => ({ locale, slug: `${locale}-slug` }));
+
+test.each([
+  ["en", all, "fr", "/fr"],
+  ["fr", all, "vi", "/vi"],
+  ["vi", all, "en", "/en"],
+  ["en", slugs("en", "vi"), "vi", "/vi/blog/vi-slug"],
+])("the language button on %s (%j) opens %s", async (locale, alternates, next, href) => {
+  const html = await render(LanguageSwitcher, { locale, alternates, path });
+  expect(html.match(/<a\b/g)).toHaveLength(1);
+  expect(html).toContain(`href="${href}"`);
+  expect(html).toContain(`hreflang="${next}"`);
+  expect(html).toContain(`data-language="${next}"`);
 });
 
-test("the language switcher shows short codes and names each language in full", async () => {
-  const html = await render(LanguageSwitcher, { locale: "en", alternates: "all", path });
-  // The visible code stays in the accessible name (WCAG 2.5.3), followed by the full name.
-  expect(html).not.toMatch(/<(a|span)[^>]*aria-label=/);
-  expect(html).toMatch(
-    /<a[^>]*href="\/vi"[^>]*>\s*VI\s*<span class="sr-only"> Tiếng Việt<\/span>\s*<\/a>/,
-  );
-  expect(html).toMatch(/aria-current="true"[^>]*>\s*EN\s*<span class="sr-only"> English<\/span>/);
+test("the language button shows a globe and the code, and names both languages", async () => {
+  const html = await render(LanguageSwitcher, { locale: "en", alternates: all, path });
+  const link = /<a\b[\s\S]*?<\/a>/.exec(html)?.[0] ?? "";
+  expect(link).toMatch(/<svg[^>]*aria-hidden="true"/);
+  expect(link).toMatch(/>\s*EN\s*<\/span>/);
+  // The visible code stays in the accessible name (WCAG 2.5.3), followed by both languages.
+  expect(link).toMatch(/class="sr-only"[^>]*>\s*English, switch to Français\s*</);
+  expect(link).toContain('title="English, switch to Français"');
+  expect(link).not.toContain("aria-label");
 });
 
-test("alternates all links every language and none links no other", async () => {
-  const all = await render(LanguageSwitcher, { locale: "fr", alternates: "all", path });
-  expect(all).toContain('href="/en"');
-  expect(all).toContain('href="/vi"');
-  const none = await render(LanguageSwitcher, { locale: "fr", alternates: "none", path });
-  expect(none).not.toContain("href=");
-});
+test.each([
+  ["en", slugs("en"), "EN", "English, no other language for this page"],
+  ["fr", "none", "FR", "Français, aucune autre langue pour cette page"],
+])(
+  "the language button on %s (%j) is muted without another language",
+  async (locale, alternates, code, notice) => {
+    const html = await render(LanguageSwitcher, { locale, alternates, path });
+    expect(html).not.toMatch(/<a\b|href=|data-language/);
+    expect(html).toContain("text-muted");
+    expect(html).toMatch(new RegExp(`>\\s*${code}\\s*</span>`));
+    expect(html).toContain(`title="${notice}"`);
+    expect(html).toMatch(new RegExp(`class="sr-only"[^>]*>\\s*${notice}\\s*<`));
+  },
+);
 
 test("the missing translation notice speaks the page language and links the English page", async () => {
   const html = await render(MissingTranslation, { locale: "vi", enPath: "/en/about" });

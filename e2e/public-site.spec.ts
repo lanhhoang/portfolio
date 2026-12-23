@@ -41,10 +41,6 @@ test("visitor switches language on a detail page", async ({ page, baseURL }) => 
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
   const switcher = page.getByRole("navigation", { name: "Language" });
-  // Vietnamese is a draft, so it is listed as unavailable and is not a link.
-  await expect(switcher.getByRole("link", { name: "Tiếng Việt" })).toHaveCount(0);
-  await expect(switcher).toContainText("not available in this language");
-
   await switcher.getByRole("link", { name: "Français" }).click();
   await expect(page).toHaveURL(/\/fr\/blog\/e2e-bonjour$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
@@ -55,6 +51,10 @@ test("visitor switches language on a detail page", async ({ page, baseURL }) => 
   expect(head).toContain(`rel="canonical" href="${baseURL}/fr/blog/e2e-bonjour"`);
   expect(head).toContain('hreflang="en"');
   expect(head).not.toContain('hreflang="vi"');
+
+  // Vietnamese comes next in the order but is a draft, so the button goes back to English.
+  await page.getByRole("navigation", { name: "Langue" }).getByRole("link").click();
+  await expect(page).toHaveURL(/\/en\/blog\/e2e-hello$/);
 });
 
 test("a French list never shows English or hidden posts, and search stays in the language", async ({

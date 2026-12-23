@@ -15,8 +15,12 @@ export const en = {
     resume: "Résumé",
     contact: "Contact",
   },
-  theme: { toggle: "Dark theme" },
-  language: { label: "Language", unavailable: "not available in this language" },
+  theme: { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" },
+  language: {
+    label: "Language",
+    switchTo: (current: string, next: string) => `${current}, switch to ${next}`,
+    unavailable: (current: string) => `${current}, no other language for this page`,
+  },
   missing: {
     notice: "This page is not yet available in English.",
     readEnglish: "Read the English version",
@@ -28,7 +32,6 @@ export const en = {
   },
   home: {
     getInTouch: "Get in touch",
-    alsoIn: "In my other languages",
     workHeading: "Selected work",
     allWork: "All work",
     emptyWork: "No projects published in English yet.",
