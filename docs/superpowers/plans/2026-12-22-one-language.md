@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-one-language-design.md` (read it first; it wins on conflict)
 
+> **Changed by phase 2 (2026-12-23):** phase 2 created `site_settings` and `site-settings.ts`, so task 1 adds a column there and `getPublicLocales` lives in that file. In task 3 the opening soon decision runs before the language redirect, and its 503 for an unreadable setting stays. See the phase 4 file.
+
 ## Global Constraints
 
 - English is the default and always public. Order everywhere: en, fr, vi.
