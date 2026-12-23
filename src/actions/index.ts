@@ -1,6 +1,7 @@
 import { defineAction } from "astro:actions";
 import { requireAdmin } from "../lib/server/auth/guard";
 import { experience } from "./admin/experience";
+import { languages } from "./admin/languages";
 import { markdown } from "./admin/markdown";
 import { messages } from "./admin/messages";
 import { media } from "./admin/media";
@@ -38,6 +39,7 @@ export const server = {
     projects,
     posts,
     messages,
+    languages,
     site,
   },
 };

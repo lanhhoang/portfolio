@@ -57,6 +57,7 @@ test("the admin action tree has exactly the parent contract's names", () => {
       "messages.remove",
       "media.upload",
       "markdown.preview",
+      "languages.save",
       "site.save",
     ]
       .map((name) => `admin.${name}`)

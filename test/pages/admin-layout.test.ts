@@ -28,6 +28,7 @@ test("the admin shell shows the nav, marks the current page and offers a POST si
     "Skills",
     "Résumé",
     "Messages",
+    "Languages",
     "Site",
     "Sign out",
   ]) {

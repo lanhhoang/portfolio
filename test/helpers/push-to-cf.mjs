@@ -52,7 +52,7 @@ afterEach(() => {
 export const SEED = [
   `insert into admin_sessions values (1, 'token-${SENTINEL}', 1, 2, 3)`,
   "insert into admin_totp_state values (1, 58000000)",
-  "insert into site_settings (id, opening_soon, updated_at) values (1, 1, 1)",
+  `insert into site_settings (id, opening_soon, public_locales, updated_at) values (1, 1, '["en","vi"]', 1)`,
   `insert into contact_messages (id, name, email, subject, body, locale, ip_hash, created_at) values (4, 'O''Brien', 'a@b.test', 'Việt 🇻🇳', '${SENTINEL}'||char(13)||char(10)||'''); DROP TABLE posts;--', 'vi', 'h', 5)`,
   "insert into experiences (id, organization, started_on, position) values (2, 'Acme', '2020-01', 0)",
   "insert into experience_translations (id, experience_id, locale, role, summary_md) values (3, 2, 'en', 'Dev', 'one'||char(10)||'two')",

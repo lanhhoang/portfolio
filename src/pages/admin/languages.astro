@@ -1,0 +1,47 @@
+---
+import { actions } from "astro:actions";
+import FormMessage from "../../components/admin/FormMessage.astro";
+import PageHeader from "../../components/admin/PageHeader.astro";
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { afterSave, formErrors, wasOk } from "../../lib/admin/form-state";
+import { primaryClass } from "../../lib/admin/ui";
+import { DEFAULT_LOCALE, LOCALE_LABELS, LOCALES } from "../../lib/i18n/locales";
+import { getDb } from "../../lib/server/context";
+import { getPublicLocales } from "../../lib/server/content/site-settings";
+
+const save = Astro.getActionResult(actions.admin.languages.save);
+if (wasOk(save)) return Astro.redirect(afterSave(Astro.url));
+
+const failed = formErrors(save);
+// Fails loudly, unlike public pages: three ticks after a failed read would be saved as the choice.
+const enabled = await getPublicLocales(getDb());
+const saved = Astro.url.searchParams.get("saved") === "1";
+---
+
+<AdminLayout title="Languages">
+  <PageHeader title="Languages" />
+  <FormMessage error={failed?.errors.form} saved={saved} />
+  <form method="POST" action={actions.admin.languages.save} class="mt-4 grid gap-4">
+    <fieldset class="grid gap-2" aria-describedby="languages-help">
+      <legend class="font-medium">Public languages</legend>
+      <p id="languages-help" class="max-w-prose text-sm">
+        Visitors can see the site in these languages. You can edit all of them at any time.
+      </p>
+      {LOCALES.map((l) => (
+        <label class="flex items-center gap-2">
+          <input
+            type="checkbox"
+            name="language"
+            value={l}
+            checked={enabled.includes(l)}
+            disabled={l === DEFAULT_LOCALE}
+          >
+          {l === DEFAULT_LOCALE ? "English (default, always on)" : LOCALE_LABELS[l]}
+        </label>
+      ))}
+    </fieldset>
+    <div>
+      <button type="submit" class={primaryClass}>Save languages</button>
+    </div>
+  </form>
+</AdminLayout>

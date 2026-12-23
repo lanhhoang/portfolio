@@ -21,6 +21,7 @@ const ADMIN_PATHS = [
   "/admin/projects",
   "/admin/posts",
   "/admin/messages",
+  "/admin/languages",
   "/admin/site",
 ];
 const VIEWPORTS = [
