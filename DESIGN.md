@@ -252,7 +252,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Opening Soon Scene
 
-The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` while the owner keeps the site closed; it is an opening, not a maintenance notice.
+The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` (the public ones) while the owner keeps the site closed; it is an opening, not a maintenance notice.
 
 - **Scene:** Flat shapes in palette colours: a lamp hanging from the ceiling over the name, its light widening down the wall, an open door, and the light from the doorway on the floor. No shadows, gradients or outlines beyond the 1.5px door frame. All of it is hidden from screen readers.
 - **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the theme and language buttons sit outside it, at the top right, in ink. No header or footer.
