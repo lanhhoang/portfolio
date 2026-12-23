@@ -329,19 +329,19 @@
       "One typeface, Manrope Variable, with weight carrying the hierarchy.",
       "Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.",
       "Square corners everywhere. No radius.",
-      "One deep green accent, used only for the action, the focus outline and the text selection.",
+      "One deep green accent, used only for a page's main action, the skip link, the focus outline and the text selection.",
       "Underlined text links as the main interactive device; only the language and theme controls use an icon.",
       "One language per page, with missing translations shown as a notice, never silently replaced by English."
     ],
     "rules": [
       {
         "name": "The One Green Rule",
-        "body": "The accent appears only on the single action in the wall label, the focus outline and the text selection. If a new element wants green, it is probably wrong.",
+        "body": "The accent appears only on a page's main action, the skip link, the focus outline and the text selection. If a new element wants green, it is probably wrong.",
         "section": "colors"
       },
       {
         "name": "The Ink-Only Rule",
-        "body": "Text is ink or muted. The accent is the one exception, and only for the action. No other text colours are introduced.",
+        "body": "Text is ink or muted. The accent is the one exception, and only for a page's main action. No other text colours are introduced.",
         "section": "colors"
       },
       {
@@ -368,7 +368,7 @@
     "dos": [
       "Do set every heading in Manrope Variable at weight 600, with the tight tracking of the display and title scales.",
       "Do use the wall label, with its surface card, for the identity statement, in the page language only.",
-      "Do keep the accent to the single action, the focus outline and the text selection.",
+      "Do keep the accent to a page's main action, the skip link, the focus outline and the text selection.",
       "Do use underlined text as the link device.",
       "Do keep the 404 on the hall layout: a large display numeral on the left and the label card on the right.",
       "Do show a missing-translation notice in place of content when a translation is not published.",

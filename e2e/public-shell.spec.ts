@@ -105,18 +105,37 @@ test("the language button cycles through the languages on home", async ({ page }
   }
 });
 
-test("the language button shares a line with Contact at every width", async ({ page }) => {
-  for (const width of [320, 390, 768, 1024, 1440]) {
+test("the language button follows Contact on the same line at every width", async ({ page }) => {
+  for (const width of [320, 390, 430, 540, 639, 640, 768, 900, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     for (const locale of ["en", "fr", "vi"]) {
+      const at = `${locale} at ${width}px`;
       await page.goto(`/${locale}`);
       await page.evaluate(() => document.fonts.ready);
       const contact = await page.locator('header a[href$="/contact"]').boundingBox();
       const button = await page.locator("header [data-language]").boundingBox();
-      expect(button?.y, `${locale} at ${width}px`).toBe(contact?.y);
-      expect(button?.x ?? 0, `${locale} at ${width}px`).toBeGreaterThan(contact?.x ?? 0);
+      if (!contact || !button) throw new Error(`${at}: Contact or the language button is missing`);
+      expect(button.y, `${at}: same line`).toBe(contact.y);
+      expect(button.x, `${at}: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
     }
   }
+});
+
+test.describe("with a mouse", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("the theme button darkens on hover, so it reads as a control", async ({ page }) => {
+    await page.goto("/en");
+    const button = page.getByRole("button", { name: "Theme: system" });
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    await expect(button).not.toHaveCSS("color", ink);
+    await button.hover();
+    await expect(button).toHaveCSS("color", ink);
+  });
 });
 
 test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {

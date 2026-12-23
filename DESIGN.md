@@ -93,14 +93,14 @@ The public site is a gallery wall. The name hangs large at the bottom left of th
 
 The personality is quiet, exact and unhurried. Space is the main material: wide margins, a large gap between the hall and the works, and very few devices. The site refuses the hello-headline-plus-card-grid portfolio by saying less and setting it exactly. Hierarchy comes from weight and size inside one typeface, not from colour, ornament or a second family.
 
-The visitor is a recruiter or hiring manager who decides in seconds. The layout puts identity, role, kind of work and one next step on the first screen, with real proof below it. Verified against the build: the header, the name, the label, the three work labels and the journal rows are all present in `src/pages/[locale]/index.astro` and render as shown in `.impeccable/review/desktop.png` and `mobile.png`.
+The visitor is a recruiter or hiring manager who decides in seconds. The layout puts identity, role, kind of work and one next step on the first screen, with real proof below it. Verified against the build: the header, the name, the label, the three work labels and the journal rows are all present in `src/pages/[locale]/index.astro`.
 
 **Key Characteristics:**
 
 - One typeface, Manrope Variable, with weight carrying the hierarchy.
 - Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.
 - Square corners everywhere. No radius.
-- One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for the action, the focus outline and the text selection.
+- One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for a page's main action, the skip link, the focus outline and the text selection.
 - Underlined text links as the main interactive device; only the language and theme controls use an icon.
 - One language per page, with missing translations shown as a notice, never silently replaced by English.
 
@@ -110,7 +110,7 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 
 ### Primary
 
-- **Deep Gallery Green** (`#2f5d50` light / `#8cc2b0` dark, tokens `accent`): The only colour that signals action. Used for the "Get in touch" action, the focus outline and the text selection background. It is never used for large fills.
+- **Deep Gallery Green** (`#2f5d50` light / `#8cc2b0` dark, tokens `accent`): The only colour that signals action. Used for a page's main action ("Get in touch" on the wall label), the skip link, the focus outline and the text selection background. It is never used for large fills.
 - **Green Ink** (`#ffffff` light / `#121413` dark, tokens `accent-ink`): Text placed on the accent, for example the skip link when it is focused.
 
 ### Neutral
@@ -124,9 +124,9 @@ A near-monochrome wall: warm off-white or near-black, black or light ink, and on
 
 ### Named Rules
 
-**The One Green Rule.** The accent appears only on the single action in the wall label, the focus outline and the text selection. If a new element wants green, it is probably wrong.
+**The One Green Rule.** The accent appears only on a page's main action, the skip link, the focus outline and the text selection. If a new element wants green, it is probably wrong.
 
-**The Ink-Only Rule.** Text is ink or muted. The accent is the one exception, and only for the action. No other text colours are introduced.
+**The Ink-Only Rule.** Text is ink or muted. The accent is the one exception, and only for a page's main action. No other text colours are introduced.
 
 ## Typography
 
@@ -236,7 +236,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Theme Button (Footer)
 
-- **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text.
+- **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text. The icon is muted like the footer and turns to ink on hover.
 - **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
 
 ### Footer
@@ -249,7 +249,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 - **Do** set every heading in Manrope Variable at weight 600, with the tight tracking of the display and title scales.
 - **Do** use the wall label, with its surface card, for the identity statement, in the page language only.
-- **Do** keep the accent to the single action, the focus outline and the text selection.
+- **Do** keep the accent to a page's main action, the skip link, the focus outline and the text selection.
 - **Do** use underlined text as the link device. It is the world's native affordance, used in the header, the footer and the work list.
 - **Do** keep the 404 on the hall layout: a large display numeral on the left and the label card on the right.
 - **Do** show a missing-translation notice in place of content when a translation is not published.
