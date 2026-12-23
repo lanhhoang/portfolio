@@ -39,7 +39,7 @@ async function render(locale: Locale) {
   return container.renderToString(Home, {
     params: { locale },
     request: new Request(`http://localhost/${locale}`),
-    locals: { locale, adminSessionId: null, openingSoon: true, openingSoonReminder: false },
+    locals: { locale, adminSessionId: null, openingSoon: true, openingSoonReminder: null },
   });
 }
 

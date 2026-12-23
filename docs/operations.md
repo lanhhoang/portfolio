@@ -261,7 +261,7 @@ Nobody is alerted about a message while email is off, so look at the dashboard o
 
 To open the site: untick the box in `/admin/site` and save. Everything returns at once; content, publishing states and schedules were never changed. Check `/en/projects` in a private window. Search engines may take a while to notice.
 
-If the setting cannot be read, visitors get "This site is temporarily unavailable" (503) instead of the real site, and the log says `Opening soon setting could not be read`. The usual cause is a missing migration.
+If the setting cannot be read, visitors get "This site is temporarily unavailable" (503) instead of the real site, and the log says `Opening soon setting could not be read`. Every admin page shows a warning too. The usual cause is a missing migration. `/healthz` can still answer 200, because it does not check this setting.
 
 ## Cloudflare (workers.dev)
 

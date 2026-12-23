@@ -2,7 +2,11 @@ import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { expect, test } from "vitest";
 import AdminLayout from "../../src/layouts/AdminLayout.astro";
 
-async function render(path: string, adminSessionId: number | null, openingSoonReminder = false) {
+async function render(
+  path: string,
+  adminSessionId: number | null,
+  openingSoonReminder: App.Locals["openingSoonReminder"] = null,
+) {
   const container = await AstroContainer.create();
   return container.renderToString(AdminLayout, {
     props: { title: "Page" },
@@ -46,7 +50,13 @@ test("only the dashboard is current on /admin, and signed-out pages show no nav"
 });
 
 test("the reminder that visitors see the opening page links to its switch, only while it is on", async () => {
-  const on = await render("/admin/posts", 1, true);
+  const on = await render("/admin/posts", 1, "on");
   expect(on).toMatch(/<main[\s\S]*href="\/admin\/site"[^>]*>\s*Opening soon page is on/);
   expect(await render("/admin/posts", 1)).not.toContain("Opening soon page is on");
+});
+
+test("every admin page says so when the opening soon setting cannot be read", async () => {
+  const html = await render("/admin/posts", 1, "unreadable");
+  expect(html).toContain("The opening soon setting could not be read");
+  expect(html).toContain("Visitors see a temporary error instead of the site.");
 });

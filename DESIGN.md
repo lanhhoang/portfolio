@@ -255,6 +255,7 @@ The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` while the
 
 - **Scene:** Flat shapes in palette colours: a lamp hanging from the ceiling over the name, its light widening down the wall, an open door, and the light from the doorway on the floor. No shadows, gradients or outlines beyond the 1.5px door frame. All of it is hidden from screen readers.
 - **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the language button sits outside it, at the top right. No header, footer or theme button.
+- **Long names:** The name wraps by word inside the light, which holds about eight letters per line; a longer single word ("Christopher") breaks inside the word instead of leaving the light.
 - **Small screens:** Below 1024px the door moves under the text, at the right.
 - **Motion:** One moment, once per page load: the lamp's light widens while the door opens and the light spreads across the floor. All three start at 0.5s, last 2.6s and share `cubic-bezier(0.16, 1, 0.3, 1)`. The text never moves. With reduced motion the finished scene shows at once.
 

@@ -10,6 +10,8 @@ const locale = pickLocale(
   Astro.request.headers.get("accept-language"),
 );
 const t = dictionary(locale);
+// Astro renders this page without the middleware when the middleware fails, so `openingSoon` can be
+// missing: show the section links only when the site is known to be open.
 ---
 
 <PublicLayout
@@ -19,6 +21,7 @@ const t = dictionary(locale);
   alternates="none"
   path={(l) => routes.home(l)}
   noindex
+  chrome={Astro.locals.openingSoon === false ? "full" : "reduced"}
 >
   <section class="grid gap-10 lg:grid-cols-[1fr_26rem] lg:items-end lg:gap-24">
     <p aria-hidden="true" class="text-display">404</p>

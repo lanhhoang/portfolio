@@ -4,7 +4,8 @@ import { validateSession } from "../src/lib/server/auth/session";
 import { getOpeningSoon } from "../src/lib/server/content/site-settings";
 import { onRequest } from "../src/middleware";
 
-vi.mock("../src/lib/server/context", () => ({ getDb: () => ({}) }));
+const database = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("../src/lib/server/context", () => ({ getDb: database.open }));
 vi.mock("../src/lib/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/server/auth/session")>()),
   validateSession: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock("../src/lib/server/content/site-settings", () => ({ getOpeningSoon: vi.f
 const lookup = vi.mocked(validateSession);
 const openingSoon = vi.mocked(getOpeningSoon);
 beforeEach(() => {
+  database.open.mockReset().mockReturnValue({});
   lookup.mockReset();
   openingSoon.mockReset().mockResolvedValue(false);
 });
@@ -315,7 +317,7 @@ test("while the opening page is on, the signed-in owner gets the real site and a
   }
   const admin = await run(context({ path: "/admin", routePattern: "/admin", token: "t" }));
   expect(admin.rendered).toBe(1);
-  expect(admin.locals.openingSoonReminder).toBe(true);
+  expect(admin.locals.openingSoonReminder).toBe("on");
   const preview = await run(
     context({
       locale: "fr",
@@ -369,7 +371,48 @@ test("a setting that cannot be read closes the public pages and keeps the admin 
     signedIn();
     const admin = await run(context({ path: "/admin", routePattern: "/admin", token: "t" }));
     expect(admin.rendered).toBe(1);
-    expect(admin.locals.openingSoonReminder).toBe(false);
+    expect(admin.locals.openingSoonReminder).toBe("unreadable");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("a database that cannot be opened closes the public pages too", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    database.open.mockImplementation(() => {
+      throw new Error("unable to open database file");
+    });
+    const page = await run(context({ locale: "en", path: "/en", routePattern: "/[locale]" }));
+    expect(page.response.status).toBe(503);
+    expect(page.response.headers.get("cache-control")).toBe("no-store");
+    const missing = await run(context({ path: "/nope", routePattern: "/404" }));
+    expect(missing.rendered).toBe(1);
+    expect(missing.locals.openingSoon).toBe(true);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("the sitemap follows the setting, and the contact form's own submission always passes", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    openingSoon.mockResolvedValue(true);
+    const sitemap = await run(context({ path: "/sitemap.xml", routePattern: "/sitemap.xml" }));
+    expect(sitemap.rendered).toBe(1);
+    expect(sitemap.locals.openingSoon).toBe(true);
+    const send = await run(
+      context({
+        path: "/_actions/contact.send",
+        method: "POST",
+        routePattern: "/_actions/[...path]",
+      }),
+    );
+    expect(send.rendered).toBe(1);
+    openingSoon.mockRejectedValue(new Error("no such table: site_settings"));
+    const closed = await run(context({ path: "/sitemap.xml", routePattern: "/sitemap.xml" }));
+    expect(closed.response.status).toBe(503);
+    expect(closed.rendered).toBe(0);
   } finally {
     log.mockRestore();
   }

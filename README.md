@@ -122,7 +122,7 @@ runs the Worker in local workerd with state under `.cloudflare/state`.
 - To change the schema, edit `src/lib/server/db/schema.ts`, run `pnpm db:generate --name <change>` and commit `drizzle/` with the schema. Migration files are named `<UTC YYYYMMDDHHmmss>_<change>.sql`. Never hand-edit generated files.
 - `/healthz` returns 200 only after a query against the migrated database (503 otherwise). The compose healthcheck reads it.
 - Tests use an in-memory database (`createTestDb()` in `test/helpers/db.ts`); e2e uses a fresh `tmp/e2e-data`.
-- `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` once (and after pulling a new migration) before `pnpm dev`, or `/healthz` and the public pages answer 503.
+- `pnpm dev` does not migrate. Run `node scripts/migrate.mjs` once (and after pulling a new migration) before `pnpm dev`, or `/healthz` answers 503 (new database) or the public pages do (missing the `site_settings` migration, which `/healthz` does not check).
 
 ## Owner login
 

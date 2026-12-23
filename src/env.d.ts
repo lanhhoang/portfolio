@@ -6,7 +6,7 @@ declare namespace App {
     adminSessionId: number | null;
     /** Set by middleware: this response shows a visitor the opening-soon state, not the real site. */
     openingSoon: boolean;
-    /** Set by middleware on admin pages: the owner is signed in and the opening page is on. */
-    openingSoonReminder: boolean;
+    /** Set by middleware on the signed-in owner's admin pages: "on", "unreadable", or null while off. */
+    openingSoonReminder: "on" | "unreadable" | null;
   }
 }

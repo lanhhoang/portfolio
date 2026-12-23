@@ -110,7 +110,7 @@ test("while visitors see the opening page, the header keeps only the name and th
     },
     slots: { default: "<p>body</p>" },
     request: new Request("http://localhost/en/contact"),
-    locals: { locale: "en", adminSessionId: null, openingSoon: true, openingSoonReminder: false },
+    locals: { locale: "en", adminSessionId: null, openingSoon: true, openingSoonReminder: null },
   });
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   expect(header).toContain("Portfolio");
