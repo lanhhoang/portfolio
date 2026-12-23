@@ -18,7 +18,7 @@ test("the default drill run stops before any Docker work when node is unavailabl
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain(
-      "restore-drill: generating a pulled snapshot needs Node 24 and dev dependencies (pnpm install); or pass --snapshot <abs-dir>",
+      "restore-drill: generating a pulled snapshot needs Node 26 and dev dependencies (pnpm install); or pass --snapshot <abs-dir>",
     );
     expect(existsSync(marker)).toBe(false);
   } finally {
