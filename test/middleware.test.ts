@@ -1,7 +1,8 @@
 import type { APIContext, MiddlewareNext } from "astro";
 import { beforeEach, expect, test, vi } from "vitest";
-import { validateSession } from "../src/lib/server/auth/session";
-import { getOpeningSoon } from "../src/lib/server/content/site-settings";
+import { SESSION_COOKIE, validateSession } from "../src/lib/server/auth/session";
+import { getPost } from "../src/lib/server/content/public";
+import { getOpeningSoon, getPublicLocales } from "../src/lib/server/content/site-settings";
 import { onRequest } from "../src/middleware";
 
 const database = vi.hoisted(() => ({ open: vi.fn() }));
@@ -10,13 +11,21 @@ vi.mock("../src/lib/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/server/auth/session")>()),
   validateSession: vi.fn(),
 }));
-vi.mock("../src/lib/server/content/site-settings", () => ({ getOpeningSoon: vi.fn() }));
+vi.mock("../src/lib/server/content/site-settings", () => ({
+  getOpeningSoon: vi.fn(),
+  getPublicLocales: vi.fn(),
+}));
+vi.mock("../src/lib/server/content/public", () => ({ getPost: vi.fn(), getProject: vi.fn() }));
+const findPost = vi.mocked(getPost);
 const lookup = vi.mocked(validateSession);
 const openingSoon = vi.mocked(getOpeningSoon);
+const languages = vi.mocked(getPublicLocales);
 beforeEach(() => {
   database.open.mockReset().mockReturnValue({});
   lookup.mockReset();
+  findPost.mockReset().mockResolvedValue(null);
   openingSoon.mockReset().mockResolvedValue(false);
+  languages.mockReset().mockResolvedValue(["en", "fr", "vi"]);
 });
 
 interface FakeOptions {
@@ -25,6 +34,9 @@ interface FakeOptions {
   path?: string;
   routePattern?: string;
   token?: string;
+  slug?: string;
+  country?: string;
+  saved?: string;
 }
 function context({
   locale,
@@ -32,16 +44,24 @@ function context({
   path = "/",
   routePattern = "/",
   token,
+  slug,
+  country,
+  saved,
 }: FakeOptions = {}): APIContext {
   const url = new URL(path, "http://localhost:4321");
+  const cookies: Record<string, string | undefined> = { [SESSION_COOKIE]: token, language: saved };
+  const headers: HeadersInit = country ? { "cf-ipcountry": country } : {};
   return {
-    params: { locale },
+    params: { locale, slug },
     locals: {},
     url,
-    request: new Request(url, { method }),
+    request: new Request(url, { method, headers }),
     routePattern,
     cookies: {
-      get: () => (token === undefined ? undefined : { value: token }),
+      get: (name: string) => {
+        const value = cookies[name];
+        return value === undefined ? undefined : { value };
+      },
       set: vi.fn(),
       delete: vi.fn(),
     },
@@ -429,4 +449,137 @@ test("rendering the 404 page for the same request does not read the setting agai
   const { locals } = await run(second);
   expect(locals.openingSoon).toBe(true);
   expect(openingSoon).toHaveBeenCalledTimes(1);
+});
+
+test("the public languages are read once per request, also when its 404 page renders", async () => {
+  languages.mockResolvedValue(["en", "vi"]);
+  const first = context({ path: "/nope", routePattern: "/404" });
+  const second = context({ path: "/nope", routePattern: "/404" });
+  (second as { request: Request }).request = first.request;
+  await run(first);
+  await run(second);
+  for (const ctx of [first, first, second]) {
+    expect(await ctx.locals.publicLocales()).toEqual(["en", "vi"]);
+  }
+  expect(languages).toHaveBeenCalledTimes(1);
+});
+
+test("languages that cannot be read all stay public, and the failure is logged once", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (const fail of [
+      () => languages.mockRejectedValue(new Error("no such column: public_locales")),
+      () =>
+        database.open.mockImplementation(() => {
+          throw new Error("unable to open database file");
+        }),
+    ]) {
+      log.mockClear();
+      fail();
+      const ctx = context();
+      await run(ctx);
+      expect(await ctx.locals.publicLocales()).toEqual(["en", "fr", "vi"]);
+      expect(await ctx.locals.publicLocales()).toEqual(["en", "fr", "vi"]);
+      expect(log).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("requests that need no language never read the public languages", async () => {
+  for (const path of ["/media/x", "/healthz", "/language", "/robots.txt"]) {
+    const { rendered } = await run(context({ path, routePattern: path }));
+    expect(rendered, path).toBe(1);
+  }
+  expect(languages).not.toHaveBeenCalled();
+});
+
+const frenchAbout = {
+  locale: "fr",
+  path: "/fr/about",
+  routePattern: "/[locale]/about",
+  country: "VN",
+};
+const frenchPost = {
+  locale: "fr",
+  path: "/fr/blog/bonjour",
+  routePattern: "/[locale]/blog/[slug]",
+  slug: "bonjour",
+  country: "VN",
+};
+
+test("a page of a turned-off language redirects to the visitor's public one, for the owner too", async () => {
+  languages.mockResolvedValue(["en", "vi"]);
+  signedIn();
+  for (const extra of [{ method: "GET" }, { method: "HEAD" }, { token: "t" }]) {
+    const { response, rendered } = await run(context({ ...frenchAbout, ...extra }));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/vi/about");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(rendered).toBe(0);
+  }
+  const clicked = await run(context({ ...frenchAbout, saved: "en" }));
+  expect(clicked.response.headers.get("location")).toBe("/en/about");
+});
+
+test("an article of a turned-off language redirects to its own translation", async () => {
+  languages.mockResolvedValue(["en", "vi"]);
+  findPost.mockResolvedValue({
+    alternates: [{ locale: "vi", slug: "xin-chao" }],
+  } as Awaited<ReturnType<typeof getPost>>);
+  const { response } = await run(context(frenchPost));
+  expect(response.headers.get("location")).toBe("/vi/blog/xin-chao");
+  expect(findPost.mock.calls[0]?.[1]).toMatchObject({ locale: "fr", slug: "bonjour" });
+});
+
+test("a turned-off language still takes form posts and shows admin previews", async () => {
+  languages.mockResolvedValue(["en", "vi"]);
+  signedIn();
+  for (const options of [
+    { locale: "fr", path: "/fr/contact", method: "POST", routePattern: "/[locale]/contact" },
+    {
+      locale: "fr",
+      path: "/admin/preview/post/1/fr",
+      routePattern: "/admin/preview/[type]/[id]/[locale]",
+      token: "t",
+    },
+    { ...frenchAbout, locale: "vi", path: "/vi/about" },
+  ]) {
+    expect((await run(context(options))).rendered, options.path).toBe(1);
+  }
+});
+
+test("while the opening page is on, a turned-off language goes straight to a public opening page", async () => {
+  openingSoon.mockResolvedValue(true);
+  languages.mockResolvedValue(["en", "vi"]);
+  for (const [options, target] of [
+    [{ ...frenchAbout, path: "/fr", routePattern: "/[locale]" }, "/vi"],
+    [{ ...frenchAbout, path: "/fr/blog", method: "POST" }, "/vi"],
+    [frenchPost, "/vi"],
+    [{ ...frenchAbout, path: "/fr/contact?sent=1" }, "/vi/contact?sent=1"],
+  ] as const) {
+    const { response, rendered } = await run(context(options));
+    expect(response.status, options.path).toBe(302);
+    expect(response.headers.get("location"), options.path).toBe(target);
+    expect(response.headers.get("cache-control"), options.path).toBe("no-store");
+    expect(rendered, options.path).toBe(0);
+  }
+  // Its address would tell a visitor that the article exists.
+  expect(findPost).not.toHaveBeenCalled();
+});
+
+test("an unreadable opening soon setting closes a turned-off language too", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    openingSoon.mockRejectedValue(new Error("no such table: site_settings"));
+    languages.mockResolvedValue(["en", "vi"]);
+    const { response, rendered } = await run(context(frenchPost));
+    expect(response.status).toBe(503);
+    expect(rendered).toBe(0);
+    expect(findPost).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
+  }
 });

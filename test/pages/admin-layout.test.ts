@@ -1,6 +1,7 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { expect, test } from "vitest";
 import AdminLayout from "../../src/layouts/AdminLayout.astro";
+import { LOCALES } from "../../src/lib/i18n/locales";
 
 async function render(
   path: string,
@@ -11,7 +12,13 @@ async function render(
   return container.renderToString(AdminLayout, {
     props: { title: "Page" },
     request: new Request(`http://localhost${path}`),
-    locals: { adminSessionId, locale: null, openingSoon: false, openingSoonReminder },
+    locals: {
+      adminSessionId,
+      locale: null,
+      publicLocales: async () => LOCALES,
+      openingSoon: false,
+      openingSoonReminder,
+    },
     slots: { default: "<p>body</p>" },
   });
 }
@@ -28,6 +35,7 @@ test("the admin shell shows the nav, marks the current page and offers a POST si
     "Skills",
     "Résumé",
     "Messages",
+    "Languages",
     "Site",
     "Sign out",
   ]) {

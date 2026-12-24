@@ -246,22 +246,25 @@ Tick each item on the box, from a phone and a desktop on the LAN.
 
 ## Launch with the opening soon page
 
-The site can go live on its domain before the content exists. While the switch in `/admin/site` is on, visitors see only the opening page (`/en`, `/fr`, `/vi`) and the contact form; every other page sends them to the opening page. You see the real site while signed in, and every admin page shows "Opening soon page is on". The switch is off by default and works on the next request, without a deploy.
+The site can go live on its domain before the content exists. While the switch in `/admin/site` is on, visitors see only the opening page (`/en`, `/fr`, `/vi`; only the public languages) and the contact form; every other page sends them to the opening page. You see the real site while signed in, and every admin page shows "Opening soon page is on". The switch is off by default and works on the next request, without a deploy.
 
 Before you make the address public:
 
-- [ ] Profile text (name and headline) saved in each language. A language without it shows "Portfolio" and no headline, and search engines are told not to list it.
+- [ ] The public languages are the ones you want: `/admin/languages`. A language that is off has no opening page; its address goes to a public one.
+- [ ] Profile text (name and headline) saved in each public language. A language without it shows "Portfolio" and no headline, and search engines are told not to list it.
 - [ ] The public email and the links in the profile are real: the footer of the contact page shows them.
 - [ ] `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, so the form has a spam check.
 - [ ] `CONTACT_TO` empty until Resend works (see [Contact email (Resend) check](#contact-email-resend-check)). While it is empty, each message is saved, shows as **Delivery failed** and can be sent again later. With `CONTACT_TO` set but Resend not configured, messages are marked "delivered" though nothing was sent, and cannot be sent again.
 - [ ] The switch is on: `/admin/site`, tick "Opening soon page", Save.
-- [ ] Checked in a private window: `/en`, `/fr` and `/vi` show the opening page, `/en/projects` lands on `/en`, and a test message appears in `/admin/messages`.
+- [ ] Checked in a private window: `/en`, and `/fr` and `/vi` when they are public, show the opening page, `/en/projects` lands on `/en`, and a test message appears in `/admin/messages`.
 
 Nobody is alerted about a message while email is off, so look at the dashboard often.
 
 To open the site: untick the box in `/admin/site` and save. Everything returns at once; content, publishing states and schedules were never changed. Check `/en/projects` in a private window. Search engines may take a while to notice.
 
 If the setting cannot be read, visitors get "This site is temporarily unavailable" (503) instead of the real site, and the log says `Opening soon setting could not be read`. Every admin page shows a warning too. The usual cause is a missing migration. `/healthz` can still answer 200, because it does not check this setting.
+
+If only the public languages cannot be read, the site stays up with all three languages, so one you turned off is visible again. The log says `Public languages could not be read`, and `/admin/languages` shows an error page. The usual cause is a missing migration here too; your saved choice is kept.
 
 ## Cloudflare (workers.dev)
 
@@ -582,7 +585,7 @@ In the window:
 6. If a DNS record already uses the production hostname, write down its type, target and proxy setting, then remove only that record. A custom domain cannot be created over an existing record.
 7. Set `CF_DEPLOY_ENABLED` to `true`, merge the cutover pull request, and wait for Quality and then Deploy to pass for that exact commit. The migration step must have nothing to apply. Then set the variable back to `false`, whether the deploy passed or not.
 8. In the dashboard, check that the Worker owns the hostname, that its certificate is active, and that workers.dev and preview URLs are still off. Check that the hostname answers 403 from mobile data.
-9. Open the rule for your own address only and check: `/healthz`, `/en`, `/fr`, `/vi`, `/sitemap.xml` and the canonical links (production hostname), `/admin/login` with the authenticator code, one `/media/<key>`, `/en/resume.pdf`, and a real message from `/en/contact` that reaches your inbox. With the opening soon page on, check signed out first: `/en/projects` must land on `/en`, `/sitemap.xml` lists only home pages, and `/en/resume.pdf` redirects to `/en` until you sign in. Until Resend works, the message cannot reach your inbox: it must appear in `/admin/messages` as failed, with "CONTACT_TO is not set".
+9. Open the rule for your own address only and check: `/healthz`, each public language (`/en`, `/fr`, `/vi`; one that is turned off redirects to a public one), `/sitemap.xml` and the canonical links (production hostname), `/admin/login` with the authenticator code, one `/media/<key>`, `/en/resume.pdf`, and a real message from `/en/contact` that reaches your inbox. With the opening soon page on, check signed out first: `/en/projects` must land on `/en`, `/sitemap.xml` lists only home pages, and `/en/resume.pdf` redirects to `/en` until you sign in. Until Resend works, the message cannot reach your inbox: it must appear in `/admin/messages` as failed, with "CONTACT_TO is not set".
 10. Delete the zone rule and check from another connection. Set `CF_DEPLOY_ENABLED` to `true`.
 11. Home box: it is now staging and fallback. Make sure `SITE_URL` in `.env` is its LAN address, then `docker compose up -d`.
 12. Cron: replace the `backup.mjs` line with the `pull-prod.mjs` line ("Cron: three states"). Run one pull by hand and check the log the next morning.
@@ -693,7 +696,7 @@ Trusting forwarded headers would fix the first two. It changes authentication, s
    ```
 
 7. Detach the custom domain from the Worker in the dashboard, which also removes its DNS record, then immediately: `cloudflared tunnel route dns portfolio-fallback <hostname>`. If it reports an existing record, stop and look at it. Do not use `--overwrite-dns`. If you cannot create the route, attach the domain to the Worker again in the dashboard rather than leaving the hostname with neither.
-8. Check that the hostname answers 403 from mobile data. Then open the rule for your own address and check, from outside the LAN: `/healthz`, the three languages, canonical links, an image, the résumé PDF, a login with the authenticator code, one small edit, and one contact message that arrives.
+8. Check that the hostname answers 403 from mobile data. Then open the rule for your own address and check, from outside the LAN: `/healthz`, each public language (one that is turned off redirects), canonical links, an image, the résumé PDF, a login with the authenticator code, one small edit, and one contact message that arrives.
 9. If D1 answers, take one more pull into `$W` and compare its checksum with the pull you restored, as in "Drain". A difference is a write that landed late: copy it by hand now, or start again from step 3.
 10. Delete the zone rule. Put the `backup.mjs` cron line back, run one backup and check it. The home box is now authoritative.
 

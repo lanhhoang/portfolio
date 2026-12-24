@@ -1,0 +1,1 @@
+ALTER TABLE `site_settings` ADD `public_locales` text;

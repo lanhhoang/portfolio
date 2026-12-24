@@ -1,5 +1,6 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { expect, test } from "vitest";
+import type { Locale } from "../../src/lib/i18n/locales";
 import NotFound from "../../src/pages/404.astro";
 
 async function render(headers: Record<string, string>, path = "/nope") {
@@ -21,6 +22,17 @@ test("the not-found page speaks the visitor's language", async () => {
 test("a dead link keeps the language of its address, whatever the visitor's own", async () => {
   const headers = { "cf-ipcountry": "VN", "accept-language": "vi" };
   expect(await render(headers, "/en/nope")).toContain('<html lang="en"');
+});
+
+test("a dead link in a turned-off language opens in the visitor's own", async () => {
+  const enabled: Locale[] = ["en", "vi"];
+  const locals: Partial<App.Locals> = { publicLocales: async () => enabled };
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(NotFound, {
+    request: new Request("http://localhost/fr/nope", { headers: { "cf-ipcountry": "VN" } }),
+    locals: locals as App.Locals,
+  });
+  expect(html).toContain('<html lang="vi"');
 });
 
 test("the not-found page links to other sections only when the site is known to be open", async () => {

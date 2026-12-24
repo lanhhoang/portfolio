@@ -1,12 +1,19 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { expect, test } from "vitest";
+import { LOCALES } from "../../src/lib/i18n/locales";
 import Site from "../../src/pages/admin/site.astro";
 
 async function render(openingSoonReminder: App.Locals["openingSoonReminder"]) {
   const container = await AstroContainer.create();
   return container.renderToString(Site, {
     request: new Request("http://localhost/admin/site"),
-    locals: { adminSessionId: 1, locale: null, openingSoon: false, openingSoonReminder },
+    locals: {
+      adminSessionId: 1,
+      locale: null,
+      publicLocales: async () => LOCALES,
+      openingSoon: false,
+      openingSoonReminder,
+    },
   });
 }
 

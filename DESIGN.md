@@ -232,7 +232,8 @@ Each component is a plain typographic element. Shape and colour come from the la
 ### Language Switcher (Header)
 
 - **Style:** One control after the section links, 44px high: a globe icon (20px, 1.5px stroke, text colour) and the current language's code at weight 600, centred in a fixed width so nothing shifts between languages. No border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
-- **Behaviour:** A plain link to the same page in the next language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
+- **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
+- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for it.
 - **Wrapping:** The last section link reserves the button's room, so the two always share a line.
 
 ### Missing-Translation Notice
@@ -251,7 +252,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Opening Soon Scene
 
-The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` while the owner keeps the site closed; it is an opening, not a maintenance notice.
+The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` (the public ones) while the owner keeps the site closed; it is an opening, not a maintenance notice.
 
 - **Scene:** Flat shapes in palette colours: a lamp hanging from the ceiling over the name, its light widening down the wall, an open door, and the light from the doorway on the floor. No shadows, gradients or outlines beyond the 1.5px door frame. All of it is hidden from screen readers.
 - **Text:** Inside the light: the name as the page title, the status in lede weight, the headline, a muted note and the action link to the contact form. Only the theme and language buttons sit outside it, at the top right, in ink. No header or footer.

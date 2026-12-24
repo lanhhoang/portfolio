@@ -1,11 +1,14 @@
 import { ActionError, getActionContext } from "astro:actions";
 import { defineMiddleware } from "astro:middleware";
-import { isLocale } from "./lib/i18n/locales";
+import { isLocale, LANGUAGE_COOKIE, LOCALES, type Locale } from "./lib/i18n/locales";
+import { routes } from "./lib/routes";
 import { adminGuardDecision, LOGIN_PATH } from "./lib/server/auth/guard";
 import { SESSION_COOKIE, sessionCookieOptions, validateSession } from "./lib/server/auth/session";
-import { getOpeningSoon } from "./lib/server/content/site-settings";
+import { languageRedirect } from "./lib/server/content/language-redirect";
+import { getOpeningSoon, getPublicLocales } from "./lib/server/content/site-settings";
 import { getDb } from "./lib/server/context";
 import { type OpeningSoonState, openingSoonDecision } from "./lib/server/opening-soon";
+import { visitorLocale } from "./lib/server/visitor";
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
@@ -80,12 +83,34 @@ function openingSoonState(request: Request): Promise<OpeningSoonState> {
   return read;
 }
 
+/** Never throws: when the setting cannot be read, every language stays public. */
+async function readPublicLocales(): Promise<readonly Locale[]> {
+  try {
+    return await getPublicLocales(getDb());
+  } catch (error) {
+    console.error("Public languages could not be read; all of them stay on.", error);
+    return LOCALES;
+  }
+}
+
+const publicLocalesReads = new WeakMap<Request, Promise<readonly Locale[]>>();
+/** One read per request, for the same reason as `openingSoonState`. */
+function publicLocales(request: Request): Promise<readonly Locale[]> {
+  let read = publicLocalesReads.get(request);
+  if (!read) {
+    read = readPublicLocales();
+    publicLocalesReads.set(request, read);
+  }
+  return read;
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const param = context.params.locale;
   if (param !== undefined && !isLocale(param)) {
     return secure(new Response(null, { status: 404 }), isAdminPath(context.url.pathname));
   }
   context.locals.locale = param ?? null;
+  context.locals.publicLocales = () => publicLocales(context.request);
 
   const actionContext = getActionContext(context);
   // Cacheable /media reads never touch the session: no DB lookup, no cookie renewal, no no-store.
@@ -142,15 +167,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   context.locals.openingSoon = false;
   context.locals.openingSoonReminder = null;
   const { pathname } = context.url;
+  const { method } = context.request;
   if (isAdminPath(pathname)) {
     if (session) {
       const state = await openingSoonState(context.request);
       context.locals.openingSoonReminder = state === "off" ? null : state;
     }
-  } else if (!session && (context.routePattern === "/404" || !ignoresOpeningSoon(pathname))) {
-    const state = await openingSoonState(context.request);
+  } else {
+    const visitor = !session && (context.routePattern === "/404" || !ignoresOpeningSoon(pathname));
+    const state = visitor ? await openingSoonState(context.request) : "off";
     const outcome = openingSoonDecision({ pathname, locale: context.locals.locale, state });
-    if (outcome === "home") return secure(context.redirect(`/${param}`, 302), true);
     if (outcome === "unavailable") {
       return secure(
         new Response("This site is temporarily unavailable. Please try again soon.", {
@@ -159,6 +185,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
         }),
         true,
       );
+    }
+    if (param !== undefined) {
+      const enabled = await context.locals.publicLocales();
+      const to = enabled.includes(param)
+        ? param
+        : visitorLocale(context.request, context.cookies.get(LANGUAGE_COOKIE)?.value, enabled);
+      // Must stay before the article lookup: a closed site may not reveal an article's address.
+      if (outcome === "home") return secure(context.redirect(routes.home(to), 302), true);
+      // Posts still render, so a contact form that is already open can be sent.
+      if (to !== param && (method === "GET" || method === "HEAD")) {
+        const { slug } = context.params;
+        const page = { url: context.url, slug, from: param, to, now: new Date() };
+        return secure(context.redirect(await languageRedirect(getDb(), page), 302), true);
+      }
     }
     context.locals.openingSoon = state !== "off";
   }

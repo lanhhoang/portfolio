@@ -272,6 +272,8 @@ export const siteSettings = sqliteTable("site_settings", {
   id: integer().primaryKey(),
   /** On: visitors see only the opening page and the contact form. */
   openingSoon: integer({ mode: "boolean" }).notNull().default(false),
+  /** JSON array of the languages visitors can see. Null: all of them. */
+  publicLocales: text(),
   updatedAt: timestamp().notNull(),
 });
 

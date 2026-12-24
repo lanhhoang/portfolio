@@ -1,15 +1,18 @@
 ---
 import PublicLayout from "../layouts/PublicLayout.astro";
-import { isLocale, LANGUAGE_COOKIE, LOCALES } from "../lib/i18n/locales";
+import { isLocale, LANGUAGE_COOKIE } from "../lib/i18n/locales";
 import { dictionary } from "../lib/i18n/t";
+import { publicLocalesOf } from "../lib/public/languages";
 import { routes } from "../lib/routes";
 import { visitorLocale } from "../lib/server/visitor";
 
-// A dead link under /en/... stays in English; any other address picks its language as `/` does.
+// A dead link under a public language stays in it; any other address picks its language as `/` does.
+const enabled = await publicLocalesOf(Astro.locals);
 const segment = Astro.url.pathname.split("/")[1];
-const locale = isLocale(segment)
-  ? segment
-  : visitorLocale(Astro.request, Astro.cookies.get(LANGUAGE_COOKIE)?.value, LOCALES);
+const locale =
+  isLocale(segment) && enabled.includes(segment)
+    ? segment
+    : visitorLocale(Astro.request, Astro.cookies.get(LANGUAGE_COOKIE)?.value, enabled);
 const t = dictionary(locale);
 // Astro renders this page without the middleware when the middleware fails, so `openingSoon` can be
 // missing: show the section links only when the site is known to be open.
