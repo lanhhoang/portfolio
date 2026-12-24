@@ -10,19 +10,22 @@ interface Props {
 const t = dictionary(Astro.props.locale);
 ---
 
-<button
-  type="button"
-  data-theme-toggle
-  data-label-system={t.theme.system}
-  data-label-light={t.theme.light}
-  data-label-dark={t.theme.dark}
-  hidden
-  class="inline-flex size-11 items-center justify-center hover:text-ink"
->
-  <Icon name="monitor" class="hidden in-data-[theme=system]:block" />
-  <Icon name="sun" class="hidden in-data-[theme=light]:block" />
-  <Icon name="moon" class="hidden in-data-[theme=dark]:block" />
-</button>
+{/* The box keeps the button's room while it is hidden, so the nav never shifts. */}
+<span class="inline-flex size-11">
+  <button
+    type="button"
+    data-theme-toggle
+    data-label-system={t.theme.system}
+    data-label-light={t.theme.light}
+    data-label-dark={t.theme.dark}
+    hidden
+    class="inline-flex size-11 items-center justify-center"
+  >
+    <Icon name="monitor" class="hidden in-data-[theme=system]:block" />
+    <Icon name="sun" class="hidden in-data-[theme=light]:block" />
+    <Icon name="moon" class="hidden in-data-[theme=dark]:block" />
+  </button>
+</span>
 
 <script>
   import { THEME_STORAGE_KEY } from "../../lib/theme/init-script";

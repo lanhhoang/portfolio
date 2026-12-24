@@ -3,7 +3,6 @@ import type { Alternate } from "../../lib/server/content/public";
 import { LOCALE_LABELS, LOCALES, type Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
 import { publicLocalesOf } from "../../lib/public/languages";
-import Icon from "./Icon.astro";
 
 interface Props {
   locale: Locale;
@@ -44,18 +43,17 @@ const label = next
         hreflang={next}
         data-language={next}
         title={label}
-        class="group inline-flex min-h-11 items-center gap-2 font-semibold"
+        class="group inline-flex min-h-11 min-w-11 items-center justify-center font-semibold"
       >
-        <Icon name="globe" />
-        <span class="w-6 text-center underline-offset-8 group-hover:underline">
-          {locale.toUpperCase()}
-        </span>
+        <span class="underline-offset-8 group-hover:underline">{locale.toUpperCase()}</span>
         <span class="sr-only">{label}</span>
       </a>
     ) : (
-      <span title={label} class="inline-flex min-h-11 items-center gap-2 font-semibold text-muted">
-        <Icon name="globe" />
-        <span class="w-6 text-center">{locale.toUpperCase()}</span>
+      <span
+        title={label}
+        class="inline-flex min-h-11 min-w-11 items-center justify-center font-semibold text-muted"
+      >
+        <span>{locale.toUpperCase()}</span>
         <span class="sr-only">{label}</span>
       </span>
     )}

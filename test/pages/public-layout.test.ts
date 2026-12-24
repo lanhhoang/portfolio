@@ -70,9 +70,13 @@ test("noindex and JSON-LD are opt-in and JSON-LD cannot close its script element
 
 test("the theme button is hidden until the script runs, so it never appears without working", async () => {
   const html = await render("en", "http://localhost/en");
-  // The button sits in the footer, so the header holds only name, sections and language.
-  const footer = html.slice(html.indexOf("<footer"));
-  const button = /<button[^>]*data-theme-toggle[\s\S]*?<\/button>/.exec(footer)?.[0] ?? "";
+  // One button per page, in the header after the language button.
+  expect(html.match(/<button[^>]*data-theme-toggle/g)).toHaveLength(1);
+  const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+  expect(header.indexOf("data-theme-toggle")).toBeGreaterThan(
+    header.indexOf('aria-label="Language"'),
+  );
+  const button = /<button[^>]*data-theme-toggle[\s\S]*?<\/button>/.exec(header)?.[0] ?? "";
   expect(button).toMatch(/^<button[^>]*\shidden/);
   expect(button).not.toContain("aria-pressed");
   expect(button.match(/<svg[^>]*aria-hidden="true"/g)).toHaveLength(3);
@@ -98,7 +102,7 @@ test("pages can add head tags through the head slot", async () => {
   expect(html.indexOf('rel="canonical"')).toBeLessThan(html.indexOf("</head>"));
 });
 
-test("while visitors see the opening page, the header keeps only the name and the language", async () => {
+test("while visitors see the opening page, the header keeps only the name, the language and the theme", async () => {
   const container = await AstroContainer.create();
   const html = await container.renderToString(PublicLayout, {
     props: {
@@ -120,7 +124,7 @@ test("while visitors see the opening page, the header keeps only the name and th
   });
   const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   expect(header).toContain("Portfolio");
-  expect(header).toContain('data-language="fr"');
+  expect(header).toMatch(/data-language="fr"[\s\S]*data-theme-toggle/);
   for (const href of ["/en/projects", "/en/blog", "/en/about", "/en/resume", "/en/contact"]) {
     expect(header, href).not.toContain(`href="${href}"`);
   }
@@ -128,7 +132,7 @@ test("while visitors see the opening page, the header keeps only the name and th
   expect(html).toContain('href="#main"');
 });
 
-test("with only English public, the header has no language button and reserves no room for it", async () => {
+test("with only English public, the header has no language button and reserves room for the theme button only", async () => {
   const header = async (enabled: Locale[]) => {
     const container = await AstroContainer.create();
     const locals: Partial<App.Locals> = {
@@ -151,11 +155,12 @@ test("with only English public, the header has no language button and reserves n
   };
   const two = await header(["en", "vi"]);
   expect(two).toContain('aria-label="Language"');
-  expect(two).toContain("last:pr-16");
-  expect(two).toContain("-ml-16");
+  expect(two).toContain("last:pr-25 sm:last:pr-28");
+  expect(two).toContain("-ml-25 sm:-ml-28");
   const one = await header(["en"]);
   expect(one).toContain('href="/en/contact"');
   expect(one).not.toContain('aria-label="Language"');
-  expect(one).not.toContain("last:pr-16");
-  expect(one).not.toContain("-ml-16");
+  expect(one).toContain("last:pr-14 sm:last:pr-17");
+  expect(one).toContain("-ml-14 sm:-ml-17");
+  expect(one).toContain("data-theme-toggle");
 });

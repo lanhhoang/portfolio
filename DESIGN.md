@@ -103,7 +103,7 @@ The visitor is a recruiter or hiring manager who decides in seconds. The layout 
 - Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.
 - Square corners everywhere. No radius.
 - One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for a page's main action, the skip link, the focus outline and the text selection.
-- Underlined text links as the main interactive device; only the language and theme controls use an icon.
+- Underlined text links as the main interactive device; only the theme control uses an icon.
 - One language per page, with missing translations shown as a notice, never silently replaced by English.
 
 ## Colors
@@ -165,7 +165,7 @@ The home first viewport is a two-part hall: the name fills the left column and t
 
 Work is a three-column grid from 768px (`md:grid-cols-3`) with 3rem column gaps and 8rem before the next section. Below 768px the works stack in one column. The journal list is a two-column row (12rem date, then title and excerpt) from 768px, and stacks below that.
 
-The header is one flex row: name on the left, then the section links followed by the language button, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
+The header is one flex row: name on the left, then the section links followed by the language and theme buttons, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
 
 Vertical rhythm: sections are separated by roughly 5 to 8rem (`pb-20` to `pb-32`) of empty wall. Gaps inside a section are 2.5rem or less.
 
@@ -181,7 +181,7 @@ Depth is communicated by the difference between canvas and surface, and by the f
 
 ## Shapes
 
-Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page. The language and theme icons are line drawings with square ends.
+Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page. The theme icons are line drawings with square ends.
 
 Placeholder plates for work are 5:2 rectangles with a 1px inset outline. Work images are `object-cover` to the same 5:2 frame.
 
@@ -231,24 +231,24 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Language Switcher (Header)
 
-- **Style:** One control after the section links, 44px high: a globe icon (20px, 1.5px stroke, text colour) and the current language's code at weight 600, centred in a fixed width so nothing shifts between languages. No border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
+- **Style:** One control after the section links, 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
 - **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
-- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for it.
-- **Wrapping:** The last section link reserves the button's room, so the two always share a line.
+- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for the language button.
+- **Wrapping:** The last section link reserves room for the language and theme buttons, so all three always share a line.
 
 ### Missing-Translation Notice
 
 - **Style:** A surface card (`max-w-md`, padding 2rem) containing a lede-weight notice and an underlined action to read the English version.
 - **Rule:** Shown instead of content whenever a translation does not exist. English text is never presented as localized.
 
-### Theme Button (Footer and Opening Soon Page)
+### Theme Button (Header and Opening Soon Page)
 
-- **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text. The icon is muted like the footer and turns to ink on hover.
-- **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
+- **Style:** One 44 × 44px button right after the language button, with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text.
+- **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs, with its space reserved.
 
 ### Footer
 
-- **Style:** Muted text, rights line on the left and the theme button beside it, contact links underlined on the right. Sits 8rem below the last section.
+- **Style:** Muted text, rights line on the left, contact links underlined on the right. Sits 8rem below the last section.
 
 ### Opening Soon Scene
 
@@ -281,5 +281,5 @@ The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` (the publ
 - **Don't** fall back silently to English on a non-English page.
 - **Don't** add section eyebrows or kicker labels above headings.
 - **Don't** add horizontal rules or dividers. Separation comes from space and the surface card.
-- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions, and the opening soon scene is the only picture made of shapes. Do not carry its lamp, door or light to another page.
+- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The theme control is the only exception, and the opening soon scene is the only picture made of shapes. Do not carry its lamp, door or light to another page.
 - **Don't** use emoji in the interface, public or admin. Icons are inline SVG in the text colour. Emoji the owner writes in content are shown as written.

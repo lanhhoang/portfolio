@@ -19,8 +19,8 @@ const t = dictionary(locale);
 
 <div class="scene">
   <div class="controls">
-    <ThemeToggle locale={locale} />
     <LanguageSwitcher locale={locale} alternates="all" path={(l) => routes.home(l)} />
+    <ThemeToggle locale={locale} />
   </div>
   <div class="wall">
     <div class="beam" aria-hidden="true"></div>
@@ -174,11 +174,11 @@ const t = dictionary(locale);
   }
   .controls {
     display: flex;
-    gap: 0.5rem;
     position: absolute;
     z-index: 1;
     top: 1.5rem;
     right: var(--gutter);
+    margin-right: -0.75rem;
   }
 
   @media (width < 1024px) {
