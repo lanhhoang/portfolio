@@ -155,12 +155,12 @@ test("with only English public, the header has no language button and reserves r
   };
   const two = await header(["en", "vi"]);
   expect(two).toContain('aria-label="Language"');
-  expect(two).toContain("last:pr-25");
-  expect(two).toContain("-ml-25");
+  expect(two).toContain("last:pr-25 sm:last:pr-28");
+  expect(two).toContain("-ml-25 sm:-ml-28");
   const one = await header(["en"]);
   expect(one).toContain('href="/en/contact"');
   expect(one).not.toContain('aria-label="Language"');
-  expect(one).toContain("last:pr-14");
-  expect(one).toContain("-ml-14");
+  expect(one).toContain("last:pr-14 sm:last:pr-17");
+  expect(one).toContain("-ml-14 sm:-ml-17");
   expect(one).toContain("data-theme-toggle");
 });

@@ -207,6 +207,8 @@ test("the theme button changes the scene, is remembered and stays clear of the r
   expect(theme.height).toBeGreaterThanOrEqual(44);
   expect(language.x).toBeGreaterThanOrEqual(lamp.x + lamp.width);
   expect(language.x + language.width).toBeLessThanOrEqual(theme.x);
+  const icon = await button.locator("svg:visible").boundingBox();
+  expect(icon && icon.x + icon.width, "the icon ends at the 20px margin").toBeCloseTo(300, 0);
   await button.click();
   await expect(page.getByRole("button", { name: "Theme: dark" })).toBeVisible();
   expect(await wall()).toBe("rgb(18, 20, 19)");
@@ -229,6 +231,8 @@ test("the reduced header fits the name, language and theme on a phone", async ({
   expect(name.x + name.width).toBeLessThanOrEqual(language.x);
   expect(language.x + language.width).toBeLessThanOrEqual(theme.x);
   expect(Math.abs(theme.y - language.y)).toBeLessThanOrEqual(1);
+  const icon = await page.locator("header [data-theme-toggle] svg:visible").boundingBox();
+  expect(icon && icon.x + icon.width, "the icon ends at the 20px margin").toBeCloseTo(300, 0);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

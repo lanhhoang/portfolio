@@ -174,6 +174,20 @@ test("the language and theme buttons follow Contact on the same line at every wi
   }
 });
 
+test("the theme icon ends at the page margin on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/en");
+  const icon = await page.locator("header [data-theme-toggle] svg:visible").boundingBox();
+  const margin = await page
+    .locator("header > div")
+    .evaluate(
+      (el) =>
+        el.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(el).paddingRight),
+    );
+  if (!icon) throw new Error("the theme icon is missing");
+  expect(Math.abs(icon.x + icon.width - margin)).toBeLessThanOrEqual(1);
+});
+
 test("the nav does not move when the theme button appears", async ({ page, browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const plain = await context.newPage();
