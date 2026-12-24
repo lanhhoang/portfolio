@@ -74,6 +74,7 @@ test("the opening page keeps the skip link, the theme and language buttons, and 
   expect(html).toContain('id="main"');
   expect(html).toContain('data-language="fr"');
   expect(html).toMatch(/<button[^>]*data-theme-toggle/);
+  expect(html).toMatch(/data-language="fr"[\s\S]*data-theme-toggle/);
   for (const gone of ["home-work", "home-journal", "/en/projects", "/en/blog", "/en/about"]) {
     expect(html, gone).not.toContain(gone);
   }

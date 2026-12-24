@@ -30,6 +30,30 @@ const turnFrenchOff = (openingSoon = 0) =>
     [openingSoon, '["en","vi"]'],
   );
 
+test("with only English public, the theme button follows Contact on the same line", async ({
+  page,
+}) => {
+  await sql(
+    "insert or replace into site_settings (id, opening_soon, public_locales, updated_at) values (1, 0, ?, 1)",
+    ['["en"]'],
+  );
+  for (const width of [320, 390, 640, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/en");
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator("header a[data-language]")).toHaveCount(0);
+    const contact = await page.locator('header a[href$="/contact"]').boundingBox();
+    const theme = await page.locator("header [data-theme-toggle]").boundingBox();
+    if (!contact || !theme) throw new Error(`${width}px: Contact or the theme button is missing`);
+    expect(Math.abs(theme.y - contact.y), `${width}px: same line`).toBeLessThanOrEqual(1);
+    expect(theme.x, `${width}px: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `${width}px: no sideways scroll`).toBeLessThanOrEqual(0);
+  }
+});
+
 /** Ticks exactly these languages in the admin and saves. */
 async function choose(page: Page, on: { fr: boolean; vi: boolean }) {
   await page.goto("/admin/languages");

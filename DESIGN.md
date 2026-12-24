@@ -165,7 +165,7 @@ The home first viewport is a two-part hall: the name fills the left column and t
 
 Work is a three-column grid from 768px (`md:grid-cols-3`) with 3rem column gaps and 8rem before the next section. Below 768px the works stack in one column. The journal list is a two-column row (12rem date, then title and excerpt) from 768px, and stacks below that.
 
-The header is one flex row: name on the left, then the section links followed by the language button, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
+The header is one flex row: name on the left, then the section links followed by the language and theme buttons, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
 
 Vertical rhythm: sections are separated by roughly 5 to 8rem (`pb-20` to `pb-32`) of empty wall. Gaps inside a section are 2.5rem or less.
 
@@ -233,22 +233,22 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 - **Style:** One control after the section links, 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
 - **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
-- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for it.
-- **Wrapping:** The last section link reserves the button's room, so the two always share a line.
+- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for the language button.
+- **Wrapping:** The last section link reserves room for the language and theme buttons, so all three always share a line.
 
 ### Missing-Translation Notice
 
 - **Style:** A surface card (`max-w-md`, padding 2rem) containing a lede-weight notice and an underlined action to read the English version.
 - **Rule:** Shown instead of content whenever a translation does not exist. English text is never presented as localized.
 
-### Theme Button (Footer and Opening Soon Page)
+### Theme Button (Header and Opening Soon Page)
 
-- **Style:** One 44 × 44px button with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text. The icon is muted like the footer and turns to ink on hover.
-- **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs.
+- **Style:** One 44 × 44px button right after the language button, with an icon for the current setting: sun for light, moon for dark, monitor for system. Icons are 20px, 1.5px stroke, square ends, in the text colour. No box and no visible text.
+- **Behaviour:** Each click moves to the next setting. From system the first click goes to the opposite of what the visitor sees, then the other theme, then system again. Light and dark are saved in local storage; system removes the saved value and follows the device. The accessible name and tooltip state the setting ("Theme: dark"). Hidden until JavaScript runs, with its space reserved.
 
 ### Footer
 
-- **Style:** Muted text, rights line on the left and the theme button beside it, contact links underlined on the right. Sits 8rem below the last section.
+- **Style:** Muted text, rights line on the left, contact links underlined on the right. Sits 8rem below the last section.
 
 ### Opening Soon Scene
 

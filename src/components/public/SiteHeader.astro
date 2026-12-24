@@ -5,13 +5,14 @@ import { dictionary } from "../../lib/i18n/t";
 import { publicLocalesOf } from "../../lib/public/languages";
 import { routes } from "../../lib/routes";
 import LanguageSwitcher from "./LanguageSwitcher.astro";
+import ThemeToggle from "./ThemeToggle.astro";
 
 interface Props {
   locale: Locale;
   name: string;
   alternates: Alternate[] | "all" | "none";
   path: (l: Locale, slug?: string) => string;
-  /** Only the name and the language button: visitors see this while the opening page is on. */
+  /** Only the name and the language and theme buttons: visitors see this while the opening page is on. */
   reduced?: boolean;
 }
 
@@ -36,16 +37,24 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
     <a href={routes.home(locale)} class="inline-flex min-h-11 items-center font-bold">
       {name}
     </a>
-    {/* The last link reserves the language button's width plus the gap, and the button moves back into
-        that room. So when Contact wraps, the button wraps with it and never sits alone on a line. */}
+    {/* The last link reserves the width of the language and theme buttons plus the gap, and the buttons
+        move back into that room. So when Contact wraps, they wrap with it and never sit alone on a line.
+        At the right edge, -mr-3 lines the theme icon up with the page margin, not its 44px box. */}
     {reduced ? (
-      <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+      <div class="-mr-3 flex items-center">
+        <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+        <ThemeToggle locale={locale} />
+      </div>
     ) : (
-      <div class="flex w-full flex-wrap items-center gap-x-3 gap-y-0 sm:gap-x-6 lg:w-auto">
+      <div class="flex w-full flex-wrap items-center gap-x-3 gap-y-0 sm:gap-x-6 lg:-mr-3 lg:w-auto">
         <nav aria-label={t.a11y.mainNav} class="contents">
           <ul class="contents">
             {items.map((item) => (
-              <li class:list={[hasLanguageButton && "last:pr-14 sm:last:pr-17"]}>
+              <li
+                class:list={[
+                  hasLanguageButton ? "last:pr-25 sm:last:pr-28" : "last:pr-14 sm:last:pr-17",
+                ]}
+              >
                 <a
                   href={item.href}
                   aria-current={isCurrent(item.href) ? "page" : undefined}
@@ -57,11 +66,15 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
             ))}
           </ul>
         </nav>
-        {hasLanguageButton && (
-          <div class="-ml-14 sm:-ml-17">
-            <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-          </div>
-        )}
+        <div
+          class:list={[
+            "flex items-center",
+            hasLanguageButton ? "-ml-25 sm:-ml-28" : "-ml-14 sm:-ml-17",
+          ]}
+        >
+          <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+          <ThemeToggle locale={locale} />
+        </div>
       </div>
     )}
   </div>

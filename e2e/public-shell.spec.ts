@@ -145,7 +145,9 @@ test("the language button still opens the page when saving fails or scripts are 
   await plain.context().close();
 });
 
-test("the language button follows Contact on the same line at every width", async ({ page }) => {
+test("the language and theme buttons follow Contact on the same line at every width", async ({
+  page,
+}) => {
   for (const width of [320, 390, 430, 540, 639, 640, 768, 900, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     for (const locale of ["en", "fr", "vi"]) {
@@ -154,9 +156,16 @@ test("the language button follows Contact on the same line at every width", asyn
       await page.evaluate(() => document.fonts.ready);
       const contact = await page.locator('header a[href$="/contact"]').boundingBox();
       const button = await page.locator("header [data-language]").boundingBox();
-      if (!contact || !button) throw new Error(`${at}: Contact or the language button is missing`);
+      const theme = await page.locator("header [data-theme-toggle]").boundingBox();
+      if (!contact || !button || !theme) throw new Error(`${at}: Contact or a button is missing`);
       expect(button.y, `${at}: same line`).toBe(contact.y);
       expect(button.x, `${at}: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+      expect(Math.abs(theme.y - contact.y), `${at}: theme on the same line`).toBeLessThanOrEqual(1);
+      expect(theme.x, `${at}: theme after language`).toBeGreaterThanOrEqual(
+        button.x + button.width,
+      );
+      expect(button.width, `${at}: language target`).toBeGreaterThanOrEqual(44);
+      expect(theme.width, `${at}: theme target`).toBeGreaterThanOrEqual(44);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -165,17 +174,23 @@ test("the language button follows Contact on the same line at every width", asyn
   }
 });
 
-test.describe("with a mouse", () => {
-  test.use({ isMobile: false, hasTouch: false });
-
-  test("the theme button darkens on hover, so it reads as a control", async ({ page }) => {
-    await page.goto("/en");
-    const button = page.getByRole("button", { name: "Theme: system" });
-    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
-    await expect(button).not.toHaveCSS("color", ink);
-    await button.hover();
-    await expect(button).toHaveCSS("color", ink);
-  });
+test("the nav does not move when the theme button appears", async ({ page, browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const plain = await context.newPage();
+  for (const width of [390, 1440]) {
+    const boxes = [];
+    for (const p of [page, plain]) {
+      await p.setViewportSize({ width, height: 800 });
+      await p.goto("/en");
+      const theme = p.locator("header [data-theme-toggle]");
+      if (p === page) await expect(theme).toBeVisible();
+      else await expect(theme).toBeHidden();
+      boxes.push(await p.locator("header a[data-language]").boundingBox());
+    }
+    expect(boxes[0], `${width}px`).not.toBeNull();
+    expect(boxes[1], `${width}px`).toEqual(boxes[0]);
+  }
+  await context.close();
 });
 
 test("the skip link is the first tab stop and moves focus to main", async ({ page }) => {

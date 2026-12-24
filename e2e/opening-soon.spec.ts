@@ -205,12 +205,32 @@ test("the theme button changes the scene, is remembered and stays clear of the r
     throw new Error("the theme button, language or lamp is missing");
   expect(theme.width).toBeGreaterThanOrEqual(44);
   expect(theme.height).toBeGreaterThanOrEqual(44);
-  expect(theme.x).toBeGreaterThanOrEqual(lamp.x + lamp.width);
-  expect(theme.x + theme.width).toBeLessThanOrEqual(language.x);
+  expect(language.x).toBeGreaterThanOrEqual(lamp.x + lamp.width);
+  expect(language.x + language.width).toBeLessThanOrEqual(theme.x);
   await button.click();
   await expect(page.getByRole("button", { name: "Theme: dark" })).toBeVisible();
   expect(await wall()).toBe("rgb(18, 20, 19)");
   await page.locator("a[data-language]").click();
   await expect(page).toHaveURL(/\/fr$/);
   expect(await wall()).toBe("rgb(18, 20, 19)");
+});
+
+test("the reduced header fits the name, language and theme on a phone", async ({ page }) => {
+  await switchOn();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/en/contact");
+  await page.evaluate(() => document.fonts.ready);
+  const [name, language, theme] = await Promise.all(
+    ['a[href="/en"]', "a[data-language]", "[data-theme-toggle]"].map((s) =>
+      page.locator(`header ${s}`).boundingBox(),
+    ),
+  );
+  if (!name || !language || !theme) throw new Error("the name or a button is missing");
+  expect(name.x + name.width).toBeLessThanOrEqual(language.x);
+  expect(language.x + language.width).toBeLessThanOrEqual(theme.x);
+  expect(Math.abs(theme.y - language.y)).toBeLessThanOrEqual(1);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });
