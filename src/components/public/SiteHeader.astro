@@ -2,7 +2,6 @@
 import type { Alternate } from "../../lib/server/content/public";
 import type { Locale } from "../../lib/i18n/locales";
 import { dictionary } from "../../lib/i18n/t";
-import { publicLocalesOf } from "../../lib/public/languages";
 import { routes } from "../../lib/routes";
 import LanguageSwitcher from "./LanguageSwitcher.astro";
 import ThemeToggle from "./ThemeToggle.astro";
@@ -18,7 +17,6 @@ interface Props {
 
 const { locale, name, alternates, path, reduced = false } = Astro.props;
 const t = dictionary(locale);
-const hasLanguageButton = (await publicLocalesOf(Astro.locals)).length > 1;
 const here = Astro.url.pathname.replace(/\/+$/, "");
 const items = [
   { href: routes.work(locale), label: t.nav.work },
@@ -32,33 +30,27 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
 
 <header>
   <div
-    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-2 sm:px-10 sm:py-7 lg:px-24"
+    class="mx-auto flex max-w-page flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-2 sm:px-10 sm:py-7 md:flex-nowrap lg:px-24"
   >
-    <a href={routes.home(locale)} class="inline-flex min-h-11 items-center font-bold">
+    {/* The width limit leaves room for the buttons, so a long name wraps beside them. */}
+    <a
+      href={routes.home(locale)}
+      class="inline-flex min-h-11 max-w-[calc(100%-7rem)] items-center font-bold wrap-anywhere md:max-w-none"
+    >
       {name}
     </a>
-    {/* The last link reserves the width of the language and theme buttons plus the gap, and the buttons
-        move back into that room. So when Contact wraps, they wrap with it and never sit alone on a line.
-        At the right edge, -mr-3 lines the theme icon up with the page margin, not its 44px box. */}
-    {reduced ? (
-      <div class="-mr-3 flex items-center">
-        <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-        <ThemeToggle locale={locale} />
-      </div>
-    ) : (
-      <div class="flex w-full flex-wrap items-center gap-x-3 gap-y-0 sm:gap-x-6 lg:-mr-3 lg:w-auto">
-        <nav aria-label={t.a11y.mainNav} class="contents">
-          <ul class="contents">
+    {/* Below md this wrapper is `contents`: the buttons join the name's row and the nav drops to a row of
+        its own. From md it is one row. The source order, and so the tab order, is always name, links, buttons. */}
+    <div class="contents md:ml-auto md:flex md:shrink-0 md:items-center md:gap-x-6">
+      {!reduced && (
+        <nav aria-label={t.a11y.mainNav} class="order-last w-full md:order-none md:w-auto">
+          <ul class="flex flex-wrap justify-between sm:justify-start sm:gap-x-6">
             {items.map((item) => (
-              <li
-                class:list={[
-                  hasLanguageButton ? "last:pr-25 sm:last:pr-28" : "last:pr-14 sm:last:pr-17",
-                ]}
-              >
+              <li class="group">
                 <a
                   href={item.href}
                   aria-current={isCurrent(item.href) ? "page" : undefined}
-                  class="inline-flex min-h-11 min-w-11 items-center justify-center font-medium underline-offset-8 sm:min-w-0 sm:justify-start hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
+                  class="inline-flex min-h-11 min-w-11 items-center justify-center text-[1rem] font-medium underline-offset-8 group-first:justify-start md:text-[length:inherit] hover:underline aria-[current=page]:underline aria-[current=page]:decoration-[1.5px]"
                 >
                   {item.label}
                 </a>
@@ -66,16 +58,12 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
             ))}
           </ul>
         </nav>
-        <div
-          class:list={[
-            "flex items-center",
-            hasLanguageButton ? "-ml-25 sm:-ml-28" : "-ml-14 sm:-ml-17",
-          ]}
-        >
-          <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
-          <ThemeToggle locale={locale} />
-        </div>
+      )}
+      {/* -mr-3 lines the theme icon up with the page margin, not its 44px box. */}
+      <div class="-mr-3 flex items-center">
+        <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
+        <ThemeToggle locale={locale} />
       </div>
-    )}
+    </div>
   </div>
 </header>

@@ -30,23 +30,29 @@ const turnFrenchOff = (openingSoon = 0) =>
     [openingSoon, '["en","vi"]'],
   );
 
-test("with only English public, the theme button follows Contact on the same line", async ({
+test("with only English public, the theme button sits beside the name on phones", async ({
   page,
 }) => {
   await sql(
     "insert or replace into site_settings (id, opening_soon, public_locales, updated_at) values (1, 0, ?, 1)",
     ['["en"]'],
   );
-  for (const width of [320, 390, 640, 1024, 1440]) {
+  for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/en");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator("header a[data-language]")).toHaveCount(0);
     const contact = await page.locator('header a[href$="/contact"]').boundingBox();
     const theme = await page.locator("header [data-theme-toggle]").boundingBox();
-    if (!contact || !theme) throw new Error(`${width}px: Contact or the theme button is missing`);
-    expect(Math.abs(theme.y - contact.y), `${width}px: same line`).toBeLessThanOrEqual(1);
-    expect(theme.x, `${width}px: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+    const name = await page.locator("header a").first().boundingBox();
+    if (!contact || !theme || !name) throw new Error(`${width}px: a header element is missing`);
+    expect(Math.abs(theme.y - name.y), `${width}px: level with the name`).toBeLessThanOrEqual(1);
+    if (width < 768) {
+      expect(contact.y, `${width}px: Contact below`).toBeGreaterThanOrEqual(theme.y + theme.height);
+    } else {
+      expect(Math.abs(theme.y - contact.y), `${width}px: one row`).toBeLessThanOrEqual(1);
+      expect(theme.x, `${width}px: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
+    }
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

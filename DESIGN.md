@@ -165,7 +165,7 @@ The home first viewport is a two-part hall: the name fills the left column and t
 
 Work is a three-column grid from 768px (`md:grid-cols-3`) with 3rem column gaps and 8rem before the next section. Below 768px the works stack in one column. The journal list is a two-column row (12rem date, then title and excerpt) from 768px, and stacks below that.
 
-The header is one flex row: name on the left, then the section links followed by the language and theme buttons, which wrap together onto their own lines on small screens. The footer sits 8rem below the content.
+From 768px the header is one row: name on the left, then the section links and the language and theme buttons on the right. Below 768px it is two rows: name and buttons, then the five links at 16px spread across the width (left aligned from 640px). French links may wrap below 360px. The footer sits 8rem below the content.
 
 Vertical rhythm: sections are separated by roughly 5 to 8rem (`pb-20` to `pb-32`) of empty wall. Gaps inside a section are 2.5rem or less.
 
@@ -233,8 +233,8 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 - **Style:** One control after the section links, 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
 - **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
-- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for the language button.
-- **Wrapping:** The last section link reserves room for the language and theme buttons, so all three always share a line.
+- **Hidden:** With only English public there is no button at all, in the header or on the opening soon page.
+- **Wrapping:** Below 768px the language and theme buttons sit beside the name, never among the links. A long name wraps in its own space.
 
 ### Missing-Translation Notice
 

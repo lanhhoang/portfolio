@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { sql } from "./fixtures";
 
 interface FirstPaint {
   theme: string | undefined;
@@ -145,33 +146,128 @@ test("the language button still opens the page when saving fails or scripts are 
   await plain.context().close();
 });
 
-test("the language and theme buttons follow Contact on the same line at every width", async ({
-  page,
-}) => {
-  for (const width of [320, 390, 430, 540, 639, 640, 768, 900, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 800 });
+const overflowOf = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** Boxes of the header's name, links and buttons, with each link's text edges and font size. */
+const headerOf = (page: Page) =>
+  page.locator("header").evaluate((header) => {
+    const box = (el: Element | null) => {
+      if (!el) throw new Error("a header element is missing");
+      const { left, right, top, bottom, width, height } = el.getBoundingClientRect();
+      return { left, right, top, bottom, width, height, middle: (top + bottom) / 2 };
+    };
+    const links = [...header.querySelectorAll("li a")];
+    return {
+      name: box(header.querySelector("a")),
+      language: box(header.querySelector("[data-language]")),
+      theme: box(header.querySelector("[data-theme-toggle]")),
+      links: links.map((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const text = range.getBoundingClientRect();
+        return {
+          ...box(link),
+          textLeft: text.left,
+          textRight: text.right,
+          size: getComputedStyle(link).fontSize,
+        };
+      }),
+    };
+  });
+
+test.describe("with a profile", () => {
+  const clean = async () => {
+    await sql("delete from profile_translations");
+    await sql("delete from profile");
+  };
+  const seed = async (name: string) => {
+    await sql("insert into profile (id, updated_at) values (1, 1)");
     for (const locale of ["en", "fr", "vi"]) {
-      const at = `${locale} at ${width}px`;
-      await page.goto(`/${locale}`);
-      await page.evaluate(() => document.fonts.ready);
-      const contact = await page.locator('header a[href$="/contact"]').boundingBox();
-      const button = await page.locator("header [data-language]").boundingBox();
-      const theme = await page.locator("header [data-theme-toggle]").boundingBox();
-      if (!contact || !button || !theme) throw new Error(`${at}: Contact or a button is missing`);
-      expect(button.y, `${at}: same line`).toBe(contact.y);
-      expect(button.x, `${at}: no overlap`).toBeGreaterThanOrEqual(contact.x + contact.width);
-      expect(Math.abs(theme.y - contact.y), `${at}: theme on the same line`).toBeLessThanOrEqual(1);
-      expect(theme.x, `${at}: theme after language`).toBeGreaterThanOrEqual(
-        button.x + button.width,
+      await sql(
+        "insert into profile_translations (profile_id, locale, display_name, headline) values (1, ?, ?, 'Dev')",
+        [locale, name],
       );
-      expect(button.width, `${at}: language target`).toBeGreaterThanOrEqual(44);
-      expect(theme.width, `${at}: theme target`).toBeGreaterThanOrEqual(44);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow, `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
     }
-  }
+  };
+  test.beforeEach(clean);
+  test.afterEach(clean);
+
+  test("the header is two rows on phones and one from 768px", async ({ page }) => {
+    await seed("Lanh Hoang");
+    for (const width of [320, 360, 375, 390, 430, 640, 767, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const locale of ["en", "fr", "vi"]) {
+        const at = `${locale} at ${width}px`;
+        await page.goto(`/${locale}`);
+        await page.evaluate(() => document.fonts.ready);
+        const { name, language, theme, links } = await headerOf(page);
+        expect(links, at).toHaveLength(5);
+        for (const button of [language, theme]) {
+          expect(Math.abs(button.middle - name.middle), `${at}: first row`).toBeLessThanOrEqual(1);
+        }
+        expect(name.right, `${at}: name, language`).toBeLessThanOrEqual(language.left);
+        expect(language.right, `${at}: language, theme`).toBeLessThanOrEqual(theme.left);
+        for (const target of [language, theme, ...links]) {
+          expect(target.width, `${at}: target width`).toBeGreaterThanOrEqual(44);
+          expect(target.height, `${at}: target height`).toBeGreaterThanOrEqual(44);
+        }
+        for (const link of links) {
+          expect(link.size, `${at}: link size`).toBe(width < 768 ? "16px" : "17px");
+          if (width < 768) {
+            expect(link.top, `${at}: links below`).toBeGreaterThanOrEqual(name.bottom);
+          } else {
+            expect(Math.abs(link.middle - name.middle), `${at}: one row`).toBeLessThanOrEqual(1);
+            expect(link.left, `${at}: after the name`).toBeGreaterThanOrEqual(name.right);
+            expect(link.right, `${at}: before the buttons`).toBeLessThanOrEqual(language.left);
+          }
+        }
+        if (width >= 360) {
+          for (const [i, link] of links.slice(1).entries()) {
+            expect(link.top, `${at}: links on one row`).toBe(links[i].top);
+            expect(link.textLeft - links[i].textRight, `${at}: link gap`).toBeGreaterThanOrEqual(8);
+          }
+        }
+        expect(await overflowOf(page), `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
+  test("a long owner name wraps and leaves the buttons at the top right", async ({ page }) => {
+    await seed("Alexandra Konstantinopoulou-Nguyen");
+    for (const [width, margin] of [
+      [320, 20],
+      [390, 20],
+      [768, 40],
+    ]) {
+      await page.setViewportSize({ width, height: 800 });
+      // Not the home page: its display-size name overflows by itself with a word this long.
+      await page.goto("/fr/about");
+      await page.evaluate(() => document.fonts.ready);
+      const at = `${width}px`;
+      const { name, language, theme, links } = await headerOf(page);
+      for (const button of [language, theme]) {
+        expect(Math.abs(button.middle - name.middle), `${at}: first row`).toBeLessThanOrEqual(1);
+      }
+      const nameText = await page
+        .locator("header a")
+        .first()
+        .evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().right;
+        });
+      expect(nameText, `${at}: the name stays clear`).toBeLessThanOrEqual(
+        width < 768 ? language.left : links[0].left,
+      );
+      const icon = await page.locator("header [data-theme-toggle] svg:visible").boundingBox();
+      if (!icon) throw new Error(`${at}: the theme icon is missing`);
+      expect(Math.abs(icon.x + icon.width - (width - margin)), `${at}: margin`).toBeLessThanOrEqual(
+        1,
+      );
+      expect(await overflowOf(page), `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
+    }
+  });
 });
 
 test("the theme icon ends at the page margin on a wide screen", async ({ page }) => {
