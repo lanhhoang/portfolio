@@ -4,7 +4,7 @@ export const fr: Dictionary = {
   site: { fallbackName: "Portfolio" },
   a11y: { skip: "Aller au contenu principal", mainNav: "Principale" },
   nav: {
-    work: "Réalisations",
+    work: "Projets",
     journal: "Journal",
     about: "À propos",
     resume: "CV",
@@ -27,13 +27,13 @@ export const fr: Dictionary = {
   },
   opening: {
     status: "Ce site ouvre bientôt.",
-    note: "Je prépare encore les réalisations à présenter ici.",
+    note: "Je prépare encore les projets à présenter ici.",
     action: "Me contacter",
   },
   home: {
     getInTouch: "Me contacter",
-    workHeading: "Réalisations choisies",
-    allWork: "Toutes les réalisations",
+    workHeading: "Projets choisis",
+    allWork: "Tous les projets",
     emptyWork: "Aucun projet publié en français pour l’instant.",
     journalHeading: "Dans le journal",
     allJournal: "Tous les articles",
@@ -41,14 +41,14 @@ export const fr: Dictionary = {
     empty: "Rien n’est encore publié.",
   },
   work: {
-    title: "Réalisations",
+    title: "Projets",
     description: "Les projets que j’ai conçus, avec mon rôle et ce qui a été livré.",
     empty: "Aucun projet publié en français pour l’instant.",
     noMatch: "Aucun projet ne correspond à votre recherche.",
     live: "Site en ligne",
     source: "Code source",
     role: "Rôle",
-    back: "Toutes les réalisations",
+    back: "Tous les projets",
     results: "Projets",
   },
   journal: {
