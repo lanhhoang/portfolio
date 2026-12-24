@@ -231,7 +231,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Language Switcher (Header)
 
-- **Style:** One control after the section links, 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
+- **Style:** One control after the section links (beside the name below 768px), 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
 - **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
 - **Hidden:** With only English public there is no button at all, in the header or on the opening soon page.
 - **Wrapping:** Below 768px the language and theme buttons sit beside the name, never among the links. A long name wraps in its own space.

@@ -49,7 +49,7 @@ export const fr: Dictionary = {
     source: "Code source",
     role: "Rôle",
     back: "Tous les projets",
-    results: "Projets",
+    results: "Liste des projets",
   },
   journal: {
     title: "Journal",

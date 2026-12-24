@@ -194,7 +194,7 @@ test.describe("with a profile", () => {
   test.afterEach(clean);
 
   test("the header is two rows on phones and one from 768px", async ({ page }) => {
-    await seed("Lanh Hoang");
+    await seed("Anthony Hoang");
     for (const width of [320, 360, 375, 390, 430, 640, 767, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       for (const locale of ["en", "fr", "vi"]) {
@@ -203,6 +203,14 @@ test.describe("with a profile", () => {
         await page.evaluate(() => document.fonts.ready);
         const { name, language, theme, links } = await headerOf(page);
         expect(links, at).toHaveLength(5);
+        expect(name.height, `${at}: the name on one line`).toBeLessThanOrEqual(45);
+        if (width < 768) {
+          const start = Math.abs(links[0].textLeft - name.left);
+          expect(start, `${at}: links start at the margin`).toBeLessThanOrEqual(1);
+        }
+        if (width === 640 || width === 767) {
+          expect(links[4].right, `${at}: links stay left`).toBeLessThan(width - 100);
+        }
         for (const button of [language, theme]) {
           expect(Math.abs(button.middle - name.middle), `${at}: first row`).toBeLessThanOrEqual(1);
         }
@@ -230,6 +238,21 @@ test.describe("with a profile", () => {
         }
         expect(await overflowOf(page), `${at}: no sideways scroll`).toBeLessThanOrEqual(0);
       }
+    }
+  });
+
+  test("the tab order is name, links, language, theme on a phone", async ({ page }) => {
+    await seed("Anthony Hoang");
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/en");
+    await page.locator("header a").first().focus();
+    const stops = ["Work", "Journal", "About", "Résumé", "Contact"].map((name) =>
+      page.locator("header").getByRole("link", { name, exact: true }),
+    );
+    stops.push(page.locator("header a[data-language]"), page.locator("[data-theme-toggle]"));
+    for (const stop of stops) {
+      await page.keyboard.press("Tab");
+      await expect(stop).toBeFocused();
     }
   });
 

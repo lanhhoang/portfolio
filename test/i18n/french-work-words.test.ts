@@ -9,5 +9,7 @@ test("French calls the work section Projets everywhere", () => {
   expect(fr.home.allWork).toBe("Tous les projets");
   expect(fr.work.back).toBe("Tous les projets");
   expect(fr.opening.note).toBe("Je prépare encore les projets à présenter ici.");
+  // The hidden heading over the list must not repeat the page title.
+  expect(fr.work.results).toBe("Liste des projets");
   expect(JSON.stringify(fr)).not.toMatch(/réalisation/i);
 });
