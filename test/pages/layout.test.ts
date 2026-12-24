@@ -35,10 +35,11 @@ test.each([
   expect(html).toContain(`data-language="${next}"`);
 });
 
-test("the language button shows a globe and the code, and names both languages", async () => {
+test("the language button shows only the code, and names both languages", async () => {
   const html = await render(LanguageSwitcher, { locale: "en", alternates: all, path });
   const link = /<a\b[\s\S]*?<\/a>/.exec(html)?.[0] ?? "";
-  expect(link).toMatch(/<svg[^>]*aria-hidden="true"/);
+  expect(link).not.toContain("<svg");
+  expect(link).toContain("min-w-11");
   expect(link).toMatch(/>\s*EN\s*<\/span>/);
   // The visible code stays in the accessible name (WCAG 2.5.3), followed by both languages.
   expect(link).toMatch(/class="sr-only"[^>]*>\s*English, switch to Français\s*</);
@@ -55,6 +56,8 @@ test.each([
     const html = await render(LanguageSwitcher, { locale, alternates, path });
     expect(html).not.toMatch(/<a\b|href=|data-language/);
     expect(html).toContain("text-muted");
+    expect(html).not.toContain("<svg");
+    expect(html).toContain("min-w-11");
     expect(html).toMatch(new RegExp(`>\\s*${code}\\s*</span>`));
     expect(html).toContain(`title="${notice}"`);
     expect(html).toMatch(new RegExp(`class="sr-only"[^>]*>\\s*${notice}\\s*<`));

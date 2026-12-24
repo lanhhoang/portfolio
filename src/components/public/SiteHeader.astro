@@ -45,7 +45,7 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
         <nav aria-label={t.a11y.mainNav} class="contents">
           <ul class="contents">
             {items.map((item) => (
-              <li class:list={[hasLanguageButton && "last:pr-16 sm:last:pr-19"]}>
+              <li class:list={[hasLanguageButton && "last:pr-14 sm:last:pr-17"]}>
                 <a
                   href={item.href}
                   aria-current={isCurrent(item.href) ? "page" : undefined}
@@ -58,7 +58,7 @@ const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`)
           </ul>
         </nav>
         {hasLanguageButton && (
-          <div class="-ml-16 sm:-ml-19">
+          <div class="-ml-14 sm:-ml-17">
             <LanguageSwitcher locale={locale} alternates={alternates} path={path} />
           </div>
         )}

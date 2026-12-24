@@ -103,7 +103,7 @@ The visitor is a recruiter or hiring manager who decides in seconds. The layout 
 - Flat surfaces: a white or dark label card on an off-white or near-black wall. No shadows, no gradients.
 - Square corners everywhere. No radius.
 - One deep green accent (`#2f5d50` light, `#8cc2b0` dark), used only for a page's main action, the skip link, the focus outline and the text selection.
-- Underlined text links as the main interactive device; only the language and theme controls use an icon.
+- Underlined text links as the main interactive device; only the theme control uses an icon.
 - One language per page, with missing translations shown as a notice, never silently replaced by English.
 
 ## Colors
@@ -181,7 +181,7 @@ Depth is communicated by the difference between canvas and surface, and by the f
 
 ## Shapes
 
-Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page. The language and theme icons are line drawings with square ends.
+Square. Every box is a rectangle with `border-radius: 0`. The only geometric device is the 1.5px underline under text links and the current page. The theme icons are line drawings with square ends.
 
 Placeholder plates for work are 5:2 rectangles with a 1px inset outline. Work images are `object-cover` to the same 5:2 frame.
 
@@ -231,7 +231,7 @@ Each component is a plain typographic element. Shape and colour come from the la
 
 ### Language Switcher (Header)
 
-- **Style:** One control after the section links, 44px high: a globe icon (20px, 1.5px stroke, text colour) and the current language's code at weight 600, centred in a fixed width so nothing shifts between languages. No border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
+- **Style:** One control after the section links, 44px square: the current language's code at weight 600, centred, so nothing shifts between languages. No icon, border, fill or accent. Hover underlines the code. No flags: a flag names a country, not a language.
 - **Behaviour:** A plain link to the same page in the next public language that has it (EN, FR, VI, then EN again). With no other language, on the 404 page and in admin previews, it is muted and not a link. The accessible name and tooltip give the current language and the one a click opens.
 - **Hidden:** With only English public there is no button at all, in the header or on the opening soon page, and no room is reserved for it.
 - **Wrapping:** The last section link reserves the button's room, so the two always share a line.
@@ -281,5 +281,5 @@ The one page with a picture. Visitors see it at `/en`, `/fr` and `/vi` (the publ
 - **Don't** fall back silently to English on a non-English page.
 - **Don't** add section eyebrows or kicker labels above headings.
 - **Don't** add horizontal rules or dividers. Separation comes from space and the surface card.
-- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The language and theme controls are the only exceptions, and the opening soon scene is the only picture made of shapes. Do not carry its lamp, door or light to another page.
+- **Don't** add icons, glyph markers or decorative shapes beside links or labels. The theme control is the only exception, and the opening soon scene is the only picture made of shapes. Do not carry its lamp, door or light to another page.
 - **Don't** use emoji in the interface, public or admin. Icons are inline SVG in the text colour. Emoji the owner writes in content are shown as written.
