@@ -101,3 +101,38 @@ test("the résumé PDF is 404 without a stored file and an untranslated About is
   await expect(page.locator("[data-missing-translation]")).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
 });
+
+test.describe("with a profile", () => {
+  const clean = async () => {
+    await sql("delete from profile_translations");
+    await sql("delete from profile");
+  };
+  test.beforeEach(async () => {
+    await clean();
+    await sql("insert into profile (id, updated_at) values (1, 1)");
+    for (const locale of ["fr", "vi"]) {
+      await sql(
+        "insert into profile_translations (profile_id, locale, display_name, headline) values (1, ?, 'Ada', 'Dev')",
+        [locale],
+      );
+    }
+  });
+  test.afterEach(clean);
+
+  test("on a phone, the home headings share a line with their links", async ({ page }) => {
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const locale of ["fr", "vi"]) {
+        await page.goto(`/${locale}`);
+        await page.evaluate(() => document.fonts.ready);
+        for (const id of ["work", "journal"]) {
+          const at = `${locale} #${id} at ${width}px`;
+          const heading = await page.locator(`h2#${id}`).boundingBox();
+          const link = await page.locator(`h2#${id} + a`).boundingBox();
+          if (!heading || !link) throw new Error(`${at}: the heading or its link is missing`);
+          expect(link.y, at).toBeLessThan(heading.y + heading.height);
+        }
+      }
+    }
+  });
+});
